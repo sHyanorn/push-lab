@@ -95,7 +95,7 @@ SENSITIVITY = {
 
 def shown_label(claim: ClaimEntry) -> str:
     """The registered label, followed by the post hoc reading of D057 where one applies."""
-    label = str(claim.get("label", ""))
+    label = str(claim["label"])
     if claim["id"] in SENSITIVITY:
         reading = SENSITIVITY[claim["id"]][1]
         label += f"; read as {reading} with refit or seed spread (D057, post hoc)"
@@ -466,6 +466,8 @@ def verdict_counts(claim: ClaimEntry) -> str:
 def holm(claim: ClaimEntry) -> str:
     if "holm_rejected" not in claim:
         return ""
+    if claim["holm_rejected"] is None:
+        raise ValueError(f"{claim['id']}: no Holm decision, its sweep is incomplete")
     return "rejected" if claim["holm_rejected"] else "not rejected"
 
 
@@ -513,7 +515,9 @@ def matrix_value(claim: ClaimEntry) -> str:
         return auto_interval(claim)
     if claim["id"] == "copy":
         return f"{claim['passed']} of {claim['returned']} passed; {claim['kept']} kept"
-    return "verdict only"
+    if claim["status"] == "verdict":
+        return "verdict only"
+    raise ValueError(f"{claim['id']}: a {claim['status']} row has no value to show")
 
 
 def matrix_detail(claim: ClaimEntry) -> str:

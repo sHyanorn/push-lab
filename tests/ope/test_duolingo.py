@@ -401,3 +401,8 @@ def test_delta_method_step_at_a_mean_of_zero() -> None:
     se = m.estimate(lambda mu: float(mu[0] / mu[1]))["conservative"]["se"]
     exact = np.array([1 / m.mean()[1], 0.0])
     assert se == pytest.approx(m.standard_errors(exact)["conservative"], rel=1e-7)
+
+
+def test_a_difference_with_no_standard_error_gets_no_p_value() -> None:
+    with pytest.raises(ValueError, match="positive standard error"):
+        dl._test({"value": 0.1, "conservative": {"se": 0.0}})

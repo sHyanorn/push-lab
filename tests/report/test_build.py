@@ -317,3 +317,14 @@ def test_smis_must_reverse_wherever_pushes_annoy_users() -> None:
     smis["N"]["label"] = "not validated"
     with pytest.raises(ValueError, match="every setting with annoyance"):
         facts.check_readings(changed)
+
+
+def test_a_sweep_without_a_holm_decision_is_not_printed_as_not_rejected() -> None:
+    with pytest.raises(ValueError, match="no Holm decision"):
+        facts.holm({"id": "H1", "holm_rejected": None})
+
+
+def test_a_pending_row_has_no_value_to_show() -> None:
+    assert facts.matrix_value({"id": "OPE-first-run", "status": "verdict"}) == "verdict only"
+    with pytest.raises(ValueError, match="pending row has no value"):
+        facts.matrix_value({"id": "H1", "status": "pending"})

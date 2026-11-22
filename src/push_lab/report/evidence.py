@@ -336,7 +336,7 @@ def _spread(data: Any, claim: Claim) -> ClaimEntry:
             "spread_over_bootstrap_se": seeds["ratio"],
             "spread_source": f"{seeds['triples']} seed triples at the reference setting",
         }
-    fits = data.get("fit_variability", {}).get(key) if claim.file == "policy.json" else None
+    fits = data["fit_variability"].get(key) if claim.file == "policy.json" else None
     if fits and fits["sd_over_refits"] > 0:
         ratio = fits["sd_over_refits"] / fits["mean_bootstrap_se"]
         return {
@@ -443,9 +443,7 @@ def _obd_entries(data: Any) -> list[ClaimEntry]:
     small, full = data.get("small"), data.get("full")
     if isinstance(full, dict):
         for name in ("IPS", "DR"):
-            ratio = full["validation"][name].get("ratio_to_on_policy")
-            if ratio is None:
-                continue
+            ratio = full["validation"][name]["ratio_to_on_policy"]
             post_hoc = _empirical_target(full, name)
             note = (
                 " (post_hoc_empirical_target re-weights to the BTS logs' own frequencies; "

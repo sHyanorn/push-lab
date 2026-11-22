@@ -169,7 +169,7 @@ def interval(value: float, se: dict[str, Any]) -> dict[str, Any]:
     """The value with both 95% intervals, the number of days, the largest mean j_t of a day
     and the number of days with a single row, whose standard error counts as 0."""
     out: dict[str, Any] = {"value": value}
-    out |= {k: se[k] for k in ("days", "j_mean_max", "single_row_days") if k in se}
+    out |= {k: se[k] for k in ("days", "j_mean_max", "single_row_days")}
     for kind in ("conservative", "independent"):
         out[kind] = {
             "se": se[kind],
@@ -909,7 +909,9 @@ def dl1(moments: dict[str, DayMoments], sample: dict[str, DayMoments]) -> dict[s
 def _test(diff: dict[str, Any]) -> dict[str, Any]:
     """Two-sided normal test at level 0.025 on the conservative standard error."""
     se, value = diff["conservative"]["se"], diff["value"]
-    p = float(2 * norm.sf(abs(value) / se)) if se > 0 else float(value == 0)
+    if se <= 0:
+        raise ValueError(f"the test needs a positive standard error, got {se} for {value}")
+    p = float(2 * norm.sf(abs(value) / se))
     if p <= 0.025:
         label = "RD better" if diff["value"] > 0 else "RD worse"
     else:
