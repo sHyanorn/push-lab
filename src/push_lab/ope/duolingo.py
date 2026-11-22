@@ -211,7 +211,12 @@ def read_rounds(path: Path, group: int, languages: Sequence[str]) -> Rounds:
     names: Any = pc.cast(table["ui_language"], pa.string())
     language = pc.index_in(pc.fill_null(names, "None"), value_set=pa.array(list(languages)))
     if language.null_count:
-        raise ValueError("a language missing from the conversion report")
+        filled: Any = pc.fill_null(names, "None")
+        absent = sorted(filled.filter(pc.is_null(language)).unique().to_pylist())
+        raise ValueError(
+            "a language is missing from the conversion report: expected one of "
+            f"{list(languages)}, found {absent}"
+        )
     mask = table["eligible"].to_numpy().astype(np.int64)
     eligible = ((mask[:, None] >> np.arange(K)) & 1).astype(bool)
     return Rounds(
@@ -880,7 +885,10 @@ def dl1(moments: dict[str, DayMoments], sample: dict[str, DayMoments]) -> dict[s
     base = moments["Baseline"].mean()
     mean_reward = float(base[0])
     if base[1] != base[0]:
-        raise AssertionError("IPS of the uniform policy differs from the mean test reward")
+        raise AssertionError(
+            "IPS of the uniform policy differs from the mean test reward: expected "
+            f"{mean_reward!r}, found {float(base[1])!r}"
+        )
     differs_from_paper = abs(mean_reward - PAPER_BASELINE) > 0.00005
     rows: dict[str, Any] = {}
     for name in DL1:

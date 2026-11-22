@@ -118,18 +118,28 @@ def response_text(message: dict[str, Any]) -> str:
     """The JSON text of a finished response; anything but a normal end is an error."""
     if message.get("stop_reason") != "end_turn":
         raise RuntimeError(
-            f"response {message.get('id')} stopped with {message.get('stop_reason')}"
+            f"response {message.get('id')} stopped early: expected stop_reason 'end_turn', "
+            f"found {message.get('stop_reason')!r}"
         )
     texts = [b["text"] for b in message["content"] if b.get("type") == "text"]
     if len(texts) != 1:
-        raise RuntimeError(f"response {message.get('id')} has {len(texts)} text blocks")
+        raise RuntimeError(
+            f"response {message.get('id')} has the wrong number of text blocks: expected 1, "
+            f"found {len(texts)}"
+        )
     return str(texts[0])
 
 
 def variants(text: str) -> list[Any]:
     data = json.loads(text)
     if not isinstance(data, dict) or not isinstance(data.get("variants"), list):
-        raise ValueError("the response does not hold a list of variants")
+        found = type(data).__name__
+        if isinstance(data, dict):
+            found += f" with variants of type {type(data.get('variants')).__name__}"
+        raise ValueError(
+            "the response does not hold a list of variants: expected a dict with a list "
+            f"under 'variants', found {found}"
+        )
     out: list[Any] = data["variants"]
     return out
 

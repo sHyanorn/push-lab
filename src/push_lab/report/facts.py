@@ -80,7 +80,10 @@ def crossing(flip: dict[str, Any], decimals: int) -> str:
     """The single resolved crossing of a flip entry."""
     (only,) = flip["crossings"]
     if not only["resolved"]:
-        raise ValueError("crossing not resolved")
+        raise ValueError(
+            f"crossing not resolved: expected resolved True, found {only['resolved']!r} "
+            f"between {only['between']}"
+        )
     return interval(only | {"value": only["at"]}, decimals)
 
 
@@ -126,43 +129,77 @@ def check_readings(results: dict[str, Any]) -> None:
     }
     for key, label in labels.items():
         if c[key]["label"] != label:
-            raise ValueError(f"{key} is now labeled {c[key]['label']!r}")
+            raise ValueError(f"{key} label changed: expected {label!r}, found {c[key]['label']!r}")
     # The README states that the gate beats a daily push on average, yet not in most settings
     if c["H3"]["label"] != "depends on the setting" or c["H3"]["ci_low"] <= 0:
-        raise ValueError("H3 is no longer positive on average and setting-dependent")
+        raise ValueError(
+            "H3 is no longer positive on average and setting-dependent: expected label "
+            f"'depends on the setting' and ci_low above 0, found {c['H3']['label']!r} "
+            f"and ci_low {c['H3']['ci_low']}"
+        )
     if c["B2"]["holm_rejected"] or not c["B2"]["ci_low"] < 0 < c["B2"]["ci_high"]:
-        raise ValueError("B2 is no longer undetectable")
+        raise ValueError(
+            "B2 is no longer undetectable: expected no Holm rejection and an interval "
+            f"around 0, found holm_rejected {c['B2']['holm_rejected']} and "
+            f"({c['B2']['ci_low']}, {c['B2']['ci_high']})"
+        )
     if c["C2"]["ci_high"] >= 0 or c["U4"]["ci_high"] >= 0:
-        raise ValueError("C2 or U4 no longer goes against expectation")
+        raise ValueError(
+            "C2 or U4 no longer goes against expectation: expected ci_high below 0 for both, "
+            f"found {c['C2']['ci_high']} and {c['U4']['ci_high']}"
+        )
     if any(c[f"OBD-ratio-{e}"]["ci_high"] >= 1 for e in ("IPS", "DR")):
-        raise ValueError("an OBD interval now reaches the on-policy value")
+        raise ValueError(
+            "an OBD interval now reaches the on-policy value: expected ci_high below 1, "
+            f"found {c['OBD-ratio-IPS']['ci_high']} for IPS and {c['OBD-ratio-DR']['ci_high']} "
+            "for DR"
+        )
     change = c["OBD-ratio-IPS"]["post_hoc_difference"]
     if not change["ci_low"] < 0 < change["ci_high"]:
-        raise ValueError("the OBD post hoc change no longer includes 0")
+        raise ValueError(
+            "the OBD post hoc change no longer includes 0: expected an interval around 0, "
+            f"found ({change['ci_low']}, {change['ci_high']})"
+        )
     blocks = results["ope_obd_blocks"]["full"]["validation"]
     for check in ("interval_contains_on_policy", "validated"):
         holds = {e for e in OBD_ESTIMATORS if blocks[e][check]}
         if holds != {"IPS", "SNIPS", "DR"}:
-            raise ValueError(f"with blocks, {check} now holds for {sorted(holds)} on OBD")
+            raise ValueError(
+                f"with blocks, {check} changed on OBD: expected ['DR', 'IPS', 'SNIPS'], "
+                f"found {sorted(holds)}"
+            )
     # D065: the prose cites both campaigns as labeled "no shortfall shown"
     for name, entry in results["cited"]["ope_checks_obd"]["campaigns"].items():
         if name != "pooled" and (
             entry["label"] != "no shortfall shown" or not entry["ci_low"] <= 1 <= entry["ci_high"]
         ):
-            raise ValueError(f"the cited {name} campaign no longer shows no shortfall")
+            raise ValueError(
+                f"the cited {name} campaign no longer shows no shortfall: expected label "
+                f"'no shortfall shown' and an interval around 1, found {entry['label']!r} "
+                f"and ({entry['ci_low']}, {entry['ci_high']})"
+            )
     reference_b1 = results["templates"]["seed_variability"]["B1"]["mean_over_triples"]
     if not reference_b1["ci_low"] < 0 < reference_b1["ci_high"]:
-        raise ValueError("B1 at the reference is no longer undetectable")
+        raise ValueError(
+            "B1 at the reference is no longer undetectable: expected an interval around 0, "
+            f"found ({reference_b1['ci_low']}, {reference_b1['ci_high']})"
+        )
     # Every grid along which F-N flips has an evidence row that names the side of the crossing
     # where a daily push gains, and no other grid has one
     rows = {x["source"]["path"][1]: x["statement"] for k, x in c.items() if k.startswith("F-N")}
     fn_flips = {n: f["F-N"] for n, f in policy["flips"].items() if f["F-N"]["result"] == "flip"}
     if set(rows) != set(fn_flips):
-        raise ValueError(f"F-N flips along {sorted(fn_flips)}; its rows name {sorted(rows)}")
+        raise ValueError(
+            f"F-N rows do not match the flips: expected rows for {sorted(fn_flips)}, "
+            f"found rows for {sorted(rows)}"
+        )
     for name, flip in fn_flips.items():
         side = "below" if flip["estimates"][0]["value"] > 0 else "above"
         if f"only {side} this" not in rows[name]:
-            raise ValueError(f"the F-N row of {name} does not say it gains {side} the crossing")
+            raise ValueError(
+                f"the F-N row of {name} does not say it gains {side} the crossing: expected "
+                f"'only {side} this', found {rows[name]!r}"
+            )
     resolved = {
         (n, h)
         for n, f in policy["flips"].items()
@@ -170,17 +207,27 @@ def check_readings(results: dict[str, Any]) -> None:
         if any(x["resolved"] for x in f[h]["crossings"])
     }
     if resolved != {("annoyance", "H3")}:
-        raise ValueError(f"resolved crossings of H1 to H4 are now {sorted(resolved)}")
+        raise ValueError(
+            "resolved crossings of H1 to H4 changed: expected [('annoyance', 'H3')], "
+            f"found {sorted(resolved)}"
+        )
     main = sum(s["sweep"] == "main" for s in policy["settings"])
     if above(results, "main", "opens_week1", "T", "G") != main:
-        raise ValueError("a daily push no longer has more week-one opens in every main setting")
+        raise ValueError(
+            "a daily push no longer has more week-one opens in every main setting: expected "
+            f"{main} settings, found {above(results, 'main', 'opens_week1', 'T', 'G')}"
+        )
     band = policy["band_F_over_N"]["main_sweep_counts"]
     if band["below"] * 2 <= sum(band.values()):
-        raise ValueError("most settings are no longer below the band")
+        raise ValueError(
+            "most settings are no longer below the band: expected more than half of "
+            f"{sum(band.values())} settings below it, found {band['below']}"
+        )
     carry = results["ope_carryover"]["flips"]
     for name in ("fatigue_elasticity", "opt_out", "return_boost", "novelty"):
         if any(carry[name][k]["result"] == "flip" for k in carry[name] if k != "values"):
-            raise ValueError(f"the OPE bias now flips along {name}")
+            flips = [k for k in carry[name] if k != "values" and carry[name][k]["result"] == "flip"]
+            raise ValueError(f"the OPE bias flips along {name}: expected no flip, found {flips}")
     check_duolingo(results["duolingo"])
     check_horizon(results["ope_horizon"])
 
@@ -204,9 +251,14 @@ def check_duolingo(data: dict[str, Any]) -> None:
         for key in path:
             found = found[key]
         if found != expected:
-            raise ValueError(f"Duolingo {'.'.join(path)} is now {found!r}")
+            raise ValueError(
+                f"Duolingo {'.'.join(path)} changed: expected {expected!r}, found {found!r}"
+            )
     if recent_change(data)["conservative"]["ci_high"] >= 0:
-        raise ValueError("Duolingo: a recent showing no longer lowers completion")
+        raise ValueError(
+            "Duolingo: a recent showing no longer lowers completion: expected ci_high below 0, "
+            f"found {recent_change(data)['conservative']['ci_high']}"
+        )
 
 
 # The primary labels of the long-horizon study as the prose describes them (D079)
@@ -227,24 +279,48 @@ HORIZON_LABELS = {
 
 def check_horizon(data: dict[str, Any]) -> None:
     if not data["implementation_check"]["passed"]:
-        raise ValueError("the long-horizon implementation check no longer passes")
+        raise ValueError(
+            "the long-horizon implementation check no longer passes: expected passed True, "
+            f"found {data['implementation_check']['passed']!r}"
+        )
     for (design, name, target), label in HORIZON_LABELS.items():
         if data["primary"][design]["labels"][name][target] != label:
-            raise ValueError(f"long-horizon {design} {name} {target} is no longer {label!r}")
+            raise ValueError(
+                f"long-horizon {design} {name} {target} label changed: expected {label!r}, "
+                f"found {data['primary'][design]['labels'][name][target]!r}"
+            )
     reference = data["settings"]["reference"]["designs"]
     for target in ("N", "T2"):
         if "bias" not in reference["E2"]["FQE_week|S0"][target]["reasons"]:
-            raise ValueError(f"FQE-week is no longer biased for {target}")
+            raise ValueError(
+                f"FQE-week is no longer biased for {target}: expected 'bias' among the reasons, "
+                f"found {reference['E2']['FQE_week|S0'][target]['reasons']}"
+            )
     if not arms_recover(data):
-        raise ValueError("arm means no longer recover both orderings at any setting")
+        raise ValueError(
+            "arm means no longer recover both orderings at any setting: expected at least 1 "
+            "setting, found 0"
+        )
     if smis_reversals(data) != len(annoyed(data)):
-        raise ValueError("SMIS no longer reverses at every setting with annoyance")
+        raise ValueError(
+            "SMIS no longer reverses at every setting with annoyance: expected "
+            f"{len(annoyed(data))} settings, found {smis_reversals(data)}"
+        )
     methods = {name: s["truth"]["method"] for name, s in data["settings"].items()}
     runs = f"{data['truth_runs']} paired online runs"
     if methods.pop("control") != "exact" or set(methods.values()) != {runs}:
-        raise ValueError(f"the truth is now computed otherwise: {methods}")
+        raise ValueError(
+            f"the truth method changed: expected 'exact' for control and {runs!r} elsewhere, "
+            f"found {data['settings']['control']['truth']['method']!r} for control and "
+            f"{sorted(set(methods.values()))} elsewhere"
+        )
     if any(data["settings"][s]["truth"]["D"]["N"]["value"] <= 0 for s in annoyed(data)):
-        raise ValueError("no pushes no longer beat one a day wherever pushes annoy users")
+        raise ValueError(
+            "no pushes no longer beat one a day wherever pushes annoy users: expected a "
+            "positive difference in every annoyed setting, found "
+            f"{[s for s in annoyed(data) if data['settings'][s]['truth']['D']['N']['value'] <= 0]}"
+            " at or below 0"
+        )
 
 
 def annoyed(data: dict[str, Any]) -> list[str]:

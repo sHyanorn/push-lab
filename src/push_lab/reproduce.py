@@ -70,7 +70,10 @@ def step(root: Path, module: str, *args: str, allowed: Sequence[int] = (0,)) -> 
         [sys.executable, "-m", f"push_lab.{module}", "--root", str(root), *args], cwd=root
     ).returncode
     if code not in allowed:
-        raise SystemExit(f"{module} exited with {code}")
+        raise SystemExit(
+            f"{module} exited with an unexpected code: expected one of {list(allowed)}, "
+            f"found {code}"
+        )
 
 
 def missing_keys(fresh: dict[str, Any], reference: dict[str, Any], optional: set[str]) -> list[str]:
@@ -118,6 +121,15 @@ def hillstrom_part(uplift: dict[str, Any]) -> dict[str, Any]:
     return {"hillstrom": uplift["hillstrom"], "primary": primary}
 
 
+def _setting(settings: Sequence[dict[str, Any]], setting: int) -> dict[str, Any]:
+    """The entry of the policy design with this id."""
+    for entry in settings:
+        if entry["id"] == setting:
+            return entry
+    ids = [entry["id"] for entry in settings]
+    raise SystemExit(f"setting {setting} not in the design, expected one of {ids}")
+
+
 def sample(root: Path, setting: int) -> int:
     from push_lab.policy import compare
 
@@ -125,10 +137,8 @@ def sample(root: Path, setting: int) -> int:
     step(root, "uplift.evaluate", "--only", "hillstrom")
     step(root, "sim.build")
     step(root, "policy.sweep", "--ids", str(setting), "--no-compare")
-    rerun_setting = next(s for s in compare.run(root)["settings"] if s["id"] == setting)
-    committed_setting = next(
-        s for s in committed(root, "policy.json")["settings"] if s["id"] == setting
-    )
+    rerun_setting = _setting(compare.run(root)["settings"], setting)
+    committed_setting = _setting(committed(root, "policy.json")["settings"], setting)
     checks = {
         "ranking.json": (current(root, "ranking.json"), committed(root, "ranking.json")),
         "uplift.json (Hillstrom)": (

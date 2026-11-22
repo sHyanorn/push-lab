@@ -39,7 +39,10 @@ def positions(item_ids: IntArray, candidates: IntArray, missing: str) -> IntArra
     lookup[item_ids] = np.arange(len(item_ids))
     out = lookup[np.where(candidates == PAD, item_ids[0], candidates)]
     if (out < 0).any():
-        raise ValueError(missing)
+        raise ValueError(
+            f"{missing}: {int((out < 0).sum())} of {int((candidates != PAD).sum())} "
+            "candidate entries"
+        )
     return out
 
 

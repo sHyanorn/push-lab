@@ -24,13 +24,29 @@ def _read(csv: Path | IO[bytes], raw: schemas.Schema, processed: schemas.Schema)
 def _validate(log: pd.DataFrame, name: str) -> None:
     p = log["propensity_score"]
     if not ((p > 0) & (p <= 1)).all():
-        raise ValueError(f"{name}: propensity scores outside (0, 1]")
+        outside = int((~((p > 0) & (p <= 1))).sum())
+        raise ValueError(
+            f"{name}: propensity scores outside (0, 1]: expected all {len(log)} rows inside, "
+            f"found {outside} outside with minimum {p.min()} and maximum {p.max()}"
+        )
     if not log["position"].isin(POSITIONS).all():
-        raise ValueError(f"{name}: positions outside {POSITIONS}")
+        outside = int((~log["position"].isin(POSITIONS)).sum())
+        raise ValueError(
+            f"{name}: positions outside {POSITIONS}: expected all {len(log)} rows inside, "
+            f"found {outside} outside"
+        )
     if not log["item_id"].between(0, schemas.OBD_MEN_ACTIONS - 1).all():
-        raise ValueError(f"{name}: item ids outside the Men's campaign")
+        outside = int((~log["item_id"].between(0, schemas.OBD_MEN_ACTIONS - 1)).sum())
+        raise ValueError(
+            f"{name}: item ids outside the Men's campaign: expected all {len(log)} rows "
+            f"inside 0 to {schemas.OBD_MEN_ACTIONS - 1}, found {outside} outside"
+        )
     if not log["click"].isin((0, 1)).all():
-        raise ValueError(f"{name}: clicks are not binary")
+        outside = int((~log["click"].isin((0, 1))).sum())
+        raise ValueError(
+            f"{name}: clicks are not binary: expected all {len(log)} rows 0 or 1, "
+            f"found {outside} with another value"
+        )
 
 
 def _write(out_dir: Path, policy: str, log: pd.DataFrame, items: pd.DataFrame) -> list[Path]:

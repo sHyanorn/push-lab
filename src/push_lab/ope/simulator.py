@@ -149,7 +149,7 @@ def target_probability(target: str, ctx: Context, bits: BoolArray, user: IntArra
         two = one | (slots[None, :] == ctx.second[user][:, None])
         out = (bits == two).all(axis=1).astype(np.float64)
     else:
-        raise KeyError(target)
+        raise KeyError(f"unknown target {target!r}, expected one of {TARGETS}")
     return out
 
 
@@ -262,9 +262,18 @@ def exact_truth(ctx: Context, params: Params, target: str) -> dict[str, float]:
     each slot are independent given a uniform template, so the visit probability of a day with
     send vector a is 1 - (1 - v) * prod over sent slots of (1 - P(open))."""
     if params.fatigue_elasticity or params.annoyance or params.opt_out or params.return_boost:
-        raise ValueError("the exact truth needs a setting without carryover")
+        raise ValueError(
+            "the exact truth needs a setting without carryover: expected fatigue_elasticity, "
+            "annoyance, opt_out and return_boost all 0, found "
+            f"{params.fatigue_elasticity}, {params.annoyance}, {params.opt_out} and "
+            f"{params.return_boost}"
+        )
     if params.novelty or np.ptp(ctx.pop.p0, axis=1).any():
-        raise ValueError("the exact truth needs no novelty and a flat p0 per user")
+        raise ValueError(
+            "the exact truth needs no novelty and a flat p0 per user: expected novelty 0 and "
+            f"a p0 spread of 0, found novelty {params.novelty} and a largest spread of "
+            f"{np.ptp(ctx.pop.p0, axis=1).max(initial=0.0)}"
+        )
     timing = world.timing_multipliers(
         ctx.pop.profile, world.solve_eta(ctx.pop.profile, params.timing_lift)
     )

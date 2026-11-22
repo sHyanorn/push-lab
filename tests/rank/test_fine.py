@@ -36,7 +36,10 @@ def test_builder_rejects_rows_on_or_after_cutoff() -> None:
     tables = fixtures.processed_tables(n=100)
     items = two_tower.item_side_features(tables["kuairand", "videos_basic"])
     tower = two_tower.TwoTower(tables["kuairand", "users"], items, log, two_tower.Config())
-    with pytest.raises(ValueError, match="on or after the cutoff"):
+    late = int((log["date"] >= splits.CUTOFF_TRAIN).sum())
+    found = f"found {late} rows on or after it and the newest date {log['date'].max()}"
+    match = f"on or after the cutoff: expected dates before {splits.CUTOFF_TRAIN}, {found}"
+    with pytest.raises(ValueError, match=match):
         FeatureBuilder(log, splits.CUTOFF_TRAIN, tables["kuairand", "users"], items, tower)
 
 

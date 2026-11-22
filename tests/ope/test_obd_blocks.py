@@ -32,7 +32,7 @@ def test_blocks_count_ten_minutes_from_the_start_of_the_week() -> None:
     np.testing.assert_array_equal(
         obd_blocks.blocks(pd.DataFrame({"timestamp": stamps})), [0, 0, 1, 1007]
     )
-    with pytest.raises(ValueError, match="outside"):
+    with pytest.raises(ValueError, match="expected blocks 0 to 1007, found smallest 1008 and"):
         obd_blocks.blocks(pd.DataFrame({"timestamp": ["2019-12-01 00:00:00+00:00"]}))
 
 

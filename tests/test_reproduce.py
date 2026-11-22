@@ -1,3 +1,5 @@
+import pytest
+
 from push_lab import reproduce
 
 
@@ -28,3 +30,10 @@ def test_hillstrom_part_drops_criteo_and_holm() -> None:
         "hillstrom": {"visit": 1},
         "primary": {"U1_hillstrom": {"value": 1}},
     }
+
+
+def test_an_unknown_setting_stops_with_the_ids_of_the_design() -> None:
+    settings = [{"id": 0}, {"id": 2}]
+    assert reproduce._setting(settings, 2) == {"id": 2}
+    with pytest.raises(SystemExit, match=r"setting 1 not in the design, expected one of \[0, 2\]"):
+        reproduce._setting(settings, 1)

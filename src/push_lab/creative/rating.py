@@ -80,7 +80,12 @@ def tally(root: Path, path: Path) -> dict[str, Any]:
     with path.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     if sorted(int(r["item"]) for r in rows) != sorted(by_item):
-        raise ValueError("the sheet must rate every item once")
+        ids = [int(r["item"]) for r in rows]
+        off = sorted({i for i in by_item if i not in ids} | {i for i in ids if ids.count(i) > 1})
+        raise ValueError(
+            f"the sheet must rate every item once: expected {len(by_item)} items, found "
+            f"{len(rows)} rows, ids missing or repeated {off[:5]}"
+        )
     out: dict[str, Any] = {"rater": "one rater", "questions": QUESTIONS}
     for group, kept in (("kept", True), ("passed_not_kept", False)):
         mine = [r for r in rows if by_item[int(r["item"])]["kept"] is kept]
@@ -88,7 +93,10 @@ def tally(root: Path, path: Path) -> dict[str, Any]:
         for q in QUESTIONS:
             answers = [r[q].strip().lower() for r in mine]
             if not set(answers) <= set(ANSWERS):
-                raise ValueError(f"answers to {q} must be y or n")
+                raise ValueError(
+                    f"answers to {q} must be y or n: expected one of {sorted(ANSWERS)}, "
+                    f"found {sorted(set(answers) - set(ANSWERS))[:5]}"
+                )
             counts[f"{q}_yes"] = sum(ANSWERS[a] for a in answers)
         out[group] = counts
     return out

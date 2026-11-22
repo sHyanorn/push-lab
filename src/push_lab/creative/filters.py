@@ -188,7 +188,9 @@ def select(responses: Sequence[Sequence[Any]]) -> Selection:
     returned order). A near-duplicate is checked against every earlier variant that passed
     all rules; the first ``KEPT_PER_FAMILY`` survivors of a family form the catalog."""
     if len(responses) != len(FAMILIES):
-        raise ValueError("one response per family is required")
+        raise ValueError(
+            f"one response per family is required: expected {len(FAMILIES)}, got {len(responses)}"
+        )
     out = Selection()
     survivors: list[frozenset[str]] = []
     for family, raws in zip(FAMILIES, responses, strict=True):

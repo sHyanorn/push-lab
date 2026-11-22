@@ -205,7 +205,10 @@ def run_commit(infos: dict[int, dict[str, Any]]) -> str:
     """The one commit every setting ran at."""
     commits: set[str] = {info["commit"] for info in infos.values()}
     if len(commits) != 1:
-        raise SystemExit(f"the settings come from {len(commits)} commits: {sorted(commits)}")
+        raise SystemExit(
+            f"expected one commit for all finished settings, found {len(commits)}: "
+            f"{sorted(commits)} over {len(infos)} settings"
+        )
     return commits.pop()
 
 

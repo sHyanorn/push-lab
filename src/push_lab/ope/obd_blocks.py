@@ -42,7 +42,10 @@ def blocks(log: pd.DataFrame) -> IntArray:
     t = stamp.dt.as_unit("us").astype("int64").to_numpy(dtype=np.int64)
     block: IntArray = ((t - WEEK_START_US) // BLOCK_US).astype(np.int64)
     if block.min() < 0 or block.max() >= BLOCKS:
-        raise ValueError("rows outside the logged week")
+        raise ValueError(
+            f"rows outside the logged week: expected blocks 0 to {BLOCKS - 1}, "
+            f"found smallest {block.min()} and largest {block.max()}"
+        )
     return block
 
 

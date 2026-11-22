@@ -70,7 +70,11 @@ class FeatureBuilder:
     ) -> None:
         """``items`` holds the static item features from ``two_tower.item_side_features``."""
         if (window["date"] >= cutoff).any():
-            raise ValueError("the window contains rows on or after the cutoff")
+            raise ValueError(
+                "the window contains rows on or after the cutoff: expected dates before "
+                f"{cutoff}, found {int((window['date'] >= cutoff).sum())} rows on or after it "
+                f"and the newest date {window['date'].max()}"
+            )
         self.tower = tower
         self.users = users.set_index("user_id")
         self.items = items.set_index("video_id")

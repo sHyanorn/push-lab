@@ -197,7 +197,9 @@ def to_arrow(schema: Schema) -> pa.Schema:
 def check_columns(names: list[str], schema: Schema, source: Path | IO[bytes]) -> None:
     if names != list(schema):
         name = getattr(source, "name", "csv")
-        raise ValueError(f"{name}: columns {names} do not match the schema")
+        raise ValueError(
+            f"{name}: columns do not match the schema: expected {list(schema)}, found {names}"
+        )
 
 
 def read_csv(source: Path | IO[bytes], schema: Schema) -> pa.Table:

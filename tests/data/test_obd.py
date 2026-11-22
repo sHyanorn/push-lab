@@ -45,5 +45,6 @@ def test_convert_and_load(tmp_path: Path) -> None:
 
 def test_rejects_invalid_propensity(tmp_path: Path) -> None:
     _write(tmp_path, propensity=0.0)
-    with pytest.raises(ValueError, match="propensity"):
+    found = "expected all 20 rows inside, found 20 outside with minimum 0.0 and maximum 0.0"
+    with pytest.raises(ValueError, match=rf"propensity scores outside \(0, 1\]: {found}"):
         obd.convert(tmp_path, tmp_path / "out")

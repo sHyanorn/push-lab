@@ -238,7 +238,7 @@ def draw_arms(design: str, seed: int, users: int) -> IntArray:
     if design == "E3":
         once = stream(ARM_STREAM, seed).integers(0, k, users).astype(np.int64)
         return np.repeat(once[None, :], WEEKS, axis=0)
-    raise KeyError(design)
+    raise KeyError(f"unknown design {design!r}, expected 'E2' or 'E3'")
 
 
 @dataclass(frozen=True)

@@ -38,8 +38,11 @@ def code_commit(root: Path) -> str:
             ["git", *a], cwd=root, capture_output=True, text=True, check=True
         ).stdout.strip()
 
-    if git("status", "--porcelain", "--", "src", "pyproject.toml", "uv.lock"):
-        raise SystemExit("commit the code before running")
+    changed = git("status", "--porcelain", "--", "src", "pyproject.toml", "uv.lock")
+    if changed:
+        # Porcelain lines are "XY path" and the output is stripped, so split off the code
+        files = [line.split(maxsplit=1)[-1] for line in changed.splitlines()]
+        raise SystemExit(f"commit the code before running: changed {', '.join(files)}")
     return git("rev-parse", "HEAD")
 
 
