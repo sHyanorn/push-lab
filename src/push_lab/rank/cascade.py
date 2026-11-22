@@ -1,10 +1,8 @@
-"""Candidate pool, coarse ranking and the top-1 cascade (METHODS Section 4).
+"""Candidate pool and coarse ranking of the top-1 cascade (METHODS Section 4).
 
 Candidate sets are padded 2-D arrays of item ids, one row per user, with ``PAD`` in
 unused slots.
 """
-
-from collections.abc import Callable
 
 import numpy as np
 import numpy.typing as npt
@@ -19,8 +17,6 @@ CHUNK_USERS = 1024
 
 IntArray = npt.NDArray[np.int64]
 FloatArray = npt.NDArray[np.float32]
-# Scores a flat batch of (user id, item id) pairs
-PairScorer = Callable[[IntArray, IntArray], npt.NDArray[np.float64]]
 
 
 def build_pool(personal: IntArray, trending: IntArray) -> IntArray:
@@ -70,16 +66,6 @@ def coarse(
         chosen[np.isneginf(np.take_along_axis(scores, order, axis=1))] = PAD
         kept[start : start + CHUNK_USERS] = chosen
     return kept
-
-
-def top1(user_ids: IntArray, candidates: IntArray, scorer: PairScorer) -> IntArray:
-    """The highest-scoring candidate per user; ties go to the earlier candidate."""
-    valid = candidates != PAD
-    users = np.repeat(user_ids, valid.sum(axis=1))
-    scores = np.full(candidates.shape, -np.inf)
-    scores[valid] = scorer(users, candidates[valid])
-    best = np.argmax(scores, axis=1)
-    return candidates[np.arange(len(candidates)), best]
 
 
 def survival(candidates: IntArray, positives: list[set[int]]) -> npt.NDArray[np.float64]:

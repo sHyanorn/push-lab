@@ -161,7 +161,7 @@ def convert_table(table: pa.Table) -> tuple[pa.Table, dict[str, Any]]:
         "null_language": table["ui_language"].null_count,
         "null_history": history.null_count,
         "history_entries": len(days_np),
-        "history_length_max": int(length.max()) if n else 0,
+        "history_length_max": int(length.max()),
         "n_days_min": float(days_np.min()) if len(days_np) else None,
         "n_days_max": float(days_np.max()) if len(days_np) else None,
         "n_days_outside_0_30": int(((days_np < 0) | (days_np > 30)).sum()),

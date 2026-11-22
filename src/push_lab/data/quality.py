@@ -87,7 +87,7 @@ def _table(
     n_rows = meta.num_rows
     report.tables[label] = {
         "rows": n_rows,
-        "missing_share": {c: rounded(v / n_rows) for c, v in nulls.items() if v and n_rows},
+        "missing_share": {c: rounded(v / n_rows) for c, v in nulls.items() if v},
     }
     rows = PUBLISHED.get(f"{label}.rows")
     if published and rows is not None:

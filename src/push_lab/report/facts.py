@@ -273,17 +273,17 @@ def arms_recover(data: dict[str, Any]) -> list[str]:
     ]
 
 
-def setting_name(data: dict[str, Any], name: str, article: bool = True) -> str:
+def setting_name(data: dict[str, Any], name: str) -> str:
     """A setting of the long-horizon study by the parameter it changes from the reference."""
     if name in ("reference", "control"):
-        return f"the {name}" if article else name
+        return f"the {name}"
     reference = data["settings"]["reference"]["params"]
     (key,) = (k for k, v in data["settings"][name]["params"].items() if v != reference[k])
     value = short(data["settings"][name]["params"][key])
     if key == "annoyance":
-        return f"an annoyance of {value}" if article else f"annoyance {value}"
+        return f"an annoyance of {value}"
     words = key.replace("_", " ").replace("half life", "half-life")
-    return f"a {words} of {value} days" if article else f"{words} {value}"
+    return f"a {words} of {value} days"
 
 
 def recent_change(data: dict[str, Any]) -> dict[str, Any]:
