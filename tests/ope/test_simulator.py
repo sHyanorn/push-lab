@@ -167,6 +167,16 @@ def test_bias_interval_adds_the_truth_variance() -> None:
     assert "bias" not in check["reasons"]
 
 
+@pytest.mark.parametrize("reward", sim_ope.REWARDS)
+def test_outcome_models_fit_the_same_twice(reward: str) -> None:
+    explorer = EpsilonGreedy(CTX.best, seed=6)
+    out = env.simulate(CTX.pop, sim_ope.CONTROL, explorer, env.draws(USERS, 6), 1)
+    rows = sim_ope.user_days(out, CTX.static)
+    first, second = (sim_ope.outcome_models(rows, reward, seed=6) for _ in range(2))
+    for a, b in zip(first, second, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
 def test_outcome_models_score_each_row_with_the_other_fold(monkeypatch: pytest.MonkeyPatch) -> None:
     explorer = EpsilonGreedy(CTX.best, seed=2)
     out = env.simulate(CTX.pop, sim_ope.CONTROL, explorer, env.draws(USERS, 2), 1)
