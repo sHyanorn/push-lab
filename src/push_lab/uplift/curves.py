@@ -129,7 +129,12 @@ def _normalized(curve: FloatArray, perfect: FloatArray, x: FloatArray, xp: Float
     n, end = float(x[-1]), float(curve[-1])
     random = n * end / 2
     denominator = area(xp, perfect) - random
-    return (area(x, curve) - random) / denominator if denominator != 0 else 0.0
+    if denominator == 0:
+        raise ValueError(
+            "the perfect curve lies on the random line, so the normalized area is 0/0: expected "
+            f"a nonzero area between them, found 0 over {n:g} rows"
+        )
+    return (area(x, curve) - random) / denominator
 
 
 def qini_coefficient(c: Counts) -> float:

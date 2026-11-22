@@ -85,6 +85,15 @@ def test_random_scores_give_coefficients_near_zero() -> None:
     assert abs(curves.auuc(c)) < 0.05
 
 
+def test_coefficients_need_a_perfect_curve_off_the_random_line() -> None:
+    # No responder in either arm: every curve is flat, the perfect one included
+    t = np.array([1, 0, 1, 0])
+    c = curves.counts(np.arange(4), t, np.zeros(4, dtype=np.int64))
+    for coefficient in (curves.qini_coefficient, curves.auuc):
+        with pytest.raises(ValueError, match="found 0 over 4 rows"):
+            coefficient(c)
+
+
 def test_uplift_at_budget_interpolates_the_curve() -> None:
     score = np.array([4.0, 3.0, 2.0, 1.0])
     t = np.array([1, 0, 1, 0])
