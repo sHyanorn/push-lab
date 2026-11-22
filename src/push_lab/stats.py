@@ -11,14 +11,20 @@ FloatArray = npt.NDArray[np.float64]
 
 
 def p_value(boot: FloatArray) -> float:
-    """Twice the smaller tail share at zero, capped at 1; NaN resamples are left out.
+    """Twice the smaller tail share at zero, capped at 1; NaN resamples are left out, and one
+    with a value must remain.
 
     Only the ranking and uplift resamples can hold NaN (a resample without an eligible user).
     The policy and template resamples are means of finite simulator counts over a fixed number
     of users, so leaving NaN out never changes them.
     """
-    boot = boot[~np.isnan(boot)]
-    return min(1.0, 2 * min(float(np.mean(boot <= 0)), float(np.mean(boot >= 0))))
+    kept = boot[~np.isnan(boot)]
+    if len(kept) == 0:
+        raise ValueError(
+            "no resample has a value, so the tail shares are undefined: expected at least 1 "
+            f"resample with a value, found 0 of {len(boot)}"
+        )
+    return min(1.0, 2 * min(float(np.mean(kept <= 0)), float(np.mean(kept >= 0))))
 
 
 def holm(p_values: dict[str, float], level: float = 0.05) -> dict[str, bool]:

@@ -10,6 +10,11 @@ def test_p_value_counts_both_tails_and_leaves_nan_out() -> None:
     assert stats.p_value(np.array([1.0, 2.0, 3.0, -1.0, np.nan, np.nan])) == pytest.approx(0.5)
 
 
+def test_p_value_needs_a_resample_with_a_value() -> None:
+    with pytest.raises(ValueError, match="found 0 of 3"):
+        stats.p_value(np.full(3, np.nan))
+
+
 def test_holm() -> None:
     assert stats.holm({"C1": 0.01, "C2": 0.04}) == {"C1": True, "C2": True}
     assert stats.holm({"C1": 0.03, "C2": 0.04}) == {"C1": False, "C2": False}
