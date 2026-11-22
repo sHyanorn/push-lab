@@ -140,22 +140,6 @@ def _median(values: list[float | None]) -> float | None:
 SweepAverage = tuple[dict[str, float], FloatArray, float]
 
 
-def finished_by_sweep(
-    results: dict[int, SettingResult], frozen: dict[str, Any]
-) -> tuple[dict[int, dict[str, Any]], dict[str, list[int]], dict[str, bool]]:
-    """Settings by id, finished ids by sweep and whether each sweep is complete."""
-    settings = {s["id"]: s for s in frozen["settings"]}
-    by_sweep: dict[str, list[int]] = {}
-    for sid in sorted(results):
-        by_sweep.setdefault(settings[sid]["sweep"], []).append(sid)
-    designed = {
-        sw: sum(s["sweep"] == sw for s in frozen["settings"])
-        for sw in sorted({s["sweep"] for s in frozen["settings"]})
-    }
-    complete = {sw: len(by_sweep.get(sw, [])) == n for sw, n in designed.items()}
-    return settings, by_sweep, complete
-
-
 def sweep_averages(
     results: dict[int, SettingResult], main_ids: list[int], seed: int
 ) -> dict[str, SweepAverage]:
@@ -295,7 +279,7 @@ def setting_rows(
 def summarize(
     results: dict[int, SettingResult], frozen: dict[str, Any], infos: dict[int, dict[str, Any]]
 ) -> dict[str, Any]:
-    settings, by_sweep, complete = finished_by_sweep(results, frozen)
+    settings, by_sweep, complete = compare.finished_by_sweep(results, frozen)
     seed = frozen["bootstrap"]["settings_seed"]
 
     main_ids = sorted(by_sweep.get(LABELED_SWEEP, []), key=lambda i: settings[i]["point"])

@@ -27,6 +27,7 @@ from push_lab.creative.families import (
     Family,
 )
 from push_lab.data import paths
+from push_lab.runtime import write_json
 
 CREATIVE = Path("data/creative")
 RESULTS_FILE = "copy.json"
@@ -235,27 +236,21 @@ def _banned_counts(selection: filters.Selection) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
-def _write(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
-    path.write_text(text, encoding="utf-8", newline="\n")
-
-
 def write(
     root: Path, exchanges: list[dict[str, Any]], records: list[dict[str, Any]], sdk: str
 ) -> None:
     catalog, manifest, results = build(exchanges, records, sdk)
     folder = root / CREATIVE
-    _write(folder / "exchanges.json", exchanges)
-    _write(folder / "catalog.json", catalog)
-    _write(folder / "manifest.json", manifest)
+    write_json(folder / "exchanges.json", exchanges)
+    write_json(folder / "catalog.json", catalog)
+    write_json(folder / "manifest.json", manifest)
     out = root / paths.RESULTS / RESULTS_FILE
     if out.exists():
         # Rating counts come from a person, not from the responses; keep them
         previous = json.loads(out.read_text("utf-8"))
         if "rating" in previous:
             results["rating"] = previous["rating"]
-    _write(out, results)
+    write_json(out, results)
 
 
 def load_catalog(root: Path) -> dict[str, Any]:
