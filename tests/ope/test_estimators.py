@@ -100,6 +100,19 @@ def test_disjoint_intervals_are_inconclusive() -> None:
     assert est.evaluate(exact, samples=200)["inconclusive"] is False
 
 
+def test_a_resample_without_weight_stops_the_intervals() -> None:
+    # One cluster of twenty carries weight; a resample misses it with probability 0.95**20,
+    # about 0.36, and SNIPS has no value there
+    weight, zeros = np.zeros(20), np.zeros(20)
+    weight[0] = 1.0
+    logged = est.Logged(np.ones(20), weight, zeros, zeros, np.arange(20))
+    boot = est.bootstrap(logged, samples=200, seed=0)
+    missing = int(np.isnan(boot[:, est.ESTIMATORS.index("SNIPS")]).sum())
+    assert 0 < missing < 200
+    with pytest.raises(ValueError, match=f"found {missing} of 200"):
+        est.summarize(logged, boot)
+
+
 def test_estimators_on_a_hand_example() -> None:
     logged = est.Logged(
         reward=np.array([1.0, 0.0]),

@@ -86,9 +86,16 @@ def evaluate(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> dict[str,
 
 
 def summarize(logged: Logged, boot: FloatArray) -> dict[str, object]:
-    """``evaluate`` with the resamples ``boot`` from ``bootstrap`` already drawn."""
+    """``evaluate`` with the resamples ``boot`` from ``bootstrap`` already drawn. Every resample
+    must give every estimator a value; SNIPS has none where the resampled weights sum to 0."""
     est = point(logged)
-    low, high = np.nanpercentile(boot, [2.5, 97.5], axis=0)
+    undefined = int(np.isnan(boot).any(axis=1).sum())
+    if undefined:
+        raise ValueError(
+            "a resample leaves an estimator without a value (SNIPS where the weights sum to 0): "
+            f"expected 0 such resamples, found {undefined} of {len(boot)}"
+        )
+    low, high = np.percentile(boot, [2.5, 97.5], axis=0)
     return {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
