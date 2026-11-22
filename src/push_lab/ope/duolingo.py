@@ -80,10 +80,6 @@ SLICE = 250_000
 CHUNK = 500_000
 
 
-# ---------------------------------------------------------------------------------------------
-# Day-level intervals
-
-
 def inflation(j_mean: float) -> float:
     """Variance inflation of a day's mean, 1 + 2 mean(j_t): exact when each user's rows in the
     day are perfectly correlated with equal variance, whatever their number."""
@@ -183,10 +179,6 @@ def interval(value: float, se: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Rounds of one row group
-
-
 @dataclass(frozen=True)
 class Rounds:
     """Converted rows: day, time of day, language code, eligible [row, template], set size,
@@ -243,10 +235,6 @@ def logged(r: Rounds, values: FloatArray) -> FloatArray:
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Logging check
-
-
 def logging_moments(r: Rounds) -> dict[str, DayMoments]:
     """Per template a, over all rows and per eligible-set size: moments of (1[a_t = a],
     1[a in A_t] / |A_t|), whose mean ratio is the selection ratio."""
@@ -278,10 +266,6 @@ def logging_check(moments: dict[str, DayMoments]) -> dict[str, Any]:
             if c["ci_low"] > UNIFORM[1] or c["ci_high"] < UNIFORM[0]:
                 departures.append(key.split("|")[0])
     return {"ratios": ratios, "departures": departures, "uniform": not departures}
-
-
-# ---------------------------------------------------------------------------------------------
-# Arm scores
 
 
 def arm_sums(r: Rounds, arm: IntArray, arms: int) -> FloatArray:
@@ -328,10 +312,6 @@ def shrunk_scores(sums: FloatArray, rounds: float, rewards: float) -> tuple[Floa
         center = np.where(sums[6] > 0, sums[7] / sums[6], 0.0)
     m = ArmStats.prior_strength(mu_plus, n_plus, center, rewards / rounds)
     return stats.scores(), float(m)
-
-
-# ---------------------------------------------------------------------------------------------
-# Policies
 
 
 def penalty(recency: FloatArray, gamma: float, half_life: float) -> FloatArray:
@@ -415,10 +395,6 @@ def grid_choices(r: Rounds, s: Scores) -> dict[tuple[float, float], FloatArray]:
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Outcome model for DM and DR
-
-
 def features(r: Rounds, template: IntArray) -> FloatArray:
     """Language, template, |A_t|, the template's recency, time of day, days since the previous
     notification and history length; an absent recency or no previous notification is missing."""
@@ -450,10 +426,6 @@ def outcome_matrix(r: Rounds, model: lgb.Booster) -> FloatArray:
     out = np.zeros(r.eligible.shape)
     out[rows, cols] = model.predict(features(r.take(rows), cols))
     return out
-
-
-# ---------------------------------------------------------------------------------------------
-# DL2: conditional likelihood of the completed rounds
 
 
 @dataclass(frozen=True)
@@ -770,10 +742,6 @@ def dl2(c: Completed, deadline: Deadline | None = None) -> dict[str, Any]:
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Passes over the row groups
-
-
 Job = tuple[int, Path, int, list[str]]
 
 
@@ -890,10 +858,6 @@ def test_job(job: tuple[Job, Scores, str]) -> dict[str, Any]:
         "sample": found,
         "completed": Completed.concat(completed),
     }
-
-
-# ---------------------------------------------------------------------------------------------
-# Results
 
 
 def _values(m: DayMoments, sample: DayMoments) -> dict[str, Any]:

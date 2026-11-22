@@ -26,9 +26,6 @@ FILES = (
 OBD_ESTIMATORS = ("DM", "IPS", "SNIPS", "DR")
 
 
-# Loading and formatting ---------------------------------------------------------------
-
-
 def load(root: Path) -> dict[str, Any]:
     return {
         name: json.loads((root / paths.RESULTS / f"{name}.json").read_text("utf-8"))
@@ -300,9 +297,6 @@ def conservative(found: Mapping[str, Any]) -> dict[str, float]:
     return {"value": found["value"], **found["conservative"]}
 
 
-# Facts: every number the prose uses -------------------------------------------------------
-
-
 def reference_setting(results: dict[str, Any]) -> dict[str, Any]:
     """The registered reference setting: the grid point at the design's reference values.
     The refits share these values but use other exploration seeds (METHODS 12.6)."""
@@ -452,8 +446,6 @@ def study_facts(results: dict[str, Any]) -> dict[str, str]:
         "hz_projected": same(num(projection[x]["projected"], 3) for x in ("N", "T_half", "T2")),
     }
 
-
-# Tables ---------------------------------------------------------------------------------
 
 TIER_A_ROWS = ("C1", "C2", "R1", "U1", "U2", "U3", "U4", "OBD-ratio-IPS", "OBD-ratio-DR")
 MAIN_SWEEP_ROWS = ("H1", "H2", "H3", "H4")
@@ -616,8 +608,6 @@ def horizon_rows(results: dict[str, Any]) -> list[list[str]]:
         for (d, n), v in rows.items()
     ]
 
-
-# Chart series -----------------------------------------------------------------------------
 
 BIAS_CAPTION = "Carryover sweep (D048): DR bias against simulator truth, active-day share"
 ORDERING_CAPTION = "No pushes minus one a day, active-day share"

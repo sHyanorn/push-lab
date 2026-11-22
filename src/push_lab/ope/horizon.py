@@ -113,10 +113,6 @@ VOLUME_EDGES = (0.25, 0.75, 1.25, 1.75)
 RETURN_EDGES = (0.25, 1.0)
 
 
-# ---------------------------------------------------------------------------------------------
-# Estimators on rounds [round, user]
-
-
 def pdis(w: FloatArray, r: FloatArray) -> tuple[FloatArray, dict[str, float]]:
     """Per-user sums of rho_t r_t, rho_t the product of the weights up to round t, the Kish
     effective size of the last round's rho and the largest rho of any round. The estimate is
@@ -213,10 +209,6 @@ def group_means(y: FloatArray, group: IntArray, groups: int, counts: FloatArray)
     return out
 
 
-# ---------------------------------------------------------------------------------------------
-# Logging designs
-
-
 @dataclass
 class ArmRule:
     """Each user follows the rule of its arm, ``arms`` [week, user] indexing ``TARGETS``. The rules
@@ -269,10 +261,6 @@ def simulate(ctx: sim.Context, params: Params, design: str, seed: int) -> Log:
     rules = tuple(sim.target_policy(t, ctx, seed) for t in TARGETS)
     out = env.simulate(ctx.pop, params, ArmRule(arms, rules), run, sim.WORLD_SEED)
     return Log(design, seed, out, None, arms)
-
-
-# ---------------------------------------------------------------------------------------------
-# States at the start of each round
 
 
 def round_starts(design: str) -> list[int]:
@@ -359,10 +347,6 @@ def state(name: str, out: env.Outcome, params: Params, starts: Sequence[int]) ->
     index = (first_bin * second_bins + second_bin) * a_bins + a_bin
     features = np.stack([first, second, active], axis=-1).astype(np.float64)
     return State(index, first_bins * second_bins * a_bins, features)
-
-
-# ---------------------------------------------------------------------------------------------
-# One log
 
 
 @dataclass(frozen=True)
@@ -615,10 +599,6 @@ def per_day_dr(
     return _entry(values, boot, diagnostics=diagnostics)
 
 
-# ---------------------------------------------------------------------------------------------
-# Truth
-
-
 def truth_run(ctx: sim.Context, params: Params, k: int) -> dict[str, float]:
     """Active-day share of each target online on run seed 300,000 + k, the same for all."""
     return {t: sim.truth(ctx, params, t, TRUTH_BASE + k)["visit"] for t in TARGETS}
@@ -660,10 +640,6 @@ def setting_truth(
         exact = {t: sim.exact_truth(ctx, SETTINGS[setting], t)["visit"] for t in TARGETS}
         return truth_summary(None, exact)
     return truth_summary(runs, None)
-
-
-# ---------------------------------------------------------------------------------------------
-# Measures, labels and decision rules
 
 
 def _side(low: float, high: float) -> int:
@@ -899,10 +875,6 @@ def arm_mean_projection(
         half = float(np.mean([(i["ci_high"] - i["ci_low"]) / 2 for i in intervals]))
         out[x] = {"half_width": half, "projected": half * float(np.sqrt(users / ALL_USERS))}
     return out | {"users": users, "all_users": ALL_USERS}
-
-
-# ---------------------------------------------------------------------------------------------
-# Running
 
 
 def design_seeds(logs: int | None = None) -> dict[str, dict[str, tuple[int, ...]]]:
