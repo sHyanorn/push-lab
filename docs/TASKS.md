@@ -88,5 +88,5 @@ Hour estimates are for planning; the required core is about 85 hours. If behind,
 - [ ] DR with optimistic shrinkage; DR-learner; ALS baseline; recent-favorite-author source
 - [ ] DeepFM or DCN with FuxiCTR against LightGBM
 - [ ] KuaiRand-1K for ANN recall and coarse-ranking latency at scale
-- [ ] Full Open Bandit Dataset (downloaded once locally) for a 300k-row estimator comparison
+- [x] Full Open Bandit Dataset (downloaded once locally) for an estimator comparison on the full Men's campaign (D042, D043, D046, D063)
 - [ ] causalml cross-check in a separate Python 3.12 environment
