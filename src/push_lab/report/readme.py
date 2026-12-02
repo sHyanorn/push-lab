@@ -27,7 +27,7 @@ def blocks(results: dict[str, Any], values: dict[str, str]) -> dict[str, str]:
         ],
     )
     return {
-        "summary": text.SUMMARY.format(**values),
+        "summary": text.README_SUMMARY.format(**values),
         "evidence": f"{tiers}\n\n{text.NO_TIER_B.format(**values)}",
         "findings": f"{findings}\n\n{text.README_FINDINGS_NOTE.format(**values)}",
     }

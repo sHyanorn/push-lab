@@ -153,7 +153,8 @@ def test_readme_blocks_keep_their_form() -> None:
     assert f"in only {values['h3_wins']} of {values['main_settings']} main settings" in note
     assert values["h3_average"] in note and "Tier C" in note
     summary = generated["summary"]
-    assert "\n" not in summary and "{" not in summary
+    assert "{" not in summary
+    assert [line[:4] for line in summary.splitlines()[2:]] == ["- **"] * 4
     assert not any("{" in line for line in findings)
 
 

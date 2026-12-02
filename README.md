@@ -3,8 +3,28 @@
 [![CI](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml?query=branch%3Amain)
 
 <!-- results:summary -->
-An offline lab for push notification recommendation on public data. Each result carries an evidence tier: A, randomized real data; B, a validated off-policy estimate; C, simulator runs with a sensitivity sweep. On Duolingo's randomized notification logs, the template bandit raises two-hour completion per notification by 0.00174 (0.00126 to 0.00221) over uniform choice, and its recency penalty adds no detectable value (Tier A). In the simulator, at the reference setting a daily push changes the daily active share by −2.3% (−2.4% to −2.2%) in relative terms against no pushes, and the estimator SMIS favors one push a day over none at 6 of the 8 settings, the reverse of the truth (Tier C). The registered claim that an uplift gate under a volume budget keeps more users active does not hold as stated. The lab has no Tier B result, and the simulator gives no real-world effect sizes.
+An offline lab for push notification recommendation on public data. Each result carries an evidence tier: A, randomized real data; B, a validated off-policy estimate; C, simulator runs with a sensitivity sweep, which give no real-world effect sizes.
+
+- **Tier A: a template bandit beats uniform choice by 0.00174 (0.00126 to 0.00221)** in the share of practice reminders followed within two hours by a completed session, against 0.12950 (0.12924 to 0.12976) under uniform choice, for one notification given the logged histories. Duolingo's logs drew each template at random (114,486,159 notifications over 18 test days).
+- **Tier C: in the simulator, whether a daily push pays turns on two parameters only, annoyance and the base rate**, on a one-at-a-time grid; at the reference setting it changes the daily active share by −2.3% (−2.4% to −2.2%) in relative terms against no pushes.
+- **Tier C: the registered central claim, that an uplift gate under a volume budget keeps more users active, does not hold as stated.** At half volume the gate beats a daily push by +0.093 (0.052 to 0.136) active days per user on average, but in only 43 of 64 main settings, losing in 19; per-setting verdicts understate fit noise.
+- **No Tier B result:** no off-policy estimator passed the registered check on the full Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing or gating, so these are compared only in the simulator.
 <!-- /results:summary -->
+
+```mermaid
+flowchart LR
+    rank["recall and ranking<br>KuaiRand random exposures"]
+    uplift["uplift models<br>Hillstrom, Criteo"]
+    bandit["template bandit<br>Duolingo notification logs"]
+    ope["off-policy estimators<br>checked on the Open Bandit Dataset"]
+    sim["simulator built from KuaiRand<br>volume, gating, timing, copy;<br>off-policy estimators"]
+    sweep["sensitivity sweep"]
+    matrix["evidence matrix<br>a tier for every claim"]
+    report["report and README blocks"]
+    rank & uplift & bandit & ope -->|"Tier A"| matrix
+    sim --> sweep -->|"Tier C"| matrix
+    matrix --> report
+```
 
 [![Report](docs/report.png)](https://shyanorn.github.io/push-lab/)
 

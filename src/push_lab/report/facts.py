@@ -505,6 +505,7 @@ def study_facts(results: dict[str, Any]) -> dict[str, str]:
         "dl_test_rows": f"{duo['rows']['test']:,}",
         "dl_test_days": str(duo["DL3"]["DL3a"]["IPS"]["days"]),
         "dl_mean_reward": num(duo["DL1"]["mean_test_reward"], 5),
+        "dl_uniform": interval(conservative(duo["DL1"]["baseline"]["IPS"]), 5),
         "dl_gamma": interval(conservative(duo["DL2"]["paper_form"]["parameters"]["gamma"]), 4),
         "dl_h": interval(conservative(duo["DL2"]["half_life"]), 1),
         "dl_recent_days": bins[0].split(", ")[1].rstrip("])"),
