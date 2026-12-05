@@ -3,14 +3,15 @@ D083).
 
 ``python -m push_lab.ope.duolingo_pilot`` reads a training-only conversion of
 ``data/processed/duolingo`` (``prepare --only duolingo --train-only``), fits on days 0 to 9 and
-compares two policies on days 10 to 14 by IPS: P1, the eligible template with the largest value
-of the outcome model q of METHODS 15, ties to PB's choice, and PB, the paper's best policy
-(Template+UI with recency penalty, argmax). It writes ``results/runs/duolingo_pilot/pilot.json``.
-The run refuses a conversion with a test split or a time of 15 days or later, so no test row is
-read.
+compares two policies on days 10 to 14 by IPS: P1, the eligible template with the largest
+utility under a conditional logit fitted on the completed rounds, ties to PB's choice, and PB,
+the paper's best policy (Template+UI with recency penalty, argmax). It writes
+``results/runs/duolingo_pilot/pilot.json``. The run refuses a conversion with a test split or a
+time of 15 days or later, so no test row is read.
 
-``--synthetic`` runs the known-answer check of METHODS 16.2 in planted worlds and writes
-``synthetic.json`` beside it.
+``--synthetic cl`` runs the known-answer check of METHODS 16.2 in planted worlds and writes
+``synthetic-cl.json`` beside it; ``--synthetic q`` checks the argmax of the outcome model q of
+METHODS 15, the first candidate, which failed it (D083).
 """
 
 import argparse
@@ -28,13 +29,14 @@ import numpy as np
 import numpy.typing as npt
 import pyarrow as pa
 import pyarrow.parquet as pq
+from scipy.optimize import minimize
 from scipy.stats import norm
 
 from push_lab.data import duolingo, paths
 from push_lab.ope import duolingo as dl
 from push_lab.ope.duolingo import DayMoments, Rounds
 from push_lab.runtime import Deadline, code_commit, one_thread_per_process, write_json
-from push_lab.sim.world import DUOLINGO_PILOT_STREAM, DUOLINGO_STREAM, stream
+from push_lab.sim.world import DUOLINGO_PILOT_STREAM, stream
 
 FloatArray = npt.NDArray[np.float64]
 IntArray = npt.NDArray[np.int64]
@@ -45,16 +47,13 @@ K = dl.K
 FIT_DAYS = 10
 # Every training time is earlier (D080: 0 to 14.99999); a later one would be a test row
 TRAIN_END = 15.0
-# The sample of q: 10% of the rows of days 0 to 9, from stream(10, 2, file, row group); kinds 0
-# and 1 are the samples of METHODS 15
+# The sample of q in the known-answer check: 10% of the rounds of days 0 to 9
 SAMPLE_SHARE = 0.10
-SAMPLE_KIND = 2
 THRESHOLD = 0.0005
 # Rows per batch read from a row group
 BATCH = 100_000
 RUN_DIR = Path("runs") / "duolingo_pilot"
 PILOT_FILE = "pilot.json"
-SYNTHETIC_FILE = "synthetic.json"
 # Per row: reward, then the IPS terms w r of U, P1 and PB, then the weights w of P1 and PB
 REWARD, U_TERM, P1_TERM, PB_TERM, P1_WEIGHT, PB_WEIGHT = range(6)
 
@@ -120,6 +119,173 @@ def evaluate(
     return p1, pb
 
 
+# Conditional logit, the registered candidate after the outcome model failed the known-answer
+# check (METHODS 16.1, D083): the DL2 likelihood with template-by-language terms, PB's recency
+# penalty as a fixed offset, and template-by-context terms
+TIME_BINS = 6
+# Context per round: time-of-day bins 1 to 5 (bin 0 is the reference), log |A_t| and
+# log(1 + history length)
+CONTEXT = TIME_BINS - 1 + 2
+PRIOR_SD = 0.1
+# Rounds per block of the likelihood
+BLOCK = 500_000
+Float32Array = npt.NDArray[np.float32]
+
+
+def context(time_of_day: FloatArray, size: IntArray, length: IntArray) -> FloatArray:
+    """The template-by-context features of each round [row, CONTEXT]."""
+    b = np.minimum((time_of_day * TIME_BINS).astype(np.int64), TIME_BINS - 1)
+    bins = b[:, None] == np.arange(1, TIME_BINS)
+    return np.column_stack([bins, np.log(size), np.log1p(length)]).astype(np.float64)
+
+
+def offset(r: Rounds) -> FloatArray:
+    """PB's penalty, -0.017 0.5^(d/15), on eligible templates and -inf elsewhere."""
+    out: FloatArray = np.where(r.eligible, -dl.penalty(r.recency, dl.GAMMA, dl.HALF_LIFE), -np.inf)
+    return out
+
+
+@dataclass(frozen=True)
+class Choices:
+    """Completed rounds with |A_t| > 1, sorted by language within a block: language, selected
+    template, offset [row, template] and context [row, CONTEXT]."""
+
+    language: npt.NDArray[np.int16]
+    selected: npt.NDArray[np.int8]
+    offset: Float32Array
+    context: Float32Array
+
+    @classmethod
+    def of(cls, r: Rounds) -> Choices:
+        s = r.take((r.reward == 1) & (r.size > 1))
+        return cls(
+            s.language.astype(np.int16),
+            s.selected.astype(np.int8),
+            offset(s).astype(np.float32),
+            context(s.time, s.size, s.length).astype(np.float32),
+        )
+
+    @classmethod
+    def concat(cls, parts: Sequence[Choices]) -> Choices:
+        fields = cls.__dataclass_fields__
+        joined = [np.concatenate([getattr(p, f) for p in parts]) for f in fields]
+        order = np.argsort(joined[0], kind="stable")
+        return cls(*(a[order] for a in joined))
+
+    def __len__(self) -> int:
+        return len(self.selected)
+
+
+class Blocks:
+    """Completed rounds joined into blocks of about BLOCK rounds as they arrive, so that the
+    likelihood loops over few large arrays and the rounds are never held twice."""
+
+    def __init__(self) -> None:
+        self.done: list[Choices] = []
+        self.pending: list[Choices] = []
+
+    def add(self, c: Choices) -> None:
+        self.pending.append(c)
+        if sum(map(len, self.pending)) >= BLOCK:
+            self.done.append(Choices.concat(self.pending))
+            self.pending = []
+
+    def parts(self) -> list[Choices]:
+        if self.pending:
+            self.done.append(Choices.concat(self.pending))
+            self.pending = []
+        return self.done
+
+
+@dataclass(frozen=True)
+class Logit:
+    """u_{a,t} = c_{l,a} + beta_a . context_t - 0.017 0.5^(d_{a,t} / 15)."""
+
+    c: FloatArray  # [language, template]
+    beta: FloatArray  # [template, CONTEXT]
+
+    def utility(self, r: Rounds) -> FloatArray:
+        out: FloatArray = (
+            self.c[r.language]
+            + context(r.time, r.size, r.length) @ self.beta.T
+            - dl.penalty(r.recency, dl.GAMMA, dl.HALF_LIFE)
+        )
+        return out
+
+
+def _block_terms(
+    c: FloatArray, beta: FloatArray, b: Choices
+) -> tuple[float, FloatArray, FloatArray]:
+    """Log-likelihood of one block and its gradient in c and beta: float32 arithmetic, sums in
+    float64."""
+    language = b.language.astype(np.int64)
+    u = c.astype(np.float32)[language] + b.context @ beta.T.astype(np.float32) + b.offset
+    top = u.max(axis=1, keepdims=True)
+    e = np.exp(u - top)
+    total = e.sum(axis=1, keepdims=True)
+    rows, chosen = np.arange(len(b)), b.selected.astype(np.int64)
+    loglik = float(np.sum(u[rows, chosen] - top[:, 0] - np.log(total[:, 0]), dtype=np.float64))
+    diff = -e / total
+    diff[rows, chosen] += 1
+    starts = np.r_[0, np.flatnonzero(np.diff(language)) + 1]
+    grad_c = np.zeros_like(c)
+    grad_c[language[starts]] = np.add.reduceat(diff, starts, axis=0, dtype=np.float64)
+    grad_beta = diff.T.astype(np.float64) @ b.context.astype(np.float64)
+    return loglik, grad_c, grad_beta
+
+
+def fit_logit(
+    parts: Sequence[Choices], languages: int, deadline: Deadline | None = None
+) -> tuple[Logit, dict[str, Any]]:
+    """Maximum a posteriori fit (L-BFGS-B) with normal priors of sd PRIOR_SD on every c and
+    beta. The earliest template that occurs is the reference, with c = 0 and beta = 0 in every
+    language, and a template that never occurs has no parameter (as D077)."""
+    occurs = np.zeros(K, dtype=bool)
+    rounds = 0
+    for b in parts:
+        occurs |= np.isfinite(b.offset).any(axis=0)
+        rounds += len(b)
+    free = occurs.copy()
+    free[np.flatnonzero(occurs)[0]] = False
+    n_c = languages * K
+    fixed = (0.0, 0.0)
+    bounds: list[tuple[float | None, float | None]] = [
+        (None, None) if free[a] else fixed for _ in range(languages) for a in range(K)
+    ]
+    bounds += [(None, None) if free[a] else fixed for a in range(K) for _ in range(CONTEXT)]
+
+    def objective(theta: FloatArray) -> tuple[float, FloatArray]:
+        if deadline is not None:
+            deadline.check()
+        c, beta = theta[:n_c].reshape(languages, K), theta[n_c:].reshape(K, CONTEXT)
+        loglik, grad = 0.0, np.zeros_like(theta)
+        for b in parts:
+            ll, gc, gb = _block_terms(c, beta, b)
+            loglik += ll
+            grad[:n_c] += gc.ravel()
+            grad[n_c:] += gb.ravel()
+        loglik -= float(theta @ theta) / (2 * PRIOR_SD**2)
+        grad -= theta / PRIOR_SD**2
+        return -loglik / rounds, -grad / rounds
+
+    result = minimize(
+        objective,
+        np.zeros(n_c + K * CONTEXT),
+        jac=True,
+        method="L-BFGS-B",
+        bounds=bounds,
+        options={"maxiter": 1_000, "ftol": 1e-10, "gtol": 1e-6},
+    )
+    logit = Logit(result.x[:n_c].reshape(languages, K), result.x[n_c:].reshape(K, CONTEXT))
+    return logit, {
+        "rounds": rounds,
+        "converged": bool(result.success),
+        "iterations": int(result.nit),
+        "evaluations": int(result.nfev),
+        "message": str(result.message),
+    }
+
+
 def passes(diff: dict[str, Any]) -> bool:
     """The registered threshold: P1 - PB at least 0.0005 and its conservative lower bound above
     0 (D083)."""
@@ -182,42 +348,35 @@ def batches(path: Path, group: int, languages: Sequence[str]) -> Iterator[Rounds
 
 
 def fit_job(job: Job) -> dict[str, Any]:
-    """Days 0 to 9 of one row group: PB's Template+UI sums, the sample of q and the logging
-    moments; the logging moments of days 10 to 14 come from ``evaluate_job``."""
-    file, path, group, languages = job
-    rng = stream(DUOLINGO_STREAM, SAMPLE_KIND, file, group)
+    """Days 0 to 9 of one row group: PB's Template+UI sums, the completed rounds of the
+    conditional logit and the logging moments; days 10 to 14 are left to ``evaluate_job``."""
+    _, path, group, languages = job
     ui = np.zeros((8, len(languages) * K))
     logging: dict[str, DayMoments] = {}
-    xs, ys = [], []
+    choices: list[Choices] = []
     rows = 0
     for whole in batches(path, group, languages):
-        # Drawn for every row of the group in order, so the sample does not depend on BATCH
-        drawn = rng.random(len(whole)) < SAMPLE_SHARE
-        fit = whole.day < FIT_DAYS
-        r = whole.take(fit)
+        r = whole.take(whole.day < FIT_DAYS)
         if not len(r):
             continue
         rows += len(r)
         cols = np.broadcast_to(np.arange(K), r.eligible.shape)
         ui += dl.arm_sums(r, r.language[:, None] * K + cols, len(languages) * K)
         logging = dl._merge_moments([logging, dl.logging_moments(r)])
-        keep = drawn[fit]
-        xs.append(dl.features(r.take(keep), r.selected[keep]))
-        ys.append(r.reward[keep])
-    return {"ui": ui, "logging": logging, "rows": rows, "x": xs, "y": ys}
+        choices.append(Choices.of(r))
+    return {"ui": ui, "logging": logging, "rows": rows, "choices": choices}
 
 
-def evaluate_job(job: tuple[Job, FloatArray, str]) -> dict[str, Any]:
+def evaluate_job(job: tuple[Job, FloatArray, Logit]) -> dict[str, Any]:
     """Days 10 to 14 of one row group: the moments of P1 and PB and the logging moments."""
-    (_, path, group, languages), ui, model_text = job
-    model = lgb.Booster(model_str=model_text)
+    (_, path, group, languages), ui, logit = job
     moments, counts = DayMoments(6), Counts()
     logging: dict[str, DayMoments] = {}
     for whole in batches(path, group, languages):
         r = whole.take(whole.day >= FIT_DAYS)
         if not len(r):
             continue
-        evaluate(r, outcome_matrix(r, model), ui, moments, counts)
+        evaluate(r, logit.utility(r), ui, moments, counts)
         logging = dl._merge_moments([logging, dl.logging_moments(r)])
     return {"moments": moments, "counts": counts, "logging": logging}
 
@@ -236,11 +395,10 @@ def check_report(report: dict[str, Any]) -> None:
 
 
 def run(
-    processed: Path, processes: int, line: float = duolingo.PILOT_STOP_LINE_S, fit_threads: int = 1
+    processed: Path, processes: int, line: float = duolingo.PILOT_STOP_LINE_S
 ) -> dict[str, Any]:
     """Both passes and the comparison; stops at ``line``, counting the conversion's seconds
-    first (as D074). q is fitted on ``fit_threads`` threads: on a busy machine one thread avoids
-    the stalls of OpenMP threads waiting for each other, and the fit is deterministic (D082)."""
+    first (as D074), and also at each evaluation of the likelihood."""
     start = time.perf_counter()
     report = json.loads((processed / duolingo.REPORT).read_text("utf-8"))
     check_report(report)
@@ -258,15 +416,17 @@ def run(
     with mp.get_context("spawn").Pool(processes) as pool:
         fitted = list(deadline.results(pool.imap(fit_job, jobs)))
         timings["fit_pass_s"] = round(time.perf_counter() - start, 1)
-        x = np.concatenate([a for f in fitted for a in f["x"]])
-        y = np.concatenate([a for f in fitted for a in f["y"]])
-        model = dl.fit_outcome_model(x, y, fit_threads)
+        gathered = Blocks()
+        for f in fitted:
+            for c in f.pop("choices"):
+                gathered.add(c)
+        logit, fit = fit_logit(gathered.parts(), len(languages), deadline)
+        del gathered
         ui = dl.raw_scores(sum(f["ui"] for f in fitted))
         timings["fit_s"] = round(time.perf_counter() - start, 1)
         deadline.check()
-        text = model.model_to_string()
         evaluated = list(
-            deadline.results(pool.imap(evaluate_job, [(job, ui, text) for job in jobs]))
+            deadline.results(pool.imap(evaluate_job, [(job, ui, logit) for job in jobs]))
         )
         timings["evaluation_pass_s"] = round(time.perf_counter() - start, 1)
     moments, counts = DayMoments(6), Counts()
@@ -283,13 +443,13 @@ def run(
             for k in ("commit", "seconds", "rows", "datetime_min", "datetime_max", "j_mean")
         },
         "fit_rows": sum(f["rows"] for f in fitted),
-        "outcome_model_rows": len(y),
+        "logit": fit,
         "logging_check": logging,
         "interpreted": logging["uniform"],
         "comparison": compare(moments, counts),
     }
     timings["total_s"] = round(time.perf_counter() - start, 1)
-    return out | {"timings_s": timings, "stop_line_s": line, "fit_threads": fit_threads}
+    return out | {"timings_s": timings, "stop_line_s": line}
 
 
 # Known-answer check (METHODS 16.2). Synthetic rounds with the real sizes: the readme's training
@@ -440,49 +600,64 @@ def _chunks(total: int) -> list[int]:
     return [min(CHUNK, total - start) for start in range(0, total, CHUNK)]
 
 
-def known_answer(job: tuple[int, bool, bool]) -> dict[str, Any]:
+def known_answer(job: tuple[str, int, bool, bool]) -> dict[str, Any]:
     """One world at the real sizes, in one process: PB's scores from FIT_ROWS synthetic rounds of
-    days 0 to 9, q fitted on one thread on their 10% sample, true values of P1, PB and the
-    oracle on TRUTH_ROWS rounds of days 10 to 14; with ``ips`` the IPS comparison on
-    EVALUATION_ROWS rounds as the pilot computes it, with its true gain on the same rounds."""
-    seed, planted, ips = job
+    days 0 to 9 and the candidate fitted on them, "q" the argmax of the outcome model fitted on
+    one thread on their 10% sample, "cl" the conditional logit on their completed rounds; true
+    values of the candidate, PB and the oracle on TRUTH_ROWS rounds of days 10 to 14; with
+    ``ips`` the IPS comparison on EVALUATION_ROWS rounds as the pilot computes it, with its true
+    gain on the same rounds."""
+    candidate, seed, planted, ips = job
     start = time.perf_counter()
     world, calibrated = calibrate(seed) if planted else (World.draw(seed), 0.0)
     sizes = _chunks(FIT_ROWS)
     keep = [
         stream(DUOLINGO_PILOT_STREAM, seed, 3, i).random(n) < SAMPLE_SHARE
         for i, n in enumerate(sizes)
+        if candidate == "q"
     ]
     # Filled in place, so that a worker never holds the sample twice
     x = np.empty((sum(int(k.sum()) for k in keep), 7))
     y = np.empty(len(x))
+    gathered = Blocks()
     ui = np.zeros((8, len(LANGUAGE_SHARE) * K))
     at = 0
     for i, n in enumerate(sizes):
         r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 2, i), n, (0, FIT_DAYS))
         cols = np.broadcast_to(np.arange(K), r.eligible.shape)
         ui += dl.arm_sums(r, r.language[:, None] * K + cols, len(LANGUAGE_SHARE) * K)
-        k = int(keep[i].sum())
-        x[at : at + k] = dl.features(r.take(keep[i]), r.selected[keep[i]])
-        y[at : at + k] = r.reward[keep[i]]
-        at += k
-    model = dl.fit_outcome_model(x, y, 1)
-    scores = dl.raw_scores(ui)
+        if candidate == "q":
+            k = int(keep[i].sum())
+            x[at : at + k] = dl.features(r.take(keep[i]), r.selected[keep[i]])
+            y[at : at + k] = r.reward[keep[i]]
+            at += k
+        else:
+            gathered.add(Choices.of(r))
     out: dict[str, Any] = {
+        "candidate": candidate,
         "seed": seed,
         "planted": planted,
         "amplitude": world.amplitude,
         "calibrated_gap": calibrated,
-        "outcome_model_rows": len(y),
-        "mean_completion": float(y.mean()),
     }
-    del x, y
-    # True values of P1, PB and the oracle, rows where P1 and PB differ, rows with a tie in q
+    if candidate == "q":
+        model = dl.fit_outcome_model(x, y, 1)
+        out |= {"outcome_model_rows": len(y), "mean_completion": float(y.mean())}
+
+        def score(r: Rounds) -> FloatArray:
+            return outcome_matrix(r, model)
+    else:
+        logit, fit = fit_logit(gathered.parts(), len(LANGUAGE_SHARE))
+        out["logit"] = fit
+        score = logit.utility
+    del x, y, gathered
+    scores = dl.raw_scores(ui)
+    # True values of P1, PB and the oracle, rows where P1 and PB differ, rows with a tie
     sums = np.zeros(5)
     for i, n in enumerate(_chunks(TRUTH_ROWS)):
         r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 5, i), n, (FIT_DAYS, 15))
         pb = pb_choice(r, scores)
-        p1, tie = p1_choice(outcome_matrix(r, model), r.eligible, pb)
+        p1, tie = p1_choice(score(r), r.eligible, pb)
         p, rows = world.completion(r), np.arange(n)
         oracle = best(r, world.utility(r))
         sums += [*(p[rows, c].sum() for c in (p1, pb, oracle)), np.sum(p1 != pb), tie.sum()]
@@ -502,7 +677,7 @@ def known_answer(job: tuple[int, bool, bool]) -> dict[str, Any]:
             r = synthetic_rounds(
                 world, stream(DUOLINGO_PILOT_STREAM, seed, 4, i), n, (FIT_DAYS, 15)
             )
-            p1, pb = evaluate(r, outcome_matrix(r, model), scores, moments, counts)
+            p1, pb = evaluate(r, score(r), scores, moments, counts)
             p, rows = world.completion(r), np.arange(n)
             truth += float(np.sum(p[rows, p1] - p[rows, pb]))
         comparison = compare(moments, counts)
@@ -514,27 +689,28 @@ def known_answer(job: tuple[int, bool, bool]) -> dict[str, Any]:
     return out | {"seconds": round(time.perf_counter() - start, 1)}
 
 
-def synthetic(processes: int, folder: Path, commit: str) -> dict[str, Any]:
-    """The known-answer check, one world per worker: P1's true gain over PB at least
-    PLANTED_MIN in every planted world and at most NULL_MAX in every null world, and the IPS
-    comparison of the first planted world covers its true gain. Each world is saved to
+def synthetic(processes: int, folder: Path, commit: str, candidate: str) -> dict[str, Any]:
+    """The known-answer check of ``candidate``, one world per worker: its true gain over PB at
+    least PLANTED_MIN in every planted world and at most NULL_MAX in every null world, and the
+    IPS comparison of the first planted world covers its true gain. Each world is saved to
     ``folder`` when done and reused at the same commit, so a stopped check resumes."""
-    jobs = [(seed, True, seed == PLANTED_SEEDS[0]) for seed in PLANTED_SEEDS]
-    jobs += [(seed, False, False) for seed in NULL_SEEDS]
+    jobs = [(candidate, seed, True, seed == PLANTED_SEEDS[0]) for seed in PLANTED_SEEDS]
+    jobs += [(candidate, seed, False, False) for seed in NULL_SEEDS]
     worlds: dict[int, dict[str, Any]] = {}
-    for seed, _, _ in jobs:
-        path = folder / f"world-{seed}.json"
+    for _, seed, _, _ in jobs:
+        path = folder / f"world-{candidate}-{seed}.json"
         if path.exists() and (saved := json.loads(path.read_text("utf-8")))["commit"] == commit:
             worlds[seed] = saved
-    todo = [job for job in jobs if job[0] not in worlds]
+    todo = [job for job in jobs if job[1] not in worlds]
     with mp.get_context("spawn").Pool(min(processes, max(len(todo), 1))) as pool:
         for w in pool.imap_unordered(known_answer, todo):
             worlds[w["seed"]] = {"commit": commit} | w
-            write_json(folder / f"world-{w['seed']}.json", worlds[w["seed"]])
+            write_json(folder / f"world-{candidate}-{w['seed']}.json", worlds[w["seed"]])
             print(f"world {w['seed']}: gain {w['true_gain']:.6f}, {w['seconds']} s", flush=True)
-    ordered = [worlds[seed] for seed, _, _ in jobs]
+    ordered = [worlds[seed] for _, seed, _, _ in jobs]
     covers = next(w["ips"]["covers"] for w in ordered if "ips" in w)
     return {
+        "candidate": candidate,
         "planted_gain": PLANTED_GAIN,
         "bounds": {"planted_min": PLANTED_MIN, "null_max": NULL_MAX},
         "worlds": ordered,
@@ -546,20 +722,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pilot of a contextual template policy.")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     parser.add_argument("--processes", type=int, default=4)
-    parser.add_argument("--fit-threads", type=int, default=1, help="threads of the fit of q")
     parser.add_argument(
-        "--synthetic", action="store_true", help="the known-answer check in planted worlds"
+        "--synthetic",
+        choices=("q", "cl"),
+        help="the known-answer check of a candidate in planted worlds, not the pilot",
     )
     args = parser.parse_args(argv)
     one_thread_per_process()
     commit = code_commit(args.root)
     if args.synthetic:
         folder = args.root / paths.RESULTS / RUN_DIR
-        result = {"commit": commit} | synthetic(args.processes, folder, commit)
-        target = folder / SYNTHETIC_FILE
+        result = {"commit": commit} | synthetic(args.processes, folder, commit, args.synthetic)
+        target = folder / f"synthetic-{args.synthetic}.json"
     else:
         processed = paths.processed_dir(args.root, "duolingo")
-        result = {"commit": commit} | run(processed, args.processes, fit_threads=args.fit_threads)
+        result = {"commit": commit} | run(processed, args.processes)
         target = args.root / paths.RESULTS / RUN_DIR / PILOT_FILE
     write_json(target, result)
     print(f"wrote {target}")

@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pyarrow as pa
@@ -51,12 +50,11 @@ def test_the_fit_uses_days_0_to_9_only(tmp_path: Path) -> None:
     table = table.set_column(5, "session_end_completed", pa.array(done))
     fixtures.duolingo_archive(raw / "train-part-1.tar.gz", [table], row_group=60_000)
     _train_only(raw, processed, 120_000)
-    fitted = [pilot.fit_job(job) for job in _jobs(processed)]
-    x = np.concatenate([a for f in fitted for a in f["x"]])
-    y = np.concatenate([a for f in fitted for a in f["y"]])
-    model = dl.fit_outcome_model(x, y, 1)
+    jobs = _jobs(processed)
+    parts = [c for job in jobs for c in pilot.fit_job(job)["choices"]]
+    logit, _ = pilot.fit_logit(parts, len(jobs[0][3]))
     r = _two_rounds(time=np.array([0.25, 0.75]))
-    p1, _ = pilot.p1_choice(dl.outcome_matrix(r, model), r.eligible, np.array([C, C]))
+    p1, _ = pilot.p1_choice(logit.utility(r), r.eligible, np.array([C, C]))
     np.testing.assert_array_equal(p1, [A, B])
 
 
@@ -179,17 +177,10 @@ def test_paired_ips_matches_a_hand_computed_case() -> None:
     assert out["differ_share"] == 5 / 6 and out["P1 - PB"]["days"] == 3
 
 
-class _Constant:
-    """A stand-in for the outcome model whose predictions tie exactly."""
-
-    def predict(self, x: np.ndarray, **kwargs: Any) -> np.ndarray:
-        return np.full(len(x), 0.13)
-
-
 def test_ties_go_to_pbs_choice() -> None:
     r = _hand_rounds()
-    model: Any = _Constant()
-    q = pilot.outcome_matrix(r, model)
+    flat = pilot.Logit(np.zeros((1, K)), np.zeros((K, pilot.CONTEXT)))
+    q = flat.utility(r)
     pb = np.array([B, B, A, B, A, C])
     p1, tie = pilot.p1_choice(q, r.eligible, pb)
     np.testing.assert_array_equal(p1, pb)
@@ -210,10 +201,10 @@ def test_p1_learns_a_planted_interaction() -> None:
     ui = dl.raw_scores(
         dl.arm_sums(r, r.language[:, None] * K + cols, len(pilot.LANGUAGE_SHARE) * K)
     )
-    model = dl.fit_outcome_model(dl.features(r, r.selected), r.reward, 1)
+    logit, _ = pilot.fit_logit([pilot.Choices.of(r)], len(pilot.LANGUAGE_SHARE))
     s = pilot.synthetic_rounds(world, rng, 100_000, (pilot.FIT_DAYS, 15))
     pb = pilot.pb_choice(s, ui)
-    p1, _ = pilot.p1_choice(dl.outcome_matrix(s, model), s.eligible, pb)
+    p1, _ = pilot.p1_choice(logit.utility(s), s.eligible, pb)
     p, rows = world.completion(s), np.arange(len(s))
     gain = float(np.mean(p[rows, p1] - p[rows, pb]))
     oracle = float(np.mean(p[rows, pilot.best(s, world.utility(s))] - p[rows, pb]))
@@ -228,7 +219,7 @@ def test_threshold_edges(value: float, low: float, expected: bool) -> None:
     assert pilot.passes({"value": value, "conservative": {"ci_low": low}}) is expected
 
 
-def test_the_sample_does_not_depend_on_the_batch_size(
+def test_the_fit_pass_does_not_depend_on_the_batch_size(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     raw, processed = tmp_path / "raw", tmp_path / "processed"
@@ -238,7 +229,11 @@ def test_the_sample_does_not_depend_on_the_batch_size(
     whole = pilot.fit_job(job)
     monkeypatch.setattr(pilot, "BATCH", 700)
     sliced = pilot.fit_job(job)
-    np.testing.assert_array_equal(np.concatenate(sliced["x"]), np.concatenate(whole["x"]))
+    for field in pilot.Choices.__dataclass_fields__:
+        np.testing.assert_array_equal(
+            getattr(pilot.Choices.concat(sliced["choices"]), field),
+            getattr(pilot.Choices.concat(whole["choices"]), field),
+        )
     np.testing.assert_allclose(sliced["ui"], whole["ui"])
     assert sliced["rows"] == whole["rows"] > 0
 
@@ -252,7 +247,7 @@ def test_the_pilot_runs_on_a_converted_synthetic_archive(tmp_path: Path) -> None
     c = out["comparison"]
     assert out["interpreted"] and c["rows"] + out["fit_rows"] == 8_000
     assert c["P1 - PB"]["days"] == 5 and 0 <= c["tie_share"] <= 1
-    assert out["outcome_model_rows"] < out["fit_rows"]
+    assert 0 < out["logit"]["rounds"] < out["fit_rows"]
 
 
 def test_the_known_answer_check_runs_at_a_small_size(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -264,8 +259,10 @@ def test_the_known_answer_check_runs_at_a_small_size(monkeypatch: pytest.MonkeyP
         ("CALIBRATION_ROWS", 50_000),
     ):
         monkeypatch.setattr(pilot, name, value)
-    out = pilot.known_answer((1, True, True))
+    out = pilot.known_answer(("cl", 1, True, True))
     json.dumps(out)
     assert out["calibrated_gap"] == pytest.approx(pilot.PLANTED_GAIN, abs=2e-5)
     assert out["ips"]["rows"] == 30_000 and isinstance(out["ips"]["covers"], bool)
-    assert out["outcome_model_rows"] < 60_000
+    assert 0 < out["logit"]["rounds"] < 60_000
+    q = pilot.known_answer(("q", 4, False, False))
+    assert q["amplitude"] == 0 and q["outcome_model_rows"] < 60_000
