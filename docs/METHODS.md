@@ -813,7 +813,7 @@ with $c_{\ell,a}$ a template-by-language term, $z_t$ the round's context (indica
 
 **The first candidate.** The plan of this pilot named first the argmax of the outcome model $\hat q$ of 15, the direct method as `QLearner` in Open Bandit Pipeline (Saito et al. 2021), with the same tie rule. It fell short in the known-answer check below (D083), before any data were downloaded, and is not run on the logs.
 
-**PB.** As 15 implements it: the argmax of $\hat s_{a,\ell} - 0.017 \cdot 0.5^{d_{a,t}/15}$ with Template+UI scores $\hat s_{a,\ell}$, ties to the earliest letter, the scores computed from the rounds P1 is fitted on.
+**PB.** As 15 implements it: the argmax of $\hat s_{a,\ell} - 0.017 \cdot 0.5^{d_{a,t}/15}$ with Template+UI scores $\hat s_{a,\ell}$, ties to the earliest letter, the scores computed from every round of days 0 to 9 (16.2).
 
 ### 16.2 Pilot on the training days
 
@@ -842,11 +842,11 @@ with $c_{\ell,a}$ a template-by-language term, $z_t$ the round's context (indica
 
 **Time.** The committed code is timed on 8 million synthetic rows and scaled to the readme's training rows (as D071); D083 records the projection. The pilot counts the conversion's seconds first and stops at 1.5 times the projection, also at each evaluation of the likelihood (as D074).
 
-**Code.** `ope/duolingo_pilot.py` (`python -m push_lab.ope.duolingo_pilot`, writes `results/runs/duolingo_pilot/pilot.json`, not committed; `--synthetic cl` and `--synthetic q` write the known-answer checks of P1 and of the first candidate beside it). **Tests:**
+**Code.** `ope/duolingo_pilot.py` (`python -m push_lab.ope.duolingo_pilot`, writes `results/runs/duolingo_pilot/pilot.json`, not committed; on 3 worker processes by default; `--synthetic cl` and `--synthetic q` write the known-answer checks of P1 and of the first candidate beside it). **Tests:**
 - in synthetic logs whose days 10 to 14 carry the opposite template-by-time interaction, strong enough to win a fit on all days, P1 fitted by the pilot's first pass picks the templates of days 0 to 9;
 - the train-only download requests exactly four files; the train-only conversion leaves an unreadable test archive unopened and writes a report with the training split only; the pilot stops on a test split and on a time of 15 days or later, in the report or in the rows;
 - IPS, SNIPS and the paired difference match a hand-computed six-round case with set sizes 1, 2 and 3, and IPS of U equals the mean reward;
-- with utilities that tie exactly, P1 takes PB's choice;
+- with utilities that tie exactly, P1 takes PB's choice; the fit refuses rounds not sorted by language, which its gradient needs;
 - in a planted world of 200,000 rounds, P1 beats PB in true value;
 - 0.0005 with a lower end of 0.00001 passes, 0.00049 or a lower end of 0 fails;
 - the first pass does not depend on the batch size, the pilot runs on a converted synthetic archive, and the known-answer check runs at a small size for both candidates.

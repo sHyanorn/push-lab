@@ -52,7 +52,8 @@ def test_the_fit_uses_days_0_to_9_only(tmp_path: Path) -> None:
     _train_only(raw, processed, 120_000)
     jobs = _jobs(processed)
     parts = [c for job in jobs for c in pilot.fit_job(job)["choices"]]
-    logit, _ = pilot.fit_logit(parts, len(jobs[0][3]))
+    logit, fit = pilot.fit_logit(parts, len(jobs[0][3]))
+    assert fit["converged"]
     r = _two_rounds(time=np.array([0.25, 0.75]))
     p1, _ = pilot.p1_choice(logit.utility(r), r.eligible, np.array([C, C]))
     np.testing.assert_array_equal(p1, [A, B])
@@ -201,7 +202,8 @@ def test_p1_learns_a_planted_interaction() -> None:
     ui = dl.raw_scores(
         dl.arm_sums(r, r.language[:, None] * K + cols, len(pilot.LANGUAGE_SHARE) * K)
     )
-    logit, _ = pilot.fit_logit([pilot.Choices.of(r)], len(pilot.LANGUAGE_SHARE))
+    logit, fit = pilot.fit_logit([pilot.Choices.of(r)], len(pilot.LANGUAGE_SHARE))
+    assert fit["converged"]
     s = pilot.synthetic_rounds(world, rng, 100_000, (pilot.FIT_DAYS, 15))
     pb = pilot.pb_choice(s, ui)
     p1, _ = pilot.p1_choice(logit.utility(s), s.eligible, pb)
@@ -266,3 +268,13 @@ def test_the_known_answer_check_runs_at_a_small_size(monkeypatch: pytest.MonkeyP
     assert 0 < out["logit"]["rounds"] < 60_000
     q = pilot.known_answer(("q", 4, False, False))
     assert q["amplitude"] == 0 and q["outcome_model_rows"] < 60_000
+
+
+def test_the_logit_refuses_a_block_not_sorted_by_language() -> None:
+    """Its gradient in c sums each language's rows as one run."""
+    r = pilot.synthetic_rounds(pilot.World.draw(3), stream(98, 0), 20_000, (0, pilot.FIT_DAYS))
+    c = pilot.Choices.of(r)
+    assert (np.diff(c.language) >= 0).all()
+    shuffled = pilot.Choices(*(getattr(c, f)[::-1] for f in pilot.Choices.__dataclass_fields__))
+    with pytest.raises(ValueError, match="sorted by language"):
+        pilot.fit_logit([shuffled], len(pilot.LANGUAGE_SHARE))

@@ -157,7 +157,8 @@ class Choices:
 
     @classmethod
     def of(cls, r: Rounds) -> Choices:
-        s = r.take((r.reward == 1) & (r.size > 1))
+        completed = np.flatnonzero((r.reward == 1) & (r.size > 1))
+        s = r.take(completed[np.argsort(r.language[completed], kind="stable")])
         return cls(
             s.language.astype(np.int16),
             s.selected.astype(np.int8),
@@ -219,6 +220,8 @@ def _block_terms(
     """Log-likelihood of one block and its gradient in c and beta: float32 arithmetic, sums in
     float64."""
     language = b.language.astype(np.int64)
+    if np.any(np.diff(language) < 0):
+        raise ValueError("the rounds of a block must be sorted by language")
     u = c.astype(np.float32)[language] + b.context @ beta.T.astype(np.float32) + b.offset
     top = u.max(axis=1, keepdims=True)
     e = np.exp(u - top)
@@ -721,7 +724,8 @@ def synthetic(processes: int, folder: Path, commit: str, candidate: str) -> dict
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pilot of a contextual template policy.")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
-    parser.add_argument("--processes", type=int, default=4)
+    # 3 keeps the pilot near 2.5 GiB (D083)
+    parser.add_argument("--processes", type=int, default=3)
     parser.add_argument(
         "--synthetic",
         choices=("q", "cl"),
