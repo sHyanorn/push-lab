@@ -73,6 +73,10 @@ SUMMARY = "summary.json"
 # Stop line of the conversion and the analysis together: 1.5 times the 6,900 s of D072 (D074)
 STOP_LINE_S = 1.5 * 6_900
 REPORT = "conversion.json"
+# Pilot of METHODS 16.2 on the training archives (D083): projection of the conversion and the
+# analysis together, and its stop line
+PILOT_PROJECTION_S = 1_200.0
+PILOT_STOP_LINE_S = 1.5 * PILOT_PROJECTION_S
 
 
 class ConversionError(Exception):
@@ -315,11 +319,12 @@ def convert(
     rows: Mapping[str, int] = ROWS,
     archives: Mapping[str, Sequence[str]] = ARCHIVES,
     commit: str = "",
+    line: float | None = None,
 ) -> list[Path]:
     """Every archive, then the row counts of each split against the readme; the report is
     written only if they match. ``commit`` is that of the conversion code; an archive converted
     at another commit is converted again. The conversion stops once its archives' seconds pass
-    the stop line, and the analysis counts them toward the same line (D074)."""
+    ``line``, by default the line of D074, and the analysis counts them toward the same line."""
     # A report left by an earlier run would vouch for files this run may not finish
     (out_dir / REPORT).unlink(missing_ok=True)
     report: dict[str, Any] = {}
@@ -327,7 +332,7 @@ def convert(
     for split, names in archives.items():
         summaries = []
         for n in names:
-            deadline = Deadline(STOP_LINE_S, spent)
+            deadline = Deadline(STOP_LINE_S if line is None else line, spent)
             s = convert_archive(
                 raw_dir / f"{n}.tar.gz", split, out_dir, raw_dir / "tmp", commit, deadline
             )

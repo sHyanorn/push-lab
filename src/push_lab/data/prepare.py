@@ -47,6 +47,19 @@ def _duolingo(root: Path) -> list[Path]:
     )
 
 
+def _duolingo_train(root: Path) -> list[Path]:
+    """The training archives only, for the pilot of METHODS 16.2: the report holds the training
+    split, no test archive is opened, and the conversion stops at the pilot's line (D083)."""
+    return duolingo.convert(
+        paths.raw_dir(root, "duolingo"),
+        paths.processed_dir(root, "duolingo"),
+        rows={"train": duolingo.ROWS["train"]},
+        archives={"train": duolingo.ARCHIVES["train"]},
+        commit=code_commit(root),
+        line=duolingo.PILOT_STOP_LINE_S,
+    )
+
+
 PREPARERS: dict[str, Callable[[Path], list[Path]]] = {
     "kuairand": _kuairand,
     "hillstrom": _hillstrom,
@@ -66,9 +79,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--only", nargs="+", choices=sorted(PREPARERS | OPTIONAL), help="datasets to convert"
     )
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
+    parser.add_argument(
+        "--train-only",
+        action="store_true",
+        help="with --only duolingo: the training archives only (D083)",
+    )
     args = parser.parse_args(argv)
+    if args.train_only and args.only != ["duolingo"]:
+        parser.error("--train-only goes with --only duolingo")
     for dataset in args.only or sorted(PREPARERS):
-        for path in (PREPARERS | OPTIONAL)[dataset](args.root):
+        prepare = _duolingo_train if args.train_only else (PREPARERS | OPTIONAL)[dataset]
+        for path in prepare(args.root):
             print(f"{dataset}: {path}")
     return 0
 

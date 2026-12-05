@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from push_lab.data import paths
-from push_lab.data.sources import OPTIONAL, SOURCES, Source
+from push_lab.data.sources import DUOLINGO_TRAIN_ONLY, OPTIONAL, SOURCES, Source
 
 CHUNK = 1 << 20
 # A fixed, generic client name sent on every request and kept across redirects (D068); some
@@ -137,9 +137,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--only", nargs="+", choices=sorted(SOURCES | OPTIONAL), help="datasets to fetch"
     )
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
+    parser.add_argument(
+        "--train-only",
+        action="store_true",
+        help="with --only duolingo: the training archives and the readme, no test archive (D083)",
+    )
     args = parser.parse_args(argv)
+    if args.train_only and args.only != ["duolingo"]:
+        parser.error("--train-only goes with --only duolingo")
     for dataset in args.only or sorted(SOURCES):
-        for source in (SOURCES | OPTIONAL)[dataset]:
+        sources = DUOLINGO_TRAIN_ONLY if args.train_only else (SOURCES | OPTIONAL)[dataset]
+        for source in sources:
             path = fetch(source, paths.raw_dir(args.root, dataset))
             print(f"{dataset}: {path} ok")
     return 0

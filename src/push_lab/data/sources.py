@@ -117,6 +117,9 @@ DUOLINGO = (
     _duolingo("readme.md", 3869925, 3_322, "5bbb0eccd2afe0fe148fb1beb9b7027b"),
 )
 
+# The pilot of METHODS 16.2 fetches the training archives and the readme only (D083)
+DUOLINGO_TRAIN_ONLY = tuple(s for s in DUOLINGO if not s.filename.startswith("test-"))
+
 SOURCES: dict[str, tuple[Source, ...]] = {
     "kuairand": (KUAIRAND_PURE,),
     "hillstrom": (HILLSTROM,),

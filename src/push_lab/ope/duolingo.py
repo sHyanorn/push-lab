@@ -205,7 +205,11 @@ class Rounds:
 
 
 def read_rounds(path: Path, group: int, languages: Sequence[str]) -> Rounds:
-    table = pq.ParquetFile(path).read_row_group(group)
+    return rounds_of(pq.ParquetFile(path).read_row_group(group), languages)
+
+
+def rounds_of(table: pa.Table, languages: Sequence[str]) -> Rounds:
+    """Rounds of converted rows; ``languages`` numbers the languages."""
     when = table["datetime"].to_numpy()
     # A null language is the value "None", as the conversion report counts it
     names: Any = pc.cast(table["ui_language"], pa.string())

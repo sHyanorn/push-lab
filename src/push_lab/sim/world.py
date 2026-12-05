@@ -150,6 +150,8 @@ CHOICE_STREAM = 6
 ARM_STREAM, RESAMPLE_STREAM, FOLD_STREAM = 7, 8, 9
 # Duolingo (METHODS 15, D067): samples for the outcome model, DM and DR; synthetic logs
 DUOLINGO_STREAM, DUOLINGO_FIXTURE_STREAM = 10, 11
+# Duolingo pilot (METHODS 16.2, D083): the synthetic worlds of the known-answer check
+DUOLINGO_PILOT_STREAM = 12
 
 
 def stream(purpose: int, *key: int) -> np.random.Generator:
