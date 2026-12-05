@@ -68,7 +68,7 @@ This is a hypothesis to be tested, not a result. The comparisons are pre-registe
 
 ### Optional, in order of value
 
-1. Duolingo notification data: replicate the sleeping, recovering bandit off-policy on all six parts, measure the effect of template recency and evaluate the template policies of M6 (D067)
+1. Duolingo notification data: replicate the sleeping, recovering bandit off-policy on all six parts, measure the effect of template recency and evaluate the template policies of M6 (D067), and pilot a contextual template policy on the training days (D083)
 2. LLM judge score as a bandit prior, with its correlation to the simulated copy effect swept from zero
 3. DR with optimistic shrinkage; DR-learner; ALS baseline; recent-favorite-author recall source
 4. DeepFM or DCN ranker against LightGBM (FuxiCTR)

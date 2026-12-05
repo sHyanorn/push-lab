@@ -75,7 +75,7 @@ STOP_LINE_S = 1.5 * 6_900
 REPORT = "conversion.json"
 # Pilot of METHODS 16.2 on the training archives (D083): projection of the conversion and the
 # analysis together, and its stop line
-PILOT_PROJECTION_S = 1_200.0
+PILOT_PROJECTION_S = 1_500.0
 PILOT_STOP_LINE_S = 1.5 * PILOT_PROJECTION_S
 
 

@@ -6,8 +6,8 @@ The pipeline in order; each step is `uv run python -m push_lab.<module>`:
 
 | # | Module | Reads | Writes |
 |---|---|---|---|
-| 1 | `data.download` (Duolingo with `--only duolingo`) | the sources in [DATA_SOURCES.md](../DATA_SOURCES.md) | `data/raw/` |
-| 2 | `data.prepare` (Duolingo with `--only duolingo`) | `data/raw/` | `data/processed/` |
+| 1 | `data.download` (Duolingo with `--only duolingo`; its training archives alone with `--train-only`) | the sources in [DATA_SOURCES.md](../DATA_SOURCES.md) | `data/raw/` |
+| 2 | `data.prepare` (Duolingo with `--only duolingo`; its training archives alone with `--train-only`) | `data/raw/` | `data/processed/` |
 | 3 | `data.quality` | `data/processed/` | `results/data_quality.json` |
 | 4 | `rank.evaluate` | KuaiRand tables | `results/ranking.json` |
 | 5 | `uplift.evaluate` | Hillstrom and Criteo tables | `results/uplift.json` |
@@ -23,7 +23,7 @@ The pipeline in order; each step is `uv run python -m push_lab.<module>`:
 | 15 | `ope.simulator` | simulator inputs | `results/runs/ope/`, `results/ope_simulator_amended.json` |
 | 16 | `ope.carryover` | simulator inputs | `results/runs/ope_carryover/`, `results/ope_carryover.json` |
 | 17 | `ope.horizon` | simulator inputs | `results/runs/ope_horizon/`, `results/ope_horizon.json` |
-| 18 | `ope.duolingo` | Duolingo tables | `results/duolingo.json` |
+| 18 | `ope.duolingo`; `ope.duolingo_pilot` on the training archives alone | Duolingo tables | `results/duolingo.json`; `results/runs/duolingo_pilot/` |
 | 19 | `report.evidence` | `results/*.json` | `results/evidence.json` |
 | 20 | `report.build` | `results/*.json` | `site/index.html`, the generated blocks of the README |
 

@@ -796,3 +796,57 @@ Both 95% intervals, $\hat\theta \pm 1.96\, SE$, are reported, and decisions use 
 - with $\gamma = 0.05$ and $h = 7$ planted under the model of DL2 in 2,000,000 synthetic rounds whose $\mu_t$ varies with the recency of the round's templates, the conservative 95% intervals of the fit contain both; with no effect planted, the interval of $\hat\gamma$ contains 0;
 - the conservative standard error is at least the independent-days one and equals the single-day one for one day; the within-day factor is 1 when every $j_t$ is 0 and equals the inflation of hand-computed cases with two and three rows of equal variance from one user;
 - arm scores match a hand-computed two-arm example.
+
+---
+
+## 16. Contextual template policy on the Duolingo logs
+
+Pre-registered in D083. Tier A, with the limits of METHODS 15 ("Tier"): the logs of Section 15, and the value of one notification given the logged histories.
+
+### 16.1 Policy
+
+**Problem.** The paper's best offline policy, *PB* (Template+UI with recency penalty, argmax; DL1 of 15), scores each template within each language and subtracts a penalty for recent showings; it reads nothing else about the round. The paper's Section 3.1.1 names contextual bandits as future work. The question is whether a policy that also reads the time of day, the eligible-set size and the history length has room above PB on these logs.
+
+**P1, a conditional logit.** Under the model of DL2, $P(r_t = 1 \mid t, a) = \mu_t\, e^{u_{a,t}}$, a completed round chose $a$ with probability $e^{u_{a,t}} / \sum_{b \in A_t} e^{u_{b,t}}$ and $\mu_t$, the user's completion rate at that time, cancels. P1 takes
+$$u_{a,t} = c_{\ell_t, a} + \beta_a \cdot z_t - 0.017 \cdot 0.5^{d_{a,t}/15},$$
+with $c_{\ell,a}$ a template-by-language term, $z_t$ the round's context (indicators of five of six four-hour bins of the time of day, the first bin the reference; $\log |A_t|$; $\log(1 + \text{history length})$), $\beta_a$ the template's response to it, and PB's penalty with PB's values as a fixed offset. The earliest template that occurs is the reference, with $c = 0$ and $\beta = 0$ in every language, and a template that never occurs has no term (as D077). The fit maximizes the conditional likelihood of the completed rounds with $|A_t| > 1$ plus normal priors of standard deviation 0.1 on every $c$ and $\beta$, which keep a rare language-template pair finite (L-BFGS-B, `scipy.optimize.minimize`). In round $t$ P1 takes the eligible template with the largest $\hat u_{a,t}$; among templates tied at the largest value, PB's choice if it is one of them and otherwise the earliest letter.
+
+**The first candidate.** The plan of this pilot named first the argmax of the outcome model $\hat q$ of 15, the direct method as `QLearner` in Open Bandit Pipeline (Saito et al. 2021), with the same tie rule. It fell short in the known-answer check below (D083), before any data were downloaded, and is not run on the logs.
+
+**PB.** As 15 implements it: the argmax of $\hat s_{a,\ell} - 0.017 \cdot 0.5^{d_{a,t}/15}$ with Template+UI scores $\hat s_{a,\ell}$, ties to the earliest letter, the scores computed from the rounds P1 is fitted on.
+
+### 16.2 Pilot on the training days
+
+**Data.** The three training archives only. `download --only duolingo --train-only` fetches them and the readme; `prepare --only duolingo --train-only` converts them, checks the readme's training row count and writes a conversion report that holds the training split only. No test archive is fetched, opened or read: the pilot stops on a report with a test split, on a training time of 15 days or later in the report, and on such a row in the files. D080 read the test days once; the pilot reads none.
+
+**Split.** Days 0 to 9 (integer part of `datetime` below 10) fit; days 10 to 14 compare. No row of days 10 to 14 enters P1 or PB's scores.
+
+**Fit.** PB's Template+UI sums from every round of days 0 to 9; P1 from every completed round of days 0 to 9 with more than one eligible template.
+
+**Comparison.** On every round of days 10 to 14, IPS with weight $w_t = \mathbb{1}[a_t = \pi(t)]\, |A_t|$ for each argmax policy, and P1 − PB as the difference of the two IPS means on the same rounds, a paired difference, with its conservative 95% interval as in 15 ("Dependence and intervals").
+
+**Decision rule, fixed before the download.** The pilot *passes* if P1 − PB is at least +0.0005 and the lower end of its conservative interval is above 0.
+- Pass: S1 registers P1, fitted under the same rules on all 15 training days, in a Section 16.3 written before S1 reads a test row.
+- Fail: the work stops, D084 records the negative result, and S1 does not start.
+- D084 records the result either way.
+
+**Reported, not read.** SNIPS of P1 and PB and their difference; P1 − U and PB − U by IPS; the shares of rounds where P1 and PB differ and where P1's utilities tie at the top; the largest $\bar j_d$; the fit's convergence; and a forecast of S1's power, $\Phi(\hat d / SE - 1.96)$ with the pilot's difference $\hat d$ and conservative standard error $SE$, the probability that an interval as wide lies above 0 when the true difference is $\hat d$. S1's interval is expected about as wide, since the conservative standard error is a weighted mean of daily ones and does not shrink with more days.
+
+**Checks.** IPS of U equals the mean reward of days 10 to 14 exactly (as DL1); the logging check of 15 on the training rows. If either fails, nothing is read.
+
+**Known-answer check, before any download.** Synthetic worlds at the real sizes test whether a candidate finds a gain that exists and invents none that does not:
+- World: $P(r_t = 1 \mid a) = \mu_t\, e^{u_{a,t}}$. $\mu_t$, shared by the templates of a round, rises with the history length, is higher within a day of the previous notification and varies with the time of day and the language (mean completion about 0.12). $u_{a,t} = c_{\ell,a} - 0.013 \cdot 0.5^{d_{a,t}/10.9} + \delta \sin(2\pi(\text{time} - \phi_a))$: template-by-language effects (standard deviations 0.012 across templates and 0.008 within languages, about the spread of the scores in D080), the penalty D080 measured (DL2), and a planted template-by-time interaction, smooth in the time of day, with phases $\phi_a$. Eight languages; eligible sets of 1, 2, 3, 4, 9 or 10 templates as in the logs, with assumed shares; I never eligible and C only alone (D080).
+- Planted worlds: $\delta$ is set by bisection so that the oracle, the argmax of the true $u_{a,t}$, beats PB with its infinite-sample scores by 0.0010 in true value. Null worlds: $\delta = 0$.
+- Each world: PB's scores and the candidate from 58.4 million rounds of days 0 to 9 ($\hat q$ from their 10% sample), true values of the candidate, PB and the oracle on 2 million rounds of days 10 to 14, computed from the world's probabilities without reward noise.
+- A candidate passes if its true gain over PB is at least 0.0007 in each of 3 planted worlds and at most 0.0001 in each of 2 null worlds, and the IPS comparison on 29.2 million rounds of the first planted world, computed by the pilot's code, has a conservative interval that covers that world's true gain on the same rounds. If P1 failed too, the pilot would stop before any download.
+
+**Time.** The committed code is timed on 8 million synthetic rows and scaled to the readme's training rows (as D071); D083 records the projection. The pilot counts the conversion's seconds first and stops at 1.5 times the projection, also at each evaluation of the likelihood (as D074).
+
+**Code.** `ope/duolingo_pilot.py` (`python -m push_lab.ope.duolingo_pilot`, writes `results/runs/duolingo_pilot/pilot.json`, not committed; `--synthetic cl` and `--synthetic q` write the known-answer checks of P1 and of the first candidate beside it). **Tests:**
+- in synthetic logs whose days 10 to 14 carry the opposite template-by-time interaction, strong enough to win a fit on all days, P1 fitted by the pilot's first pass picks the templates of days 0 to 9;
+- the train-only download requests exactly four files; the train-only conversion leaves an unreadable test archive unopened and writes a report with the training split only; the pilot stops on a test split and on a time of 15 days or later, in the report or in the rows;
+- IPS, SNIPS and the paired difference match a hand-computed six-round case with set sizes 1, 2 and 3, and IPS of U equals the mean reward;
+- with utilities that tie exactly, P1 takes PB's choice;
+- in a planted world of 200,000 rounds, P1 beats PB in true value;
+- 0.0005 with a lower end of 0.00001 passes, 0.00049 or a lower end of 0 fails;
+- the first pass does not depend on the batch size, the pilot runs on a converted synthetic archive, and the known-answer check runs at a small size for both candidates.
