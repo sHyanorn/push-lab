@@ -84,7 +84,7 @@ Hour estimates are for planning; the required core is about 85 hours. If behind,
 ## Optional
 - [x] Long-horizon OPE in the simulator: PDIS, SMIS, FQE and a surrogate index on three logging designs, with misspecified-state controls (METHODS 14.7, D066)
 - [x] Duolingo: check the logging propensities, replicate the paper's offline results on all six parts, measure the effect of template recency and evaluate RD, D0 and U (METHODS 15, D067)
-- [ ] Duolingo: contextual template policy, pilot on training days (METHODS 16, D083, D084)
+- [x] Duolingo: contextual template policy, pilot on training days (METHODS 16, D083, D084)
 - [ ] LLM judge score as a bandit prior, with its correlation to the simulated copy effect swept from zero
 - [ ] DR with optimistic shrinkage; DR-learner; ALS baseline; recent-favorite-author source
 - [ ] DeepFM or DCN with FuxiCTR against LightGBM

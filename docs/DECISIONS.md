@@ -87,6 +87,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D081 | Undefined resamples and coefficients stop the run | Active |
 | D082 | Repeatability of the LightGBM fits in the off-policy checks | Active |
 | D083 | Contextual template policy: pilot on training days, pre-registered | Active |
+| D084 | Contextual template policy pilot: the run | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -821,3 +822,15 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Projection: the committed code at c4c98b8 converted and ran the pilot on 8,000,000 synthetic rows in two archives of 233,732,626 bytes, on 4 worker processes at nice 19 on a loaded machine: conversion 17.1 s, first pass 23.5 s, logit fit 35.2 s on 797,735 rounds (105 evaluations of the likelihood), second pass 13.5 s, and 2.2 to 2.5 GiB resident memory in all its processes. Scaled to the training split on 3 worker processes: the conversion by compressed bytes 295 s, the passes by rows 343 s and 197 s, and the fit on about 7.35 million completed rounds (two thirds of the readme's rows, times D080's mean test reward of 0.1295 and share of sets above one of 97.1%) at 210 evaluations, the most in the synthetic worlds, 649 s. The projection is 1,500 s and the stop line 2,250 s, counting the conversion's seconds first and checked at each evaluation of the likelihood (as D074). The number of languages and of evaluations on the real data is not known; the stop line allows about 460 evaluations. The run uses 3 worker processes, so that its memory stays near 2.5 GiB
 - No new dependency
 - Also changed in the same commit: SPEC Section 4 (optional item 1), PIPELINE steps 1, 2 and 18, and TASKS (an unchecked optional task)
+
+## D084 Contextual template policy pilot: the run
+- Date: 2026-12-05
+- Run as registered in D083 and METHODS 16, at commit 9fd59db, in WSL on a laptop (Intel Core Ultra 7 256V), on 3 worker processes at nice 19 beside another project's job, with no restart. `download --only duolingo --train-only` fetched the three training archives and the readme in about 7 minutes, each with the size and MD5 of `sources.py`; no test archive was fetched, and none is on disk
+- Conversion: 87,665,839 rows, as the readme gives; `datetime` from 0 to 14.99999; 25 languages; the report holds the training split only. Days 0 to 9 hold 56,454,430 rows and days 10 to 14 hold 31,211,409
+- Time: the conversion took 600.0 s and the analysis 716.3 s (first pass 159.6 s, logit fit 473.1 s, second pass 82.8 s), together 1,316 s against the projection of 1,500 s and the stop line of 2,250 s (D083). The resident memory of all its processes, sampled every 2 s, peaked at 3.22 GiB in the conversion and 3.03 GiB in the analysis
+- Checks: no template's conservative interval on the training rows lies wholly outside 0.995 to 1.005, and the IPS of U equals the mean reward of days 10 to 14, 0.13030, so the results are read
+- Fit: 7,828,231 completed rounds, 168 evaluations of the likelihood, L-BFGS-B's convergence message, and a largest gradient over the free parameters of 1.2 × 10⁻⁵, below the 10⁻⁴ of D083
+- Result: P1 − PB by IPS is +0.00027, conservative 95% interval −0.00051 to +0.00105 over 5 days. The pilot fails: the difference is below +0.0005 and the interval contains 0. As D083 fixed before the run, the work stops here and S1 does not start
+- Reported, not read: IPS of P1 0.13302 and of PB 0.13275; P1 − U +0.00272 (0.00191 to 0.00353) and PB − U +0.00245 (0.00164 to 0.00326); by SNIPS, P1 − PB +0.00031 (−0.00041 to +0.00103); P1 and PB choose different templates in 37.8% of the rounds, with no tie; the largest $\bar j_d$ is 0.0018; the forecast of S1's power is 0.10
+- Reading: on these days, reading the time of day, the set size and the history length adds +0.00027 to the paper's best policy, a ninth of PB's own gain over uniform choice, and the interval does not separate it from 0. The interval reaches +0.00105, so the pilot does not exclude a gain of the size planted in D083's synthetic worlds, about +0.0009; it shows that this policy does not reach the registered threshold on these logs
+- The test days remain read once (D080); the pilot read none. Results in `results/runs/duolingo_pilot/pilot.json`, not committed, Tier A within the limits of METHODS 15
