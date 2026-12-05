@@ -127,6 +127,9 @@ TIME_BINS = 6
 # log(1 + history length)
 CONTEXT = TIME_BINS - 1 + 2
 PRIOR_SD = 0.1
+# A fit whose largest gradient over the free parameters, on the scale of the mean
+# log-likelihood, exceeds this did not reach its optimum, and the pilot stops (D083)
+MAX_GRADIENT = 1e-4
 # Rounds per block of the likelihood
 BLOCK = 500_000
 Float32Array = npt.NDArray[np.float32]
@@ -280,8 +283,12 @@ def fit_logit(
         options={"maxiter": 1_000, "ftol": 1e-10, "gtol": 1e-6},
     )
     logit = Logit(result.x[:n_c].reshape(languages, K), result.x[n_c:].reshape(K, CONTEXT))
+    # L-BFGS-B may end in a failed line search at the limit of float32 precision; the largest
+    # gradient over the free parameters says how far the fit is from the optimum
+    movable = np.array([bound != fixed for bound in bounds])
     return logit, {
         "rounds": rounds,
+        "max_gradient": float(np.max(np.abs(result.jac[movable]))),
         "converged": bool(result.success),
         "iterations": int(result.nit),
         "evaluations": int(result.nfev),
@@ -425,6 +432,8 @@ def run(
                 gathered.add(c)
         logit, fit = fit_logit(gathered.parts(), len(languages), deadline)
         del gathered
+        if fit["max_gradient"] > MAX_GRADIENT:
+            raise ValueError(f"the logit did not reach its optimum (D083): {fit}")
         ui = dl.raw_scores(sum(f["ui"] for f in fitted))
         timings["fit_s"] = round(time.perf_counter() - start, 1)
         deadline.check()

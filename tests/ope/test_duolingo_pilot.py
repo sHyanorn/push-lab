@@ -53,7 +53,7 @@ def test_the_fit_uses_days_0_to_9_only(tmp_path: Path) -> None:
     jobs = _jobs(processed)
     parts = [c for job in jobs for c in pilot.fit_job(job)["choices"]]
     logit, fit = pilot.fit_logit(parts, len(jobs[0][3]))
-    assert fit["converged"]
+    assert fit["max_gradient"] < pilot.MAX_GRADIENT
     r = _two_rounds(time=np.array([0.25, 0.75]))
     p1, _ = pilot.p1_choice(logit.utility(r), r.eligible, np.array([C, C]))
     np.testing.assert_array_equal(p1, [A, B])
@@ -203,7 +203,7 @@ def test_p1_learns_a_planted_interaction() -> None:
         dl.arm_sums(r, r.language[:, None] * K + cols, len(pilot.LANGUAGE_SHARE) * K)
     )
     logit, fit = pilot.fit_logit([pilot.Choices.of(r)], len(pilot.LANGUAGE_SHARE))
-    assert fit["converged"]
+    assert fit["max_gradient"] < pilot.MAX_GRADIENT
     s = pilot.synthetic_rounds(world, rng, 100_000, (pilot.FIT_DAYS, 15))
     pb = pilot.pb_choice(s, ui)
     p1, _ = pilot.p1_choice(logit.utility(s), s.eligible, pb)
@@ -246,6 +246,7 @@ def test_the_pilot_runs_on_a_converted_synthetic_archive(tmp_path: Path) -> None
     _train_only(raw, processed, 8_000)
     out = pilot.run(processed, 2)
     json.dumps(out)
+    assert out["logit"]["max_gradient"] < pilot.MAX_GRADIENT
     c = out["comparison"]
     assert out["interpreted"] and c["rows"] + out["fit_rows"] == 8_000
     assert c["P1 - PB"]["days"] == 5 and 0 <= c["tie_share"] <= 1
@@ -278,3 +279,14 @@ def test_the_logit_refuses_a_block_not_sorted_by_language() -> None:
     shuffled = pilot.Choices(*(getattr(c, f)[::-1] for f in pilot.Choices.__dataclass_fields__))
     with pytest.raises(ValueError, match="sorted by language"):
         pilot.fit_logit([shuffled], len(pilot.LANGUAGE_SHARE))
+
+
+def test_the_pilot_stops_on_a_fit_short_of_its_optimum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw, processed = tmp_path / "raw", tmp_path / "processed"
+    _archive(raw, 4_000, (0.0, 15.0))
+    _train_only(raw, processed, 4_000)
+    monkeypatch.setattr(pilot, "MAX_GRADIENT", 0.0)
+    with pytest.raises(ValueError, match="did not reach its optimum"):
+        pilot.run(processed, 1)
