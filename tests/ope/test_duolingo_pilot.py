@@ -1,5 +1,4 @@
 import json
-from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -256,16 +255,6 @@ def test_the_pilot_runs_on_a_converted_synthetic_archive(tmp_path: Path) -> None
     assert out["outcome_model_rows"] < out["fit_rows"]
 
 
-class _Serial:
-    """The pool interface of ``known_answer`` in one process."""
-
-    def map(self, f: Callable[[Any], Any], items: Iterable[Any]) -> list[Any]:
-        return [f(x) for x in items]
-
-    def imap(self, f: Callable[[Any], Any], items: Iterable[Any]) -> Iterator[Any]:
-        return map(f, items)
-
-
 def test_the_known_answer_check_runs_at_a_small_size(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in (
         ("FIT_ROWS", 60_000),
@@ -275,7 +264,7 @@ def test_the_known_answer_check_runs_at_a_small_size(monkeypatch: pytest.MonkeyP
         ("CALIBRATION_ROWS", 50_000),
     ):
         monkeypatch.setattr(pilot, name, value)
-    out = pilot.known_answer(1, True, _Serial(), 1, ips=True)
+    out = pilot.known_answer((1, True, True))
     json.dumps(out)
     assert out["calibrated_gap"] == pytest.approx(pilot.PLANTED_GAIN, abs=2e-5)
     assert out["ips"]["rows"] == 30_000 and isinstance(out["ips"]["covers"], bool)

@@ -236,10 +236,11 @@ def check_report(report: dict[str, Any]) -> None:
 
 
 def run(
-    processed: Path, processes: int, line: float = duolingo.PILOT_STOP_LINE_S
+    processed: Path, processes: int, line: float = duolingo.PILOT_STOP_LINE_S, fit_threads: int = 1
 ) -> dict[str, Any]:
     """Both passes and the comparison; stops at ``line``, counting the conversion's seconds
-    first (as D074)."""
+    first (as D074). q is fitted on ``fit_threads`` threads: on a busy machine one thread avoids
+    the stalls of OpenMP threads waiting for each other, and the fit is deterministic (D082)."""
     start = time.perf_counter()
     report = json.loads((processed / duolingo.REPORT).read_text("utf-8"))
     check_report(report)
@@ -259,7 +260,7 @@ def run(
         timings["fit_pass_s"] = round(time.perf_counter() - start, 1)
         x = np.concatenate([a for f in fitted for a in f["x"]])
         y = np.concatenate([a for f in fitted for a in f["y"]])
-        model = dl.fit_outcome_model(x, y, processes)
+        model = dl.fit_outcome_model(x, y, fit_threads)
         ui = dl.raw_scores(sum(f["ui"] for f in fitted))
         timings["fit_s"] = round(time.perf_counter() - start, 1)
         deadline.check()
@@ -288,7 +289,7 @@ def run(
         "comparison": compare(moments, counts),
     }
     timings["total_s"] = round(time.perf_counter() - start, 1)
-    return out | {"timings_s": timings, "stop_line_s": line}
+    return out | {"timings_s": timings, "stop_line_s": line, "fit_threads": fit_threads}
 
 
 # Known-answer check (METHODS 16.2). Synthetic rounds with the real sizes: the readme's training
@@ -435,73 +436,59 @@ def calibrate(seed: int) -> tuple[World, float]:
     return World(base.c, base.phase, amplitude), gap(amplitude)
 
 
-def _fit_chunk(job: tuple[World, int, int, int]) -> dict[str, Any]:
-    """PB's sums and the 10% sample of q from one chunk of synthetic days 0 to 9."""
-    world, seed, chunk, n = job
-    r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 2, chunk), n, (0, FIT_DAYS))
-    cols = np.broadcast_to(np.arange(K), r.eligible.shape)
-    ui = dl.arm_sums(r, r.language[:, None] * K + cols, len(LANGUAGE_SHARE) * K)
-    keep = stream(DUOLINGO_PILOT_STREAM, seed, 3, chunk).random(n) < SAMPLE_SHARE
-    return {"ui": ui, "x": dl.features(r.take(keep), r.selected[keep]), "y": r.reward[keep]}
-
-
-def _evaluation_chunk(job: tuple[World, int, int, int, FloatArray, str]) -> dict[str, Any]:
-    """IPS terms of P1 and PB on one chunk of synthetic days 10 to 14, and their true values."""
-    world, seed, chunk, n, ui, model_text = job
-    r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 4, chunk), n, (FIT_DAYS, 15))
-    moments, counts = DayMoments(6), Counts()
-    p1, pb = evaluate(r, outcome_matrix(r, lgb.Booster(model_str=model_text)), ui, moments, counts)
-    p = world.completion(r)
-    rows = np.arange(n)
-    return {
-        "moments": moments,
-        "counts": counts,
-        "truth": float(np.sum(p[rows, p1] - p[rows, pb])),
-    }
-
-
-def _truth_chunk(job: tuple[World, int, int, int, FloatArray, str]) -> FloatArray:
-    """Sums over one chunk of contexts of days 10 to 14: the true values of P1, PB and the
-    oracle, the rows where P1 and PB differ and the rows with a tie in q."""
-    world, seed, chunk, n, ui, model_text = job
-    r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 5, chunk), n, (FIT_DAYS, 15))
-    pb = pb_choice(r, ui)
-    p1, tie = p1_choice(outcome_matrix(r, lgb.Booster(model_str=model_text)), r.eligible, pb)
-    p, rows = world.completion(r), np.arange(n)
-    oracle = best(r, world.utility(r))
-    values = [p[rows, c].sum() for c in (p1, pb, oracle)]
-    return np.array([*values, np.sum(p1 != pb), tie.sum()], dtype=np.float64)
-
-
 def _chunks(total: int) -> list[int]:
     return [min(CHUNK, total - start) for start in range(0, total, CHUNK)]
 
 
-def known_answer(
-    seed: int, planted: bool, pool: Any, processes: int, ips: bool = False
-) -> dict[str, Any]:
-    """One world at the real sizes: PB's scores from FIT_ROWS synthetic rounds of days 0 to 9,
-    q from its 10% sample, true values of P1, PB and the oracle on TRUTH_ROWS contexts of days
-    10 to 14; with ``ips``, the IPS comparison on EVALUATION_ROWS rounds as the pilot runs it."""
+def known_answer(job: tuple[int, bool, bool]) -> dict[str, Any]:
+    """One world at the real sizes, in one process: PB's scores from FIT_ROWS synthetic rounds of
+    days 0 to 9, q fitted on one thread on their 10% sample, true values of P1, PB and the
+    oracle on TRUTH_ROWS rounds of days 10 to 14; with ``ips`` the IPS comparison on
+    EVALUATION_ROWS rounds as the pilot computes it, with its true gain on the same rounds."""
+    seed, planted, ips = job
     start = time.perf_counter()
     world, calibrated = calibrate(seed) if planted else (World.draw(seed), 0.0)
     sizes = _chunks(FIT_ROWS)
-    fitted = pool.map(_fit_chunk, [(world, seed, i, n) for i, n in enumerate(sizes)])
-    x = np.concatenate([f["x"] for f in fitted])
-    y = np.concatenate([f["y"] for f in fitted])
-    model = dl.fit_outcome_model(x, y, processes)
-    ui = dl.raw_scores(sum(f["ui"] for f in fitted))
-    text = model.model_to_string()
-    jobs = [(world, seed, i, n, ui, text) for i, n in enumerate(_chunks(TRUTH_ROWS))]
-    sums = np.sum(pool.map(_truth_chunk, jobs), axis=0)
-    value = dict(zip(("P1", "PB", "oracle"), (sums[:3] / TRUTH_ROWS).tolist(), strict=True))
-    gain = value["P1"] - value["PB"]
+    keep = [
+        stream(DUOLINGO_PILOT_STREAM, seed, 3, i).random(n) < SAMPLE_SHARE
+        for i, n in enumerate(sizes)
+    ]
+    # Filled in place, so that a worker never holds the sample twice
+    x = np.empty((sum(int(k.sum()) for k in keep), 7))
+    y = np.empty(len(x))
+    ui = np.zeros((8, len(LANGUAGE_SHARE) * K))
+    at = 0
+    for i, n in enumerate(sizes):
+        r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 2, i), n, (0, FIT_DAYS))
+        cols = np.broadcast_to(np.arange(K), r.eligible.shape)
+        ui += dl.arm_sums(r, r.language[:, None] * K + cols, len(LANGUAGE_SHARE) * K)
+        k = int(keep[i].sum())
+        x[at : at + k] = dl.features(r.take(keep[i]), r.selected[keep[i]])
+        y[at : at + k] = r.reward[keep[i]]
+        at += k
+    model = dl.fit_outcome_model(x, y, 1)
+    scores = dl.raw_scores(ui)
     out: dict[str, Any] = {
         "seed": seed,
         "planted": planted,
         "amplitude": world.amplitude,
         "calibrated_gap": calibrated,
         "outcome_model_rows": len(y),
+        "mean_completion": float(y.mean()),
+    }
+    del x, y
+    # True values of P1, PB and the oracle, rows where P1 and PB differ, rows with a tie in q
+    sums = np.zeros(5)
+    for i, n in enumerate(_chunks(TRUTH_ROWS)):
+        r = synthetic_rounds(world, stream(DUOLINGO_PILOT_STREAM, seed, 5, i), n, (FIT_DAYS, 15))
+        pb = pb_choice(r, scores)
+        p1, tie = p1_choice(outcome_matrix(r, model), r.eligible, pb)
+        p, rows = world.completion(r), np.arange(n)
+        oracle = best(r, world.utility(r))
+        sums += [*(p[rows, c].sum() for c in (p1, pb, oracle)), np.sum(p1 != pb), tie.sum()]
+    value = dict(zip(("P1", "PB", "oracle"), (sums[:3] / TRUTH_ROWS).tolist(), strict=True))
+    gain = value["P1"] - value["PB"]
+    out |= {
         "true_value": value,
         "true_gain": gain,
         "oracle_gain": value["oracle"] - value["PB"],
@@ -510,12 +497,14 @@ def known_answer(
         "passes": gain >= PLANTED_MIN if planted else gain <= NULL_MAX,
     }
     if ips:
-        jobs = [(world, seed, i, n, ui, text) for i, n in enumerate(_chunks(EVALUATION_ROWS))]
         moments, counts, truth = DayMoments(6), Counts(), 0.0
-        for e in pool.imap(_evaluation_chunk, jobs):
-            moments.merge(e["moments"])
-            counts.add(e["counts"])
-            truth += e["truth"]
+        for i, n in enumerate(_chunks(EVALUATION_ROWS)):
+            r = synthetic_rounds(
+                world, stream(DUOLINGO_PILOT_STREAM, seed, 4, i), n, (FIT_DAYS, 15)
+            )
+            p1, pb = evaluate(r, outcome_matrix(r, model), scores, moments, counts)
+            p, rows = world.completion(r), np.arange(n)
+            truth += float(np.sum(p[rows, p1] - p[rows, pb]))
         comparison = compare(moments, counts)
         diff = comparison["P1 - PB"]["conservative"]
         out["ips"] = comparison | {
@@ -525,22 +514,31 @@ def known_answer(
     return out | {"seconds": round(time.perf_counter() - start, 1)}
 
 
-def synthetic(processes: int) -> dict[str, Any]:
-    """The known-answer check: P1's true gain over PB at least PLANTED_MIN in every planted seed
-    and at most NULL_MAX in every null seed, and the IPS run on the first planted seed covers
-    its true gain."""
-    with mp.get_context("spawn").Pool(processes) as pool:
-        worlds = [
-            known_answer(seed, True, pool, processes, ips=seed == PLANTED_SEEDS[0])
-            for seed in PLANTED_SEEDS
-        ]
-        worlds += [known_answer(seed, False, pool, processes) for seed in NULL_SEEDS]
-    covers = next(w["ips"]["covers"] for w in worlds if "ips" in w)
+def synthetic(processes: int, folder: Path, commit: str) -> dict[str, Any]:
+    """The known-answer check, one world per worker: P1's true gain over PB at least
+    PLANTED_MIN in every planted world and at most NULL_MAX in every null world, and the IPS
+    comparison of the first planted world covers its true gain. Each world is saved to
+    ``folder`` when done and reused at the same commit, so a stopped check resumes."""
+    jobs = [(seed, True, seed == PLANTED_SEEDS[0]) for seed in PLANTED_SEEDS]
+    jobs += [(seed, False, False) for seed in NULL_SEEDS]
+    worlds: dict[int, dict[str, Any]] = {}
+    for seed, _, _ in jobs:
+        path = folder / f"world-{seed}.json"
+        if path.exists() and (saved := json.loads(path.read_text("utf-8")))["commit"] == commit:
+            worlds[seed] = saved
+    todo = [job for job in jobs if job[0] not in worlds]
+    with mp.get_context("spawn").Pool(min(processes, max(len(todo), 1))) as pool:
+        for w in pool.imap_unordered(known_answer, todo):
+            worlds[w["seed"]] = {"commit": commit} | w
+            write_json(folder / f"world-{w['seed']}.json", worlds[w["seed"]])
+            print(f"world {w['seed']}: gain {w['true_gain']:.6f}, {w['seconds']} s", flush=True)
+    ordered = [worlds[seed] for seed, _, _ in jobs]
+    covers = next(w["ips"]["covers"] for w in ordered if "ips" in w)
     return {
         "planted_gain": PLANTED_GAIN,
         "bounds": {"planted_min": PLANTED_MIN, "null_max": NULL_MAX},
-        "worlds": worlds,
-        "passes": all(w["passes"] for w in worlds) and covers,
+        "worlds": ordered,
+        "passes": all(w["passes"] for w in ordered) and covers,
     }
 
 
@@ -548,6 +546,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pilot of a contextual template policy.")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     parser.add_argument("--processes", type=int, default=4)
+    parser.add_argument("--fit-threads", type=int, default=1, help="threads of the fit of q")
     parser.add_argument(
         "--synthetic", action="store_true", help="the known-answer check in planted worlds"
     )
@@ -555,12 +554,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     one_thread_per_process()
     commit = code_commit(args.root)
     if args.synthetic:
-        result = {"commit": commit} | synthetic(args.processes)
-        target = args.root / paths.RESULTS / RUN_DIR / SYNTHETIC_FILE
+        folder = args.root / paths.RESULTS / RUN_DIR
+        result = {"commit": commit} | synthetic(args.processes, folder, commit)
+        target = folder / SYNTHETIC_FILE
     else:
-        result = {"commit": commit} | run(
-            paths.processed_dir(args.root, "duolingo"), args.processes
-        )
+        processed = paths.processed_dir(args.root, "duolingo")
+        result = {"commit": commit} | run(processed, args.processes, fit_threads=args.fit_threads)
         target = args.root / paths.RESULTS / RUN_DIR / PILOT_FILE
     write_json(target, result)
     print(f"wrote {target}")
