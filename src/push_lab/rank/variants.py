@@ -130,9 +130,11 @@ def check(raw: FloatArray, normalized: FloatArray) -> None:
 
 
 def label(difference: float, rejected: bool) -> str:
-    if not rejected:
-        return "no detectable difference"
-    return "better" if difference > 0 else "worse"
+    if rejected and difference > 0:
+        return "better"
+    if rejected and difference < 0:
+        return "worse"
+    return "no detectable difference"
 
 
 def primary(

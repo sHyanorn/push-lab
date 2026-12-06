@@ -181,7 +181,7 @@ class FeatureBuilder:
         if self.tower_moments is None:
             out["tower_score"] = score
         else:
-            # Increasing in the float32 score, so its order and ties within a user are kept
+            # Non-decreasing in the float32 score; the run checks that each user's AUC is kept
             mean, sd = self.tower_moments
             out["tower_score"] = (score.astype(np.float64) - mean) / sd
         return out

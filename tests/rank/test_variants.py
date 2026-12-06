@@ -146,8 +146,14 @@ def test_variants_read_aligned_labels_of_the_evaluation_half(tmp_path: Path) -> 
     evaluation, _ = splits.user_halves(kuairand.load(processed, "log_random"))
     _set_clicks(tmp_path, "log_random", lambda log: _even(log) == log["user_id"].isin(evaluation))
     result = variants.run(tmp_path, SETTINGS)
-    for name in variants.VARIANTS:
-        assert result["ranking"][name]["gauc_click"]["value"] > 0.95
+    gauc = {name: v["gauc_click"]["value"] for name, v in result["ranking"].items()}
+    assert set(gauc) == {"T", "V0", "V1", "V2"}
+    assert all(gauc[name] > 0.95 for name in variants.VARIANTS)
+    # T stays far below, so each comparison is V minus T, positive and rejected
+    for cid, name in (("C2-V1", "V1"), ("C2-V2", "V2")):
+        entry = result["primary"][cid]
+        assert entry["value"] == pytest.approx(gauc[name] - gauc["T"], abs=2e-6)
+        assert entry["label"] == "better"
     assert set(result["primary"]) == {"C2-V1", "C2-V2"}
 
 
@@ -166,6 +172,7 @@ def _comparison(difference: float, p_value: float) -> metrics.Comparison:
             ("no detectable difference", "no detectable difference"),
         ),
         ({"C2-V1": (0.01, 0.02), "C2-V2": (-0.02, 0.06)}, ("better", "no detectable difference")),
+        ({"C2-V1": (0.0, 0.0), "C2-V2": (0.03, 0.5)}, ("no detectable difference",) * 2),
     ],
 )
 def test_labels_follow_holm_and_the_sign(

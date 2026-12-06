@@ -114,4 +114,5 @@ def test_normalized_score_of_a_pair_ignores_the_pairs_built_with_it() -> None:
     items = (users * 7) % fixtures.N_VIDEOS
     whole = builder.build(users, items)["tower_score"].to_numpy()
     part = builder.build(users[:5], items[:5])["tower_score"].to_numpy()
-    np.testing.assert_array_equal(part, whole[:5])
+    # Tower vectors for 5 and for 50 ids may round differently in float32 kernels
+    np.testing.assert_allclose(part, whole[:5], rtol=1e-6)
