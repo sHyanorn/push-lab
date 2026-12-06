@@ -23,7 +23,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D017 | CPU-only torch | Active |
 | D018 | HNSW search breadth | Active |
 | D019 | Model-internal truncation measures on a user sample | Active |
-| D020 | Ranking evaluation cost and first results | Active |
+| D020 | Ranking evaluation cost and first results | Active; variants registered in D085 |
 | D021 | Uplift evaluation cost and first results | Amended by D022 |
 | D022 | Changes to the uplift evaluation after review | Amended by D055 |
 | D023 | Simulator components added or changed against SPEC Section 6 | Active |
@@ -88,6 +88,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D082 | Repeatability of the LightGBM fits in the off-policy checks | Active |
 | D083 | Contextual template policy: pilot on training days, pre-registered | Active |
 | D084 | Contextual template policy pilot: the run | Active |
+| D085 | Fine-ranker variants after C2, pre-registered | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -834,3 +835,16 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: IPS of P1 0.13302 and of PB 0.13275; P1 − U +0.00272 (0.00191 to 0.00353) and PB − U +0.00245 (0.00164 to 0.00326); by SNIPS, P1 − PB +0.00031 (−0.00041 to +0.00103); P1 and PB choose different templates in 37.8% of the rounds, with no tie; the largest $\bar j_d$ is 0.0018; the forecast of S1's power is 0.10
 - Reading: on these days, reading the time of day, the set size and the history length adds +0.00027 to the paper's best policy, a ninth of PB's own gain over uniform choice, and the interval does not separate it from 0. The interval reaches +0.00105, so the pilot does not exclude a gain of the size planted in D083's synthetic worlds, about +0.0009; it shows that this policy does not reach the registered threshold on these logs
 - The test days remain read once (D080); the pilot read none. Results in `results/runs/duolingo_pilot/pilot.json`, not committed, Tier A within the limits of METHODS 15
+
+## D085 Fine-ranker variants after C2, pre-registered
+- Date: 2026-12-06
+- Variants, normalization, comparisons, decision rule and readings as in METHODS 17. C2 and D020 stand; the two new comparisons form their own Holm family
+- Why: D020 named a per-cutoff normalization of the tower score as a candidate and did not run it, and found the ranker leaning on rates learned on the recommender's impressions. The two variants test these two named causes, once each, against the two-tower score of the same run
+- Why this normalization: the pairs of the user table and the catalog are the same at both cutoffs and carry no label or date, so their mean and standard deviation change only with the tower, and the closed form needs only the 32 × 32 second-moment matrices of the vectors. D020's drift quantiles show mostly a shift of location with a similar spread (5th to 95th percentile 0.353 on the training rows under the $c_1$ tower, 0.333 on the validation rows under the $c_2$ tower), so location and scale suffice
+- Known before this registration: everything D020 and D058 record, including C2, the single-feature GAUCs, the feature gains, the drift quantiles and the review refits without the user-level features (0.541) and without the tower score (0.544). No variant of METHODS 17 has been fitted or scored on the data, and $m_c$ and $s_c$ have not been computed on it; the code has run on synthetic fixtures only
+- Data: KuaiRand-Pure as D004 and D015. No new data and no new dependency; the results file holds aggregates only
+- Machine: the committed C2 comes from the container of D015; this run is on a laptop (Intel Core Ultra 7 256V, WSL), where the towers and the fine ranker fit differently (D053). The comparisons are paired within the run, and V0 − T is reported beside C2's committed values
+- Random streams: none new; the seeds of METHODS 3, 5 and 6, and the user resamples of C1 and C2
+- Cost: D020 measured the whole ranking evaluation at about 100 s and 3.3 GB; this run leaves out retrieval, the truncation study and the catalog scoring, and adds two fine-ranker fits of about 4 s each and two scorings of the evaluation rows. It runs alone on the machine
+- The synthetic mode of the reproduce workflow runs `rank.variants`; `ranking_variants.json` joins its key check in the commit that adds the file
+- Also changed in the same commit: TASKS (an optional task), PIPELINE step 4, D020's status

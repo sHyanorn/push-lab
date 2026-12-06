@@ -850,3 +850,54 @@ with $c_{\ell,a}$ a template-by-language term, $z_t$ the round's context (indica
 - in a planted world of 200,000 rounds, P1 beats PB in true value;
 - 0.0005 with a lower end of 0.00001 passes, 0.00049 or a lower end of 0 fails;
 - the first pass does not depend on the batch size, the pilot runs on a converted synthetic archive, and the known-answer check runs at a small size for both candidates.
+
+---
+
+## 17. Fine-ranker variants after C2
+
+Pre-registered in D085. Tier A: click GAUC on the evaluation half of the random exposures, as Section 6.
+
+**Problem.** C2 found the fused fine ranker 5.3 points of click GAUC below the two-tower score it refines (0.545 against 0.598, D020). D020 names two causes and tests neither. *Scale:* the tower is refitted at each cutoff, and on the same standard-log rows its score has median −0.03 with the $c_1$ tower and −0.40 with the $c_2$ tower; the 95th percentile of the score on the evaluation rows (−0.388) lies below the 5th percentile on the ranker's training rows (−0.220). Counts are rescaled per day (Section 1); the score is not. *Exposure bias:* the smoothed rates are learned on impressions the production recommender chose, with 53% clicks against 17.7% on random exposures; alone on the random exposures the item, user × author and user × tag rates score 0.500 to 0.524, the user's own rates are constant within a user, and the ranker gives the rates about ten times the gain of the counts. Two questions:
+- C2-V1: with the tower score normalized per cutoff, does the fused ranker rank random exposures better than, as well as or worse than the two-tower score?
+- C2-V2: and with the six smoothed rates also removed?
+
+**Normalization.** At cutoff $c$, with the tower of Section 3 fitted at $c$, $m_c$ and $s_c$ are the mean and standard deviation of $s(u, i)$ over every pair of a user in the user table and a catalog item. The pairs are the same at both cutoffs and carry no label or date, so $m_c$ and $s_c$ move only with the tower. With $n$ users, $m$ items, $\bar f$ and $\bar g$ the mean user and item vectors, $S_f = \frac{1}{n} \sum_u f(x_u) f(x_u)^\top$ and $S_g = \frac{1}{m} \sum_i g(x_i) g(x_i)^\top$:
+$$m_c = \bar f^\top \bar g, \qquad s_c^2 = \operatorname{tr}(S_f S_g) - m_c^2 .$$
+The feature $(s(u, i) - m_c)/s_c$, in float64 from the float32 score, replaces $s(u, i)$: at $c_1$ on the training and validation rows, at $c_2$ on the evaluation rows. The map is increasing within a cutoff, so the two-tower score's own GAUC does not change.
+
+**Variants.** One tower per cutoff, fitted as in Section 3 and in the order of `rank.evaluate` ($c_2$ first), serves T and every variant. Label rows, hyperparameters, early stopping, seeds, both heads and $w = 0.5$ are those of Section 5.
+- V0: the fine ranker of Section 5, refitted in the same run.
+- V1: V0 with the normalized tower score.
+- V2: V1 without the six smoothed rates of Section 5: the user's click and long-view rates, the item's click and long-view rates, and the user's click rates on the item's author and first tag. Counts per day, the popularity rank and every other feature stay.
+- T: the two-tower score of the same run. The tower is refitted in every run and fits differently across machines (D053), so V1 and V2 are compared with this T, not with the committed 0.598.
+
+**Comparisons.** Per-user click GAUC on the evaluation half (Section 6), paired over the same 1,000 user resamples (seed 0) as C1 and C2:
+
+| Id | Comparison | Metric |
+|---|---|---|
+| C2-V1 | V1 against T | GAUC (click) |
+| C2-V2 | V2 against T | GAUC (click) |
+
+Holm's procedure across the two at family-wise level 0.05; C1 and C2 stand as registered. A comparison is *better* if its difference is positive and rejected, *worse* if negative and rejected, and *no detectable difference* otherwise.
+
+**Readings, fixed now.**
+- C2-V1 better: with its score input normalized per cutoff, the fine ranker refines the two-tower score on random exposures, so C2's reversal came from the score's scale.
+- C2-V1 no detectable difference: the normalization removes the deficit, and the ranker adds nothing detectable.
+- C2-V1 worse: this normalization does not remove the reversal.
+- C2-V2: the same three readings for the normalization together with removing the rates. If C2-V1 is worse and C2-V2 is not, the smoothed rates carry what remains of the reversal. If both are worse, D020's lesson stands with both named causes tested: a ranker fitted on logged impressions ranks random candidates worse than the retrieval score it refines.
+
+**Expected before any run:** both worse. On the ranker's own validation rows the tower score alone scores 0.515 (D020), so the trees have little reason to weight it on any scale; without the rates, the strongest remaining features other than the tower score score 0.570 and 0.573 alone on the random exposures; and the refits of D020's review (0.541, 0.544) and of D058 (0.554) stayed below T.
+
+**Reported, not read.** V0 − T beside C2's committed values; V1 − V0 and V2 − V1 with intervals; for T, V0, V1 and V2, the impression-weighted click GAUC, the long-view GAUC and NDCG@5; $m_c$ and $s_c$ at both cutoffs; the quantiles of Section 1 for the normalized score on the training rows, the evaluation rows and the validation rows under both towers; each variant's best rounds and top-10 gains.
+
+**Check.** T's per-user AUC equals that of the normalized score for every evaluation user; if not, the code is wrong, the run stops before writing its file and nothing is read.
+
+**Run.** Once, at a commit on origin/main that contains this section, on 4 threads; the results record the commit. A run that ends before writing its file has read nothing.
+
+**Code.** `rank/features.py` (the normalization, off by default, so `rank.evaluate` is unchanged), `rank/fine.py` (a fit without given features), `rank/variants.py` (`python -m push_lab.rank.variants`, writes `results/ranking_variants.json`). **Tests:**
+- $m_c$ and $s_c$ equal a brute-force mean and standard deviation over a 50 × 40 grid;
+- with stub towers whose scores are $a\,s + b$ ($a > 0$) of one tower's, with different $a$ and $b$ at the two cutoffs, the normalized features and the fine ranker's predictions equal those with $a = 1$, $b = 0$;
+- the per-user AUC of the normalized score equals the raw one; a pair's normalized value does not depend on the other pairs built with it; rows dated at or after the cutoff change nothing;
+- V2's boosters hold V1's features without exactly the six rates;
+- on synthetic fixtures, V0 and T equal those of `rank.evaluate` per user, and with clicks planted on even items in the standard logs and for evaluation-half users, odd for the simulator half, every variant's GAUC exceeds 0.95;
+- labels and Holm decisions match hand-computed cases, and the check stops on a changed AUC.

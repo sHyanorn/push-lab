@@ -9,7 +9,7 @@ The pipeline in order; each step is `uv run python -m push_lab.<module>`:
 | 1 | `data.download` (Duolingo with `--only duolingo`; its training archives alone with `--train-only`) | the sources in [DATA_SOURCES.md](../DATA_SOURCES.md) | `data/raw/` |
 | 2 | `data.prepare` (Duolingo with `--only duolingo`; its training archives alone with `--train-only`) | `data/raw/` | `data/processed/` |
 | 3 | `data.quality` | `data/processed/` | `results/data_quality.json` |
-| 4 | `rank.evaluate` | KuaiRand tables | `results/ranking.json` |
+| 4 | `rank.evaluate`, then `rank.variants` | KuaiRand tables | `results/ranking.json`, `results/ranking_variants.json` |
 | 5 | `uplift.evaluate` | Hillstrom and Criteo tables | `results/uplift.json` |
 | 6 | `sim.build` | KuaiRand tables | `data/processed/sim/inputs.npz`, `results/simulator.json` |
 | 7 | `policy.design` | constants in the code | `results/policy_design.json` |
