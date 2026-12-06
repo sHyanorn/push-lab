@@ -3,8 +3,8 @@ import pandas as pd
 import pytest
 
 from push_lab.data import fixtures, splits
-from push_lab.rank import fine
-from push_lab.rank.features import FeatureBuilder, smoothed
+from push_lab.rank import fine, metrics
+from push_lab.rank.features import FeatureBuilder, smoothed, tower_moments
 from push_lab.recall import two_tower
 
 
@@ -51,6 +51,9 @@ def test_features_ignore_future_rows() -> None:
     users = np.arange(fixtures.N_USERS, dtype=np.int64)
     items = (users * 7) % fixtures.N_VIDEOS
     pd.testing.assert_frame_equal(a.build(users, items), b.build(users, items))
+    pd.testing.assert_frame_equal(
+        a.normalized().build(users, items), b.normalized().build(users, items)
+    )
 
 
 def test_fit_is_deterministic() -> None:
@@ -78,3 +81,37 @@ def test_early_stopping_reads_the_validation_rows() -> None:
     ranker = fine.FineRanker.fit(builder, labels, valid, {"min_data_in_leaf": 5, "num_threads": 1})
     # LightGBM disables early stopping when the validation set is the training set (best 0)
     assert all(0 < r < fine.MAX_ROUNDS // 4 for r in ranker.best_rounds.values())
+
+
+def test_tower_moments_are_the_mean_and_sd_over_every_pair() -> None:
+    rng = np.random.default_rng(0)
+    users = rng.normal(0.2, 1.0, size=(50, 32)).astype(np.float32)
+    items = rng.normal(-0.1, 0.5, size=(40, 32)).astype(np.float32)
+    scores = users.astype(np.float64) @ items.astype(np.float64).T
+    mean, sd = tower_moments(users, items)
+    assert mean == pytest.approx(scores.mean(), rel=1e-12)
+    assert sd == pytest.approx(scores.std(), rel=1e-12)
+
+
+def test_normalization_keeps_each_users_auc() -> None:
+    log = _log()
+    builder = _parts(log, splits.CUTOFF_TRAIN)
+    rows = splits.between(log, 20220416, 20220420)
+    users = rows["user_id"].to_numpy(dtype=np.int64)
+    clicks = rows["is_click"].to_numpy(dtype=np.float64)
+    order = np.unique(users)
+    raw = builder.build_rows(rows)["tower_score"].to_numpy(dtype=np.float64)
+    normalized = builder.normalized().build_rows(rows)["tower_score"].to_numpy()
+    assert not np.allclose(raw, normalized)
+    auc = metrics.user_auc(users, raw, clicks, order)
+    assert np.isfinite(auc).sum() > 10
+    np.testing.assert_array_equal(metrics.user_auc(users, normalized, clicks, order), auc)
+
+
+def test_normalized_score_of_a_pair_ignores_the_pairs_built_with_it() -> None:
+    builder = _parts(_log(), splits.CUTOFF_TRAIN).normalized()
+    users = np.arange(fixtures.N_USERS, dtype=np.int64)
+    items = (users * 7) % fixtures.N_VIDEOS
+    whole = builder.build(users, items)["tower_score"].to_numpy()
+    part = builder.build(users[:5], items[:5])["tower_score"].to_numpy()
+    np.testing.assert_array_equal(part, whole[:5])

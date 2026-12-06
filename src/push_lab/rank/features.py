@@ -4,6 +4,8 @@ Every statistic comes from the standard-log window before the cutoff. Pair featu
 looked up with index arrays, so millions of (user, item) pairs can be built at once.
 """
 
+import copy
+import math
 import time
 from dataclasses import dataclass
 
@@ -34,6 +36,20 @@ IntArray = npt.NDArray[np.int64]
 def smoothed(k: pd.Series, n: pd.Series, mu: float, alpha: float = ALPHA) -> pd.Series:
     """Rate shrunk toward ``mu``: (k + alpha * mu) / (n + alpha)."""
     return (k + alpha * mu) / (n + alpha)
+
+
+def tower_moments(
+    user_vecs: npt.NDArray[np.float32], item_vecs: npt.NDArray[np.float32]
+) -> tuple[float, float]:
+    """Mean and standard deviation of the inner product over every (user, item) pair, from the
+    vectors' first and second moments (METHODS 17)."""
+    f, g = user_vecs.astype(np.float64), item_vecs.astype(np.float64)
+    mean = float(f.mean(axis=0) @ g.mean(axis=0))
+    second = float(np.trace((f.T @ f / len(f)) @ (g.T @ g / len(g))))
+    variance = second - mean**2
+    if not variance > 0:
+        raise ValueError(f"the tower scores need a positive variance, found {variance}")
+    return mean, math.sqrt(variance)
 
 
 def _rates(window: pd.DataFrame, keys: list[str], mu_click: float, mu_long: float) -> pd.DataFrame:
@@ -83,6 +99,18 @@ class FeatureBuilder:
             **{c: pd.unique(users[c].dropna()) for c in USER_CATEGORICAL},
             **{c: pd.unique(items[c].dropna()) for c in ITEM_CATEGORICAL},
         }
+        # Mean and SD of the tower score; None keeps the raw score (METHODS 5)
+        self.tower_moments: tuple[float, float] | None = None
+
+    def normalized(self) -> FeatureBuilder:
+        """This builder with the tower score standardized by its mean and standard deviation over
+        every pair of a user in the user table and a catalog item (METHODS 17)."""
+        twin = copy.copy(self)
+        twin.tower_moments = tower_moments(
+            self.tower.user_vectors(self.users.index.to_numpy(dtype=np.int64)),
+            self.tower.item_vectors(self.items.index.to_numpy(dtype=np.int64)),
+        )
+        return twin
 
     def _stats(self, window: pd.DataFrame, cutoff: int) -> CutoffStats:
         days = splits.window_days(cutoff)
@@ -149,7 +177,13 @@ class FeatureBuilder:
         out["popularity_rank"] = (
             s.popularity_rank.reindex(item_ids).fillna(len(s.popularity_rank) + 1).to_numpy()
         )
-        out["tower_score"] = self._tower_scores(user_ids, item_ids)
+        score = self._tower_scores(user_ids, item_ids)
+        if self.tower_moments is None:
+            out["tower_score"] = score
+        else:
+            # Increasing in the float32 score, so its order and ties within a user are kept
+            mean, sd = self.tower_moments
+            out["tower_score"] = (score.astype(np.float64) - mean) / sd
         return out
 
     def _tower_scores(self, user_ids: IntArray, item_ids: IntArray) -> npt.NDArray[np.float32]:
