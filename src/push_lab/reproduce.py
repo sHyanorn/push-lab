@@ -23,6 +23,7 @@ FIXTURE_ROWS = 4_000
 SYNTHETIC = (
     ("data.quality",),
     ("rank.evaluate",),
+    ("rank.variants",),
     ("uplift.evaluate",),
     ("sim.build",),
     ("ope.obd",),

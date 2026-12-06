@@ -37,6 +37,8 @@ FloatArray = npt.NDArray[np.float64]
 class FineRanker:
     boosters: dict[str, lgb.Booster] = field(default_factory=dict)
     best_rounds: dict[str, int] = field(default_factory=dict)
+    # Features left out of the fit and of every prediction (METHODS 17)
+    dropped: tuple[str, ...] = ()
 
     @classmethod
     def fit(
@@ -45,19 +47,24 @@ class FineRanker:
         train: pd.DataFrame,
         valid: pd.DataFrame,
         params: dict[str, Any] | None = None,
+        drop: tuple[str, ...] = (),
     ) -> FineRanker:
-        """Fit one booster per target; features come from ``builder``'s cutoff."""
+        """Fit one booster per target on the features of ``builder``'s cutoff without ``drop``."""
         params = {**PARAMS, **(params or {})}
-        x_train, x_valid = builder.build_rows(train), builder.build_rows(valid)
-        ranker = cls()
+        ranker = cls(dropped=drop)
+        x_train, x_valid = (
+            ranker.kept(builder.build_rows(train)),
+            ranker.kept(builder.build_rows(valid)),
+        )
+        categorical = [c for c in CATEGORICAL if c not in drop]
         for target in TARGETS:
             d_train = lgb.Dataset(
-                x_train, train[target].to_numpy(), categorical_feature=CATEGORICAL
+                x_train, train[target].to_numpy(), categorical_feature=categorical
             )
             d_valid = lgb.Dataset(
                 x_valid,
                 valid[target].to_numpy(),
-                categorical_feature=CATEGORICAL,
+                categorical_feature=categorical,
                 reference=d_train,
             )
             booster = lgb.train(
@@ -71,7 +78,12 @@ class FineRanker:
             ranker.best_rounds[target] = booster.best_iteration
         return ranker
 
+    def kept(self, x: pd.DataFrame) -> pd.DataFrame:
+        """``x`` without the dropped features; a name that is not a column raises KeyError."""
+        return x.drop(columns=list(self.dropped)) if self.dropped else x
+
     def predict(self, x: pd.DataFrame) -> dict[str, FloatArray]:
+        x = self.kept(x)
         out: dict[str, FloatArray] = {}
         for target, booster in self.boosters.items():
             pred = booster.predict(x, num_iteration=booster.best_iteration)
