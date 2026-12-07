@@ -124,6 +124,9 @@ def check_readings(results: dict[str, Any]) -> None:
         "H4": "no detectable difference",
         "H4-af": "worse on average",
         "B2": "depends on the setting",
+        # The prose states that both fine-ranker variants rank worse than the tower score (D086)
+        "C2-V1": "worse",
+        "C2-V2": "worse",
         # D057 readings were written for these registered labels
         **{key: label for key, (label, _) in SENSITIVITY.items()},
     }

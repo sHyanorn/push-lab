@@ -108,6 +108,11 @@ def _tested(found: Any) -> ClaimEntry:
     return {**_interval(found), "holm_rejected": found["holm_rejected"]}
 
 
+def _labeled(found: Any) -> ClaimEntry:
+    """A tested comparison with its registered label."""
+    return {**_tested(found), "label": found["label"]}
+
+
 def _sweep(found: Any) -> ClaimEntry:
     """The sweep average of a comparison with its label and per-setting verdict counts."""
     return {
@@ -165,6 +170,25 @@ CLAIMS = (
         "ranking.json",
         ("primary", "C2_fused_vs_two_tower_gauc_click"),
         _tested,
+    ),
+    Claim(
+        "C2-V1",
+        "A",
+        "The fused fine ranker refitted with the tower score normalized per cutoff, against the "
+        "two-tower score of the same run (difference in click GAUC on random exposures)",
+        "ranking_variants.json",
+        ("primary", "C2-V1"),
+        _labeled,
+    ),
+    Claim(
+        "C2-V2",
+        "A",
+        "The fused fine ranker refitted with the tower score normalized per cutoff and without "
+        "its smoothed click and long-view rates, against the two-tower score of the same run "
+        "(difference in click GAUC on random exposures)",
+        "ranking_variants.json",
+        ("primary", "C2-V2"),
+        _labeled,
     ),
     Claim(
         "R1",

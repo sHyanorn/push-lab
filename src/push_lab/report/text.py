@@ -172,7 +172,10 @@ F3_SCOPE = "Tier A. KuaiRand random exposures, Hillstrom, Criteo and the Open Ba
 F3_BODY = (
     "The fused fine ranker ranks random exposures worse than the two-tower score it refines "
     "(C2), and on Criteo the T-learner targets visits worse than a plain response model (U4); "
-    "both reverse the registered expectation. Two-tower retrieval beats popularity (C1), and "
+    "both reverse the registered expectation. Two registered variants of the ranker, one with "
+    "the tower score normalized per cutoff and one that also drops the smoothed click and "
+    "long-view rates, rank worse than the two-tower score too, as expected before their run "
+    "(C2-V1, C2-V2). Two-tower retrieval beats popularity (C1), and "
     "the T-learner beats random targeting on Hillstrom and Criteo (U1, U3) and shows no "
     "detectable difference from the response model on Hillstrom (U2). On the full Men's "
     "campaign of the Open Bandit Dataset, the four estimators put the BTS click rate about "
@@ -345,8 +348,10 @@ README_FINDINGS = (
     ),
     (
         "On randomized real data, the fused fine ranker ranks random exposures worse than the "
-        "two-tower score it refines (C2), the T-learner targets Criteo visits worse than a plain "
-        "response model (U4), and on the full Men's campaign of the Open Bandit Dataset IPS "
+        "two-tower score it refines (C2), and so do two registered variants of it, one with the "
+        "tower score normalized per cutoff and one that also drops the smoothed click and "
+        "long-view rates (C2-V1, C2-V2); the T-learner targets Criteo visits worse than a plain "
+        "response model (U4); and on the full Men's campaign of the Open Bandit Dataset IPS "
         "estimates the BTS click rate at {obd_ips} of its on-policy value and DR at {obd_dr}, so "
         "no estimator passed.",
         "Tier A: KuaiRand random exposures, Hillstrom, Criteo and the Open Bandit Dataset",

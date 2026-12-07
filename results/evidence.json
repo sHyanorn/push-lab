@@ -63,6 +63,42 @@
    "holm_rejected": true
   },
   {
+   "id": "C2-V1",
+   "tier": "A",
+   "statement": "The fused fine ranker refitted with the tower score normalized per cutoff, against the two-tower score of the same run (difference in click GAUC on random exposures)",
+   "source": {
+    "file": "results/ranking_variants.json",
+    "path": [
+     "primary",
+     "C2-V1"
+    ]
+   },
+   "status": "reported",
+   "value": -0.05252,
+   "ci_low": -0.057133,
+   "ci_high": -0.048479,
+   "holm_rejected": true,
+   "label": "worse"
+  },
+  {
+   "id": "C2-V2",
+   "tier": "A",
+   "statement": "The fused fine ranker refitted with the tower score normalized per cutoff and without its smoothed click and long-view rates, against the two-tower score of the same run (difference in click GAUC on random exposures)",
+   "source": {
+    "file": "results/ranking_variants.json",
+    "path": [
+     "primary",
+     "C2-V2"
+    ]
+   },
+   "status": "reported",
+   "value": -0.033194,
+   "ci_low": -0.036837,
+   "ci_high": -0.02946,
+   "holm_rejected": true,
+   "label": "worse"
+  },
+  {
    "id": "R1",
    "tier": "A",
    "statement": "The simulator's response model ranks random exposures of users held out from fitting (AUC; these users also set the stopping round, D058)",

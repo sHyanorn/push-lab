@@ -230,6 +230,17 @@ def test_post_hoc_readings_sit_beside_the_labels_they_were_written_for() -> None
         facts.check_readings(changed)
 
 
+@pytest.mark.parametrize("key", ["C2-V1", "C2-V2"])
+def test_a_changed_variant_label_fails_the_build(key: str) -> None:
+    results = facts.load(ROOT)
+    facts.check_readings(results)
+    changed = copy.deepcopy(results)
+    claim = next(x for x in changed["evidence"]["claims"] if x["id"] == key)
+    claim["label"] = "no detectable difference"
+    with pytest.raises(ValueError, match=key):
+        facts.check_readings(changed)
+
+
 def test_every_grid_where_a_daily_push_flips_has_a_row_on_the_gaining_side() -> None:
     results = facts.load(ROOT)
     facts.check_readings(results)

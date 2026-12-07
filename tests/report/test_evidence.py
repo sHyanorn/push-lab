@@ -34,6 +34,17 @@ def test_numbers_are_copied_from_the_results() -> None:
     assert out["H1-af"]["spread_source"].startswith(f"{refits} model refits")
 
 
+def test_variant_rows_carry_their_registered_labels() -> None:
+    out = {c["id"]: c for c in evidence.build(ROOT)["claims"]}
+    data = json.loads((ROOT / "results" / "ranking_variants.json").read_text("utf-8"))
+    for key in ("C2-V1", "C2-V2"):
+        found = data["primary"][key]
+        assert out[key]["tier"] == "A"
+        assert (out[key]["value"], out[key]["ci_low"]) == (found["value"], found["ci_low"])
+        assert out[key]["holm_rejected"] == found["holm_rejected"]
+        assert out[key]["label"] == found["label"]
+
+
 def test_missing_results_are_pending(tmp_path: Path) -> None:
     (tmp_path / "results").mkdir()
     out = evidence.build(tmp_path)
