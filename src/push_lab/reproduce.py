@@ -34,6 +34,7 @@ SYNTHETIC = (
 SYNTHETIC_FILES = {
     "data_quality.json": "data_quality.json",
     "ranking.json": "ranking.json",
+    "ranking_variants.json": "ranking_variants.json",
     "uplift.json": "uplift.json",
     "simulator.json": "simulator.json",
     "ope_obd.json": "ope_obd.json",
