@@ -89,6 +89,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D083 | Contextual template policy: pilot on training days, pre-registered | Active |
 | D084 | Contextual template policy pilot: the run | Active |
 | D085 | Fine-ranker variants after C2, pre-registered | Active |
+| D086 | Fine-ranker variants after C2: the run | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -848,3 +849,17 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Cost: D020 measured the whole ranking evaluation at about 100 s and 3.3 GB; this run leaves out the searches and the candidate pool, the truncation study and the catalog scoring, and adds two fine-ranker fits of about 4 s each and two scorings of the evaluation rows. It runs alone on the machine
 - The synthetic mode of the reproduce workflow runs `rank.variants`; `ranking_variants.json` joins its key check in the commit that adds the file
 - Also changed in the same commit: TASKS (an optional task), PIPELINE step 4, D020's status
+
+## D086 Fine-ranker variants after C2: the run
+- Date: 2026-12-07
+- Run as registered in D085 and METHODS 17, at commit 2602938, in WSL on a laptop (Intel Core Ultra 7 256V), on 4 threads, with the machine reserved for it and no restart. KuaiRand-Pure was downloaded first, with the size and MD5 of `sources.py`, and prepared; `data.quality` gave the sources and the KuaiRand entry, tables and errors of the committed `results/data_quality.json`
+- Time: 76 s from start to exit, of which 69.7 s from loading the data to the last estimate (`timings_s`): the tower fits took 20.2 s ($c_2$) and 13.7 s ($c_1$), the fine-ranker fits 2.9 s, 3.0 s and 5.0 s (V0, V1, V2). The resident memory of its processes, summed and sampled every 2 s, peaked at 2,068,296 KiB (1.97 GiB)
+- Check: T's per-user click AUC equals that of the normalized score for every evaluation user, so the results are read
+- Beside the committed C2 (D020), click GAUC on the same 11,416 users: T 0.5977 against 0.5982, V0 0.5450 against 0.5450, and V0 − T −5.27 points (95% CI −5.74 to −4.87) against C2's −5.33 (−5.80 to −4.91)
+- Primary results, Holm across the two at 0.05, with p below 0.002 (the resolution of the 1,000 resamples) for both:
+  - C2-V1: V1 − T is −5.25 points of click GAUC (−5.71 to −4.85): worse
+  - C2-V2: V2 − T is −3.32 points (−3.68 to −2.95): worse
+- Reading, as METHODS 17 fixed it before the run: the normalization does not remove the reversal, and neither does the normalization together with removing the six smoothed rates. With both named causes tested, D020's lesson stands: a ranker fitted on logged impressions ranks random candidates worse than the retrieval score it refines. Both labels are those expected before the run
+- Reported, not read: V1 − V0 is +0.02 points (−0.04 to +0.09) and V2 − V1 +1.93 points (+1.65 to +2.27). For T, V0, V1 and V2, the impression-weighted click GAUC is 0.598, 0.542, 0.542 and 0.562; the long-view GAUC 0.624, 0.565, 0.565 and 0.586 (9,139 users); the click NDCG@5 0.378, 0.295, 0.294 and 0.311 (11,420 users). Over the user table × catalog the tower score has mean −0.164 and SD 0.113 at $c_1$, −0.569 and 0.103 at $c_2$. The normalized score's median is 1.19 on the training rows and −0.11 on the evaluation rows; on the same validation rows it is 1.17 under the $c_1$ tower and 1.64 under the $c_2$ tower (5th to 95th percentile −0.49 to 2.64, −1.49 to 1.74, −0.60 to 2.67 and −0.10 to 3.11). Best rounds (click, long view): V0 70 and 67, V1 72 and 68, V2 198 and 188. The tower score is in neither head's top-10 gains of any variant; V2's largest gains go to the user fields `onehot_feat3` and `onehot_feat8`, then the first tag and the popularity rank
+- Results in `results/ranking_variants.json`, Tier A. The evidence matrix holds C2-V1 and C2-V2, and the report build fails if either label changes
+- Also changed in the same commit: TASKS (the optional task checked)
