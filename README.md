@@ -72,6 +72,12 @@ uv run python -m push_lab.data.prepare          # Parquet into data/processed
 uv run python -m push_lab.report.build          # report in site/ and the README numbers
 ```
 
+The off-policy estimators also run on logs of your own, without cloning: [USAGE.md](USAGE.md) gives the CSV format, and this runs them on a synthetic example:
+
+```bash
+uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope --example
+```
+
 [docs/PIPELINE.md](docs/PIPELINE.md) lists every step of the pipeline with what it reads and writes. The [demo notebook](notebooks/demo.ipynb) recomputes the main summaries from the committed results.
 
 ## Limits

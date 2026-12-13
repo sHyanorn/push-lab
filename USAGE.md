@@ -1,0 +1,88 @@
+# Off-policy estimates for your own logs
+
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and nothing else; uv fetches Python 3.14 if it is missing.
+
+## Run the example
+
+```bash
+uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope --example
+```
+
+The first run installs push-lab from GitHub with its dependencies: 37 packages, about 1.6 GB on disk on Linux. The package carries the whole lab, so the dependencies include torch, LightGBM and pandas, which the estimators do not use. uv installs the CPU build of torch, as `pyproject.toml` asks; pip ignores that setting and installs the PyPI build, which pulls CUDA libraries on Linux ([D017](docs/DECISIONS.md)). Later runs reuse uv's cache.
+
+The example is synthetic: 200 users with 5 rounds each, in which the logging policy picks no notification, template A or template B with probability 1/3 each. The target policy sends B to active users and A to the others; its true value is 0.31. [`tests/ope/example_logs.py`](tests/ope/example_logs.py) writes the file and states how it is built. The output, from [`tests/ope/example.json`](tests/ope/example.json):
+
+```json
+{
+ "inconclusive": false,
+ "estimates": {
+  "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707},
+  "IPS": {"value": 0.288, "ci_low": 0.237, "ci_high": 0.342},
+  "SNIPS": {"value": 0.31475409836065577, "ci_low": 0.2614721536991355, "ci_high": 0.3716314223780094},
+  "DR": {"value": 0.3123285465784491, "ci_low": 0.2636259123101297, "ci_high": 0.3630469162809723}
+ },
+ "effective_size": 305.0,
+ "rounds": 1000,
+ "max_weight": 3.0
+}
+```
+
+The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux and Windows against this file to within 1e-12.
+
+## Your own logs
+
+```bash
+uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope logs.csv
+```
+
+The file is UTF-8 CSV with a header and one row per logged round. It must have these six columns, in any order; other columns are ignored.
+
+| Column | Meaning |
+|---|---|
+| `cluster` | Rounds with the same id are resampled together: use the user id, or a different id per row if rounds are independent. Any text |
+| `reward` | The reward of the round |
+| `propensity` | The probability $b(a_i \mid x_i)$ with which the logging policy chose the logged action, in (0, 1] |
+| `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action |
+| `q_logged` | An outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
+| `q_target` | Its prediction for the target policy, $\hat q(x_i, \pi) = \sum_a \pi(a \mid x_i)\, \hat q(x_i, a)$ |
+
+- The weight of a round is `target_prob / propensity`. Write the propensities at full precision: a propensity of 1/3 rounded to 0.333333 gives weights of 3.000003.
+- `q_logged` and `q_target` must come from a model that did not see the round, for example with 2-fold cross-fitting by user, as in METHODS 14.1.
+- The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
+- A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or target probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
+- `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
+
+With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
+
+## Reading the output
+
+- `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1).
+- `inconclusive`: true when two of the four intervals do not overlap. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
+- `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight.
+- `rounds`: the number of rows. `max_weight`: the largest weight.
+
+## From Python
+
+Save this as `script.py`:
+
+```python
+from pathlib import Path
+
+from push_lab.ope import estimators, logs
+
+logged = logs.read_logs(Path("logs.csv"))
+print(estimators.evaluate(logged, samples=1000, seed=0))
+```
+
+Then run it:
+
+```bash
+uv run --no-project --python 3.14 --with "push-lab @ git+https://github.com/sHyanorn/push-lab@v0.2.0" python script.py
+```
+
+`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids. The public interface of version 0.2.0 is:
+
+- `push_lab.ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
+- `push_lab.ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
+
+Every other module of push-lab serves the lab's own studies and can change in any version.
