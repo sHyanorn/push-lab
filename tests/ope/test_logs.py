@@ -1,12 +1,15 @@
 import json
+from importlib import resources
 from importlib.metadata import entry_points
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
 from push_lab.ope import estimators as est
 from push_lab.ope import logs
+from tests.ope import example_logs
 
 HEADER = list(logs.COLUMNS)
 
@@ -147,3 +150,59 @@ def test_the_command_needs_one_resample(tmp_path: Path) -> None:
 def test_the_package_installs_the_command() -> None:
     (script,) = entry_points(group="console_scripts", name="push-lab-ope")
     assert script.value == "push_lab.ope.logs:main"
+
+
+def _close(found: Any, expected: Any) -> bool:
+    """Equal structure and values, with floats within 1e-12, the check of the CI example job."""
+    if isinstance(expected, dict):
+        return (
+            isinstance(found, dict)
+            and found.keys() == expected.keys()
+            and all(_close(found[k], expected[k]) for k in expected)
+        )
+    if isinstance(expected, float) and not isinstance(found, bool):
+        return isinstance(found, int | float) and abs(found - expected) <= 1e-12
+    return type(found) is type(expected) and bool(found == expected)
+
+
+def test_the_shipped_example_matches_its_generator() -> None:
+    lines, _ = example_logs.rounds()
+    shipped = resources.files("push_lab.ope").joinpath(*logs.EXAMPLE).read_bytes()
+    assert shipped == ("\n".join(lines) + "\n").encode("utf-8")
+    assert len(lines) == 1 + example_logs.USERS * example_logs.ROUNDS
+
+
+def test_the_example_prints_evaluate_on_the_generated_rounds(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, logged = example_logs.rounds()
+    assert logs.main(["--example"]) == 0
+    assert capsys.readouterr().out == json.dumps(est.evaluate(logged), indent=1) + "\n"
+
+
+def test_the_example_output_matches_the_committed_file(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert logs.main(["--example"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    expected = json.loads(example_logs.EXPECTED.read_text("utf-8"))
+    assert _close(found, expected)
+    # Every estimator's interval covers the true value of the target policy
+    for e in expected["estimates"].values():
+        assert e["ci_low"] <= example_logs.TRUE_VALUE <= e["ci_high"]
+
+
+def test_close_compares_at_1e_12() -> None:
+    assert _close(
+        {"a": {"b": 0.3, "c": True, "n": 5}}, {"a": {"b": 0.3 + 1e-13, "c": True, "n": 5}}
+    )
+    assert not _close({"a": 0.3 + 1e-11}, {"a": 0.3})
+    assert not _close({"a": 1, "b": 2}, {"a": 1})
+    assert not _close({"c": 1}, {"c": True})
+
+
+def test_the_command_takes_logs_or_the_example(tmp_path: Path) -> None:
+    for argv in ([], [str(tmp_path / "logs.csv"), "--example"]):
+        with pytest.raises(SystemExit) as stop:
+            logs.main(argv)
+        assert stop.value.code == 2
