@@ -1,6 +1,6 @@
 # Off-policy estimates for your own logs
 
-`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and nothing else; uv fetches Python 3.14 if it is missing.
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/), which uv calls to fetch push-lab from GitHub; uv fetches Python 3.14 if it is missing.
 
 ## Run the example
 
@@ -35,19 +35,19 @@ The command prints each estimate over several lines; here each is on one. On ano
 uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope logs.csv
 ```
 
-The file is UTF-8 CSV with a header and one row per logged round. It must have these six columns, in any order; other columns are ignored.
+The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have these six columns, in any order; other columns are ignored.
 
 | Column | Meaning |
 |---|---|
 | `cluster` | Rounds with the same id are resampled together: use the user id, or a different id per row if rounds are independent. Any text |
 | `reward` | The reward of the round |
 | `propensity` | The probability $b(a_i \mid x_i)$ with which the logging policy chose the logged action, in (0, 1] |
-| `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action |
-| `q_logged` | An outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
+| `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action; for a policy that picks at random, the probability it gives the logged action in that round's context |
+| `q_logged` | Your outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
 | `q_target` | Its prediction for the target policy, $\hat q(x_i, \pi) = \sum_a \pi(a \mid x_i)\, \hat q(x_i, a)$ |
 
 - The weight of a round is `target_prob / propensity`. Write the propensities at full precision: a propensity of 1/3 rounded to 0.333333 gives weights of 3.000003.
-- `q_logged` and `q_target` must come from a model that did not see the round, for example with 2-fold cross-fitting by user, as in METHODS 14.1.
+- `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
 - A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or target probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
 - `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
@@ -57,7 +57,7 @@ With few clusters whose rounds have a weight above 0, some resamples contain non
 ## Reading the output
 
 - `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1).
-- `inconclusive`: true when two of the four intervals do not overlap. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
+- `inconclusive`: true when at least one pair of the four intervals does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
 - `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight.
 - `rounds`: the number of rows. `max_weight`: the largest weight.
 
