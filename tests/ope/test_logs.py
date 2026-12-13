@@ -1,0 +1,149 @@
+import json
+from importlib.metadata import entry_points
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from push_lab.ope import estimators as est
+from push_lab.ope import logs
+
+HEADER = list(logs.COLUMNS)
+
+
+def _rounds(n: int = 60, seed: int = 0) -> tuple[list[list[str]], est.Logged]:
+    """Rounds of 12 users with a different logging probability in each round, as CSV rows and
+    as the ``Logged`` built from the same numbers."""
+    rng = np.random.default_rng(seed)
+    user = rng.integers(0, 12, n)
+    reward = (rng.random(n) < 0.3).astype(np.float64)
+    propensity = rng.uniform(0.05, 1.0, n)
+    target = rng.uniform(0.0, 1.0, n)
+    q_logged, q_target = rng.uniform(0.1, 0.5, n), rng.uniform(0.1, 0.5, n)
+    rows = [
+        [f"user-{u:02d}", *map(repr, values)]
+        for u, *values in zip(
+            user.tolist(),
+            *(a.tolist() for a in (reward, propensity, target, q_logged, q_target)),
+            strict=True,
+        )
+    ]
+    return rows, est.Logged(reward, target / propensity, q_logged, q_target, user)
+
+
+def _write(path: Path, header: list[str], rows: list[list[str]]) -> Path:
+    path.write_text(
+        "\n".join(",".join(line) for line in [header, *rows]) + "\n", "utf-8", newline="\n"
+    )
+    return path
+
+
+def test_read_logs_gives_the_rounds_and_weights(tmp_path: Path) -> None:
+    rows, expected = _rounds()
+    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    for field in ("reward", "weight", "q_logged", "q_target", "cluster"):
+        np.testing.assert_array_equal(getattr(logged, field), getattr(expected, field))
+
+
+def test_the_command_prints_evaluate_unchanged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows, expected = _rounds()
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
+    assert logs.main([str(path)]) == 0
+    assert capsys.readouterr().out == json.dumps(est.evaluate(expected), indent=1) + "\n"
+    assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+    assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
+
+
+def test_columns_in_any_order_and_extra_columns(tmp_path: Path) -> None:
+    rows, expected = _rounds()
+    order = [5, 0, 3, 1, 4, 2]
+    header = [HEADER[i] for i in order] + ["note"]
+    shuffled = [[row[i] for i in order] + ["x"] for row in rows]
+    logged = logs.read_logs(_write(tmp_path / "logs.csv", header, shuffled))
+    np.testing.assert_array_equal(logged.weight, expected.weight)
+    np.testing.assert_array_equal(logged.cluster, expected.cluster)
+
+
+def test_a_byte_order_mark_is_read(tmp_path: Path) -> None:
+    rows, expected = _rounds()
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    np.testing.assert_array_equal(logs.read_logs(path).weight, expected.weight)
+
+
+def test_clusters_are_numbered_in_the_sorted_order_of_their_ids(tmp_path: Path) -> None:
+    rows = [[c, "1", "0.5", "1", "0.5", "0.5"] for c in ("b", "a 1", "b", "10", "9")]
+    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    # Sorted as text: "10" < "9" < "a 1" < "b"
+    np.testing.assert_array_equal(logged.cluster, [3, 2, 3, 0, 1])
+
+
+def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
+    rows = [["u", "0", "1", "0", "0", "0"], ["u", "1", "1e-9", "1", "1", "1"]]
+    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    np.testing.assert_array_equal(logged.weight, [0 / 1, 1 / 1e-9])
+
+
+GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "message"),
+    [
+        (HEADER[:-1], GOOD[:-1], r"missing \['q_target'\]"),
+        (HEADER, GOOD[:-1], "line 3: expected 6 fields, found 5"),
+        (HEADER, ["", *GOOD[1:]], "line 3, cluster: expected an id"),
+        (HEADER, ["u", "yes", *GOOD[2:]], "line 3, reward: expected a number, found 'yes'"),
+        (HEADER, ["u", "", *GOOD[2:]], "line 3, reward: expected a number, found ''"),
+        (HEADER, [*GOOD[:4], "nan", GOOD[5]], "line 3, q_logged: expected a finite number"),
+        (HEADER, [*GOOD[:5], "inf"], "line 3, q_target: expected a finite number"),
+        (HEADER, ["u", "1", "0", *GOOD[3:]], r"line 3, propensity: expected \(0, 1\], found 0.0"),
+        (HEADER, ["u", "1", "1.5", *GOOD[3:]], r"propensity: expected \(0, 1\], found 1.5"),
+        (HEADER, [*GOOD[:3], "-0.1", *GOOD[4:]], r"target_prob: expected \[0, 1\], found -0.1"),
+        (HEADER, [*GOOD[:3], "1.2", *GOOD[4:]], r"target_prob: expected \[0, 1\], found 1.2"),
+    ],
+)
+def test_read_logs_refuses_a_bad_file(
+    tmp_path: Path, header: list[str], row: list[str], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD, row]))
+
+
+def test_read_logs_refuses_a_file_without_rounds(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="expected at least one round, found none"):
+        logs.read_logs(_write(tmp_path / "logs.csv", HEADER, []))
+    with pytest.raises(ValueError, match="missing"):
+        logs.read_logs(_write(tmp_path / "empty.csv", [], []))
+
+
+def test_the_command_reports_an_error_without_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _write(tmp_path / "logs.csv", HEADER, [["u", "1", "0", "1", "0.5", "0.5"]])
+    assert logs.main([str(path)]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("push-lab-ope: line 2, propensity")
+    assert logs.main([str(tmp_path / "absent.csv")]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and "absent.csv" in err
+    # One weighted round of 20: a resample without it leaves SNIPS without a value
+    rows = [[f"u{i:02d}", "1", "0.5", "1" if i == 0 else "0", "0", "0"] for i in range(20)]
+    assert logs.main([str(_write(tmp_path / "one.csv", HEADER, rows))]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and "SNIPS" in err
+
+
+def test_the_command_needs_one_resample(tmp_path: Path) -> None:
+    path = _write(tmp_path / "logs.csv", HEADER, [GOOD])
+    with pytest.raises(SystemExit) as stop:
+        logs.main([str(path), "--samples", "0"])
+    assert stop.value.code == 2
+
+
+def test_the_package_installs_the_command() -> None:
+    (script,) = entry_points(group="console_scripts", name="push-lab-ope")
+    assert script.value == "push_lab.ope.logs:main"

@@ -18,6 +18,9 @@ dependencies = [
     "torch==2.15.0",
 ]
 
+[project.scripts]
+push-lab-ope = "push_lab.ope.logs:main"
+
 [dependency-groups]
 dev = [
     "anthropic==2.6.0",
