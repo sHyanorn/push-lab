@@ -83,6 +83,15 @@ def test_clusters_are_numbered_in_the_sorted_order_of_their_ids(tmp_path: Path) 
     np.testing.assert_array_equal(logged.cluster, [3, 2, 3, 0, 1])
 
 
+def test_blank_lines_are_skipped(tmp_path: Path) -> None:
+    rows, expected = _rounds()
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
+    # A blank line after the fourth round and one at the end of the file
+    text = path.read_text("utf-8").split("\n")
+    path.write_text("\n".join([*text[:5], "", *text[5:]]) + "\n", "utf-8", newline="\n")
+    np.testing.assert_array_equal(logs.read_logs(path).weight, expected.weight)
+
+
 def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
     rows = [["u", "0", "1", "0", "0", "0"], ["u", "1", "1e-9", "1", "1", "1"]]
     logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
@@ -137,6 +146,15 @@ def test_the_command_reports_an_error_without_output(
     assert logs.main([str(_write(tmp_path / "one.csv", HEADER, rows))]) == 1
     out, err = capsys.readouterr()
     assert out == "" and "SNIPS" in err
+
+
+def test_the_command_reports_an_oversized_field(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _write(tmp_path / "logs.csv", HEADER, [["u" * 200_000, *GOOD[1:]]])
+    assert logs.main([str(path)]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("push-lab-ope: field larger than field limit")
 
 
 def test_the_command_needs_one_resample(tmp_path: Path) -> None:

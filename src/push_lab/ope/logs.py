@@ -40,7 +40,7 @@ def _number(text: str, column: str, line: int) -> float:
 
 def read_logs(path: Path) -> est.Logged:
     """The rounds of a CSV file whose header names every column of ``COLUMNS``; other columns
-    are ignored. Clusters are numbered in the sorted order of their ids."""
+    and blank lines are ignored. Clusters are numbered in the sorted order of their ids."""
     clusters: list[str] = []
     values: list[list[float]] = []
     # utf-8-sig also reads a file that starts with a byte order mark, as spreadsheets write
@@ -55,6 +55,8 @@ def read_logs(path: Path) -> est.Logged:
         index = [header.index(c) for c in COLUMNS]
         for fields in reader:
             line = reader.line_num
+            if not fields:
+                continue
             if len(fields) != len(header):
                 raise ValueError(f"line {line}: expected {len(header)} fields, found {len(fields)}")
             cluster_id, *numbers = (fields[i] for i in index)
@@ -100,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             logged = read_logs(args.logs)
         result = est.evaluate(logged, args.samples, args.seed)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, csv.Error) as e:
         print(f"push-lab-ope: {e}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=1))
