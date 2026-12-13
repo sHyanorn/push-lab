@@ -4,11 +4,13 @@
 files match a fresh run.
 
 200 users with 5 rounds each. In every round the logging policy picks one of three actions
-uniformly at random (propensity 1/3): 0 no notification, 1 template A, 2 template B. Half the
-users are active. The reward is a visit, with probability ``VISIT[active, action]``. The target
-policy sends B to active users and A to the others, so its true value is 0.5 * 0.48 + 0.5 *
-0.14 = 0.31. ``q`` is the visit rate of the same action and activity among the users of the
-other fold, with users split into two folds, so no round is scored by a model that saw it.
+uniformly at random (propensity 1/3): 0 no notification, 1 template A, 2 template B. Each user
+is active with probability ``ACTIVE`` = 0.5; 111 of the 200 drawn are. The reward is a visit,
+with probability ``VISIT[active, action]``. The target policy sends B to active users and A to
+the others, so its true value over users drawn this way is 0.5 * 0.48 + 0.5 * 0.14 = 0.31; on
+the 200 drawn it is 0.329. ``q`` is the visit rate of the same action and activity among the
+users of the other fold, with users split into two folds, so no round is scored by a model that
+saw it.
 """
 
 from pathlib import Path
@@ -22,8 +24,9 @@ from push_lab.runtime import write_json
 USERS = 200
 ROUNDS = 5
 ACTIONS = 3
+ACTIVE = 0.5
 VISIT = np.array([[0.10, 0.14, 0.12], [0.40, 0.42, 0.48]])
-TRUE_VALUE = 0.31
+TRUE_VALUE = float(ACTIVE * VISIT[1, 2] + (1 - ACTIVE) * VISIT[0, 1])
 SEED = 20261213
 ROOT = Path(__file__).resolve().parents[2]
 CSV = ROOT / "src" / "push_lab" / "ope" / "example" / "logs.csv"
@@ -34,7 +37,7 @@ def rounds() -> tuple[list[str], est.Logged]:
     """The example as CSV lines with a header, and as the ``Logged`` built from the same
     numbers."""
     rng = np.random.default_rng(SEED)
-    active = (rng.random(USERS) < 0.5).astype(np.int64)
+    active = (rng.random(USERS) < ACTIVE).astype(np.int64)
     user = np.repeat(np.arange(USERS), ROUNDS)
     a = rng.integers(0, ACTIONS, len(user))
     reward = (rng.random(len(user)) < VISIT[active[user], a]).astype(np.float64)
