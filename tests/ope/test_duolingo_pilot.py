@@ -13,7 +13,7 @@ from push_lab.ope import duolingo_pilot as pilot
 from push_lab.sim.world import stream
 
 K = dl.K
-A, B, C = 0, 1, 2
+A, B, C, D, E = range(5)
 
 
 def _archive(raw: Path, rows: int, days: tuple[float, float], seed: int = 0) -> pa.Table:
@@ -176,6 +176,43 @@ def test_paired_ips_matches_a_hand_computed_case() -> None:
     assert out["SNIPS"]["P1"]["value"] == pytest.approx(4 / 8)
     assert out["SNIPS"]["PB"]["value"] == pytest.approx(2 / 5)
     assert out["differ_share"] == 5 / 6 and out["P1 - PB"]["days"] == 3
+
+
+def test_paired_ips_weights_each_round_by_its_eligible_set() -> None:
+    """Five rounds with eligible sets of 4, 2, 2, 3 and 2 templates (rewards in brackets): A
+    chosen (1), B chosen (1), A chosen (0), D chosen (0), B chosen (0). P1 picks A and PB picks
+    B in every round, so P1 matches rows 0 and 2 with weights 4 and 2, PB rows 1 and 4 with
+    weights 2 and 2. In the hand-computed case above every rewarded round has two eligible
+    templates, so a fixed logging probability of 1/2 shows only in its SNIPS values; here it
+    would give an IPS of 2/5 for P1 and a difference of 0."""
+    n = 5
+    eligible = np.zeros((n, K), dtype=bool)
+    eligible[0, [A, B, D, E]] = True
+    eligible[[1, 2, 4], :2] = True
+    eligible[3, [A, B, D]] = True
+    r = dl.Rounds(
+        day=np.r_[10, 10, 11, 11, 11],
+        time=np.zeros(n),
+        language=np.zeros(n, dtype=np.int64),
+        eligible=eligible,
+        size=eligible.sum(axis=1),
+        selected=np.array([A, B, A, D, B]),
+        reward=np.array([1.0, 1.0, 0.0, 0.0, 0.0]),
+        recency=np.full((n, K), np.inf),
+        j=np.zeros(n, dtype=np.int64),
+        since=np.full(n, np.inf),
+        length=np.zeros(n, dtype=np.int64),
+    )
+    p1, pb = np.full(n, A), np.full(n, B)
+    m = dl.DayMoments(6)
+    m.add(r.day, pilot.terms(r, p1, pb), r.j)
+    out = pilot.compare(m, pilot.Counts(n, n, 0))
+    assert out["IPS"]["U"]["value"] == pytest.approx(2 / 5)
+    assert out["IPS"]["P1"]["value"] == pytest.approx(4 / 5)
+    assert out["IPS"]["PB"]["value"] == pytest.approx(2 / 5)
+    assert out["P1 - PB"]["value"] == pytest.approx(2 / 5)
+    assert out["SNIPS"]["P1"]["value"] == pytest.approx(4 / 6)
+    assert out["SNIPS"]["PB"]["value"] == pytest.approx(2 / 4)
 
 
 def test_ties_go_to_pbs_choice() -> None:
