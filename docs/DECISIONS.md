@@ -90,6 +90,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D084 | Contextual template policy pilot: the run | Active |
 | D085 | Fine-ranker variants after C2, pre-registered | Active |
 | D086 | Fine-ranker variants after C2: the run | Active |
+| D087 | Version 0.2.0: the estimators on logs of your own | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -863,3 +864,14 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: V1 − V0 is +0.02 points (−0.04 to +0.09) and V2 − V1 +1.93 points (+1.65 to +2.27). For T, V0, V1 and V2, the impression-weighted click GAUC is 0.598, 0.542, 0.542 and 0.562; the long-view GAUC 0.624, 0.565, 0.565 and 0.586 (9,139 users); the click NDCG@5 0.378, 0.295, 0.294 and 0.311 (11,420 users). Over the user table × catalog the tower score has mean −0.164 and SD 0.113 at $c_1$, −0.569 and 0.103 at $c_2$. The normalized score's median is 1.19 on the training rows and −0.11 on the evaluation rows; on the same validation rows it is 1.17 under the $c_1$ tower and 1.64 under the $c_2$ tower (5th to 95th percentile −0.49 to 2.64, −1.49 to 1.74, −0.60 to 2.67 and −0.10 to 3.11). Best rounds (click, long view): V0 70 and 67, V1 72 and 68, V2 198 and 188. The tower score is in neither head's top-10 gains of any variant; V2's largest gains go to the user fields `onehot_feat3` and `onehot_feat8`, then the first tag and the popularity rank
 - Results in `results/ranking_variants.json`, Tier A. The evidence matrix holds C2-V1 and C2-V2, and the report build fails if either label changes
 - Also changed in the same commit: TASKS (the optional task checked)
+
+## D087 Version 0.2.0: the estimators on logs of your own
+- Date: 2026-12-13
+- A decision record, not a pre-registration: no comparison and no result depends on it, and `results/`, `docs/METHODS.md` and `src/push_lab/ope/estimators.py` are unchanged
+- Command: `push-lab-ope` (`push_lab.ope.logs:main`, in `[project.scripts]`) reads logged rounds from a CSV file with `read_logs` and prints `estimators.evaluate` as JSON: DM, IPS, SNIPS and DR with 95% percentile intervals over 1,000 resamples of whole clusters (`--samples`, `--seed`), the inconclusive flag, the effective sample size and the largest weight. `--example` runs it on synthetic logs shipped in the package (`ope/example/logs.csv`), which `tests/ope/example_logs.py` writes together with the expected output, `tests/ope/example.json`
+- CSV format: UTF-8, with or without a byte order mark; a header that names the six columns `cluster`, `reward`, `propensity`, `target_prob`, `q_logged` and `q_target` in any order, other columns ignored; one row per round, blank lines skipped. The weight is `target_prob / propensity`. A propensity must lie in (0, 1], a target probability in [0, 1], and every value must be a finite number. Clusters are numbered in the sorted order of their ids as text. A missing column, a row with the wrong number of fields, an empty cluster id or a value that breaks these rules stops the command with a message that names the line or the column, and exit status 1
+- Public interface of 0.2.0: `push_lab.ope.estimators` (`Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`) and `push_lab.ope.logs` (`read_logs` and `main`). Every other module serves the lab's own studies and can change in any version
+- Install: `uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope`, which needs uv and Git. uv builds the package from the tagged source and reads `[tool.uv.sources]` there, so torch comes from the CPU index as in D017: 37 packages, about 1.6 GB on disk on Linux. push-lab is not published on PyPI, since a published package names its dependencies but not the index they come from, and installing it would pull the PyPI build of torch with its CUDA libraries on Linux
+- CI: the `example` job installs the pushed commit from its git URL on Linux and Windows, runs `push-lab-ope --example` and compares the output with `tests/ope/example.json` to within 1e-12
+- Release: `.github/workflows/release.yml` runs when a `v*` tag is pushed. It checks that the tag matches the version in `pyproject.toml`, that the tagged commit is on main and that every SHA-256 in the pre-registration table of `docs/releases/<tag>.md` matches the history, and only then creates the GitHub release with that file as its notes
+- Also changed in the same commit: TASKS (an optional task checked)

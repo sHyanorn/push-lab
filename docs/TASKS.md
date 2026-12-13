@@ -86,6 +86,7 @@ Hour estimates are for planning; the required core is about 85 hours. If behind,
 - [x] Duolingo: check the logging propensities, replicate the paper's offline results on all six parts, measure the effect of template recency and evaluate RD, D0 and U (METHODS 15, D067)
 - [x] Duolingo: contextual template policy, pilot on training days (METHODS 16, D083, D084)
 - [x] Fine ranker: two registered variants after C2 (METHODS 17, D085, D086)
+- [x] Version 0.2.0: the `push-lab-ope` command runs the off-policy estimators on logs of your own from CSV, installed with uvx from a git tag (USAGE.md, D087)
 - [ ] LLM judge score as a bandit prior, with its correlation to the simulated copy effect swept from zero
 - [ ] DR with optimistic shrinkage; DR-learner; ALS baseline; recent-favorite-author source
 - [ ] DeepFM or DCN with FuxiCTR against LightGBM
