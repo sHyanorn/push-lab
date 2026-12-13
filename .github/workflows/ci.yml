@@ -43,3 +43,26 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run pytest
+
+  # The command of USAGE.md in an empty folder: it installs this commit from GitHub, with its own
+  # dependency resolution, and compares the output with tests/ope/example.json at 1e-12
+  example:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - shell: bash
+        env:
+          SOURCE: git+https://github.com/${{ github.repository }}@${{ github.sha }}
+        run: |
+          cd "$(mktemp -d)"
+          uvx --python 3.14 --from "$SOURCE" push-lab-ope --example > output.json
+          uv run --no-project --python 3.14 python "$GITHUB_WORKSPACE/tests/ope/compare_example.py" output.json "$GITHUB_WORKSPACE/tests/ope/example.json"

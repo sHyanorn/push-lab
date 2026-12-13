@@ -2,14 +2,13 @@ import json
 from importlib import resources
 from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pytest
 
 from push_lab.ope import estimators as est
 from push_lab.ope import logs
-from tests.ope import example_logs
+from tests.ope import compare_example, example_logs
 
 HEADER = list(logs.COLUMNS)
 
@@ -152,19 +151,6 @@ def test_the_package_installs_the_command() -> None:
     assert script.value == "push_lab.ope.logs:main"
 
 
-def _close(found: Any, expected: Any) -> bool:
-    """Equal structure and values, with floats within 1e-12, the check of the CI example job."""
-    if isinstance(expected, dict):
-        return (
-            isinstance(found, dict)
-            and found.keys() == expected.keys()
-            and all(_close(found[k], expected[k]) for k in expected)
-        )
-    if isinstance(expected, float) and not isinstance(found, bool):
-        return isinstance(found, int | float) and abs(found - expected) <= 1e-12
-    return type(found) is type(expected) and bool(found == expected)
-
-
 def test_the_shipped_example_matches_its_generator() -> None:
     lines, _ = example_logs.rounds()
     shipped = resources.files("push_lab.ope").joinpath(*logs.EXAMPLE).read_bytes()
@@ -186,19 +172,25 @@ def test_the_example_output_matches_the_committed_file(
     assert logs.main(["--example"]) == 0
     found = json.loads(capsys.readouterr().out)
     expected = json.loads(example_logs.EXPECTED.read_text("utf-8"))
-    assert _close(found, expected)
+    assert compare_example.close(found, expected)
     # Every estimator's interval covers the true value of the target policy
     for e in expected["estimates"].values():
         assert e["ci_low"] <= example_logs.TRUE_VALUE <= e["ci_high"]
 
 
-def test_close_compares_at_1e_12() -> None:
-    assert _close(
-        {"a": {"b": 0.3, "c": True, "n": 5}}, {"a": {"b": 0.3 + 1e-13, "c": True, "n": 5}}
-    )
-    assert not _close({"a": 0.3 + 1e-11}, {"a": 0.3})
-    assert not _close({"a": 1, "b": 2}, {"a": 1})
-    assert not _close({"c": 1}, {"c": True})
+def test_the_comparison_allows_1e_12(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    close = compare_example.close
+    assert close({"a": {"b": 0.3 + 1e-13, "c": True, "n": 5}}, {"a": {"b": 0.3, "c": True, "n": 5}})
+    assert not close({"a": 0.3 + 1e-11}, {"a": 0.3})
+    assert not close({"a": 1, "b": 2}, {"a": 1})
+    assert not close({"c": 1}, {"c": True})
+    assert not close({"c": True}, {"c": 1.0})
+    expected = str(example_logs.EXPECTED)
+    assert compare_example.main([expected, expected]) == 0
+    changed = tmp_path / "output.json"
+    changed.write_text(example_logs.EXPECTED.read_text("utf-8").replace("0.288", "0.2881"))
+    assert compare_example.main([str(changed), expected]) == 1
+    assert "differs" in capsys.readouterr().out
 
 
 def test_the_command_takes_logs_or_the_example(tmp_path: Path) -> None:
