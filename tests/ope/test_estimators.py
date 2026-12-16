@@ -81,6 +81,16 @@ def test_cluster_bootstrap_resamples_whole_clusters() -> None:
     boot = est.bootstrap(logged, samples=200, seed=0)
     assert set(np.round(boot[:, est.ESTIMATORS.index("IPS")], 6)) <= {0.0, 0.5, 1.0}
     np.testing.assert_array_equal(boot, est.bootstrap(logged, samples=200, seed=0))
+    assert est.evaluate(logged, samples=200)["clusters"] == 2
+
+
+def test_one_cluster_gives_no_interval() -> None:
+    # Two rounds of one user with rewards 0 and 1: every resample draws that user, so each
+    # interval would be the point estimate
+    half = np.full(2, 0.5)
+    logged = est.Logged(np.array([0.0, 1.0]), np.ones(2), half, half, np.zeros(2, np.int64))
+    with pytest.raises(ValueError, match="expected at least 2 clusters, found 1"):
+        est.evaluate(logged)
 
 
 def test_report_fields() -> None:
@@ -88,6 +98,7 @@ def test_report_fields() -> None:
     out: Any = est.evaluate(logged, samples=50)
     assert set(out["estimates"]) == set(est.ESTIMATORS)
     assert out["rounds"] == 500
+    assert out["clusters"] == 500
     assert out["max_weight"] == pytest.approx(logged.weight.max())
 
 

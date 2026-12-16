@@ -57,6 +57,18 @@ def test_the_command_prints_evaluate_unchanged(
     assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
     out = capsys.readouterr().out
     assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
+    assert json.loads(out)["clusters"] == len(np.unique(expected.cluster))
+
+
+def test_the_command_refuses_one_cluster(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Two rounds of one user, rewards 0 and 1, every probability and prediction 0.5
+    rows = [["u", reward, "0.5", "0.5", "0.5", "0.5"] for reward in ("0", "1")]
+    assert logs.main([str(_write(tmp_path / "logs.csv", HEADER, rows))]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("push-lab-ope: the intervals resample whole clusters")
+    assert err.endswith(": expected at least 2 clusters, found 1\n")
 
 
 def test_columns_in_any_order_and_extra_columns(tmp_path: Path) -> None:

@@ -65,9 +65,14 @@ def effective_size(weight: FloatArray) -> float:
 
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
     """Estimates [sample, estimator] over resamples of clusters with replacement; the outcome
-    model is held fixed."""
+    model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
+    resample the same rounds."""
     sums = logged.sums()
     k = len(sums)
+    if k < 2:
+        raise ValueError(
+            f"the intervals resample whole clusters: expected at least 2 clusters, found {k}"
+        )
     rng = np.random.default_rng(seed)
     out = np.empty((samples, len(ESTIMATORS)))
     chunk = max(1, min(CHUNK, CELLS // k))
@@ -80,8 +85,8 @@ def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArr
 
 
 def evaluate(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
-    """Every estimator with its 95% percentile interval, the effective sample size and the
-    largest weight."""
+    """Every estimator with its 95% percentile interval, the number of clusters resampled, the
+    effective sample size and the largest weight."""
     return summarize(logged, bootstrap(logged, samples, seed))
 
 
@@ -105,5 +110,6 @@ def summarize(logged: Logged, boot: FloatArray) -> dict[str, object]:
         },
         "effective_size": effective_size(logged.weight),
         "rounds": len(logged.weight),
+        "clusters": len(np.unique(logged.cluster)),
         "max_weight": float(logged.weight.max()),
     }

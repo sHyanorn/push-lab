@@ -23,6 +23,7 @@ The example is synthetic: 200 users with 5 rounds each, in which the logging pol
  },
  "effective_size": 305.0,
  "rounds": 1000,
+ "clusters": 200,
  "max_weight": 3.0
 }
 ```
@@ -52,14 +53,14 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 - A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or target probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
 - `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
 
-With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
+Logs with fewer than two clusters give no intervals: the command stops with an error that gives the number of clusters. With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
 
 ## Reading the output
 
 - `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1).
 - `inconclusive`: true when at least one pair of the four intervals does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
 - `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight.
-- `rounds`: the number of rows. `max_weight`: the largest weight.
+- `rounds`: the number of rows. `clusters`: the number of distinct cluster ids, the independent units the intervals resample. `max_weight`: the largest weight.
 
 ## From Python
 

@@ -2,8 +2,9 @@
 
 ``push-lab-ope logs.csv`` reads one row per logged round with the columns of ``COLUMNS``
 and prints ``estimators.evaluate`` as JSON: DM, IPS, SNIPS and DR with 95% percentile
-intervals over resamples of whole clusters, the inconclusive flag, the effective sample size
-and the largest weight. The weight of a round is ``target_prob / propensity``.
+intervals over resamples of whole clusters, the inconclusive flag, the number of clusters, the
+effective sample size and the largest weight. Logs with fewer than two clusters give no
+intervals and stop with an error. The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``tests/ope/example_logs.py``.
 """

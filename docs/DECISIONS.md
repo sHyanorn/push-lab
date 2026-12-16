@@ -91,6 +91,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D085 | Fine-ranker variants after C2, pre-registered | Active |
 | D086 | Fine-ranker variants after C2: the run | Active |
 | D087 | Version 0.2.0: the estimators on logs of your own | Active |
+| D088 | Off-policy intervals need two clusters | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -875,3 +876,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - CI: the `example` job installs the pushed commit from its git URL on Linux and Windows, runs `push-lab-ope --example` and compares the output with `tests/ope/example.json` to within 1e-12
 - Release: `.github/workflows/release.yml` runs when a `v*` tag is pushed. It checks that the tag matches the version in `pyproject.toml`, that the tagged commit is on main and that every SHA-256 in the pre-registration table of `docs/releases/<tag>.md` matches the history, and only then creates the GitHub release with that file as its notes
 - Also changed in the same commit: TASKS (an optional task checked)
+
+## D088 Off-policy intervals need two clusters
+- Date: 2026-12-16
+- `push-lab-ope` given two rounds of one user, with rewards 0 and 1, printed four intervals of [0.5, 0.5] and `inconclusive` false, because every cluster resample drew that one user and the flag compares the estimators only with each other. `estimators.bootstrap` now stops with an error that gives the number of clusters when there are fewer than two, so `evaluate` and the command give no intervals for such logs. The output of `summarize`, and so of `evaluate` and the command, gains `clusters`, the number of distinct cluster ids the intervals resample; `tests/ope/example.json` was rewritten with it. No committed result changes: the simulator intervals resample 5,000 users and the OBD intervals 9,664 and 147,487 impressions or 1,008 ten-minute blocks, and rerunning the OBD checks would add `clusters` to `results/ope_obd.json` and `results/ope_obd_blocks.json`
