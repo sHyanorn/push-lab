@@ -5,7 +5,7 @@
 ## Run the example
 
 ```bash
-uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope --example
+uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.1" push-lab-ope --example
 ```
 
 The first run installs push-lab from GitHub with its dependencies: 37 packages, about 1.6 GB on disk on Linux. The package carries the whole lab, so the dependencies include torch, LightGBM and pandas, which the estimators do not use. uv installs the CPU build of torch, as `pyproject.toml` asks; pip ignores that setting and installs the PyPI build, which pulls CUDA libraries on Linux ([D017](docs/DECISIONS.md)). Later runs reuse uv's cache.
@@ -33,7 +33,7 @@ The command prints each estimate over several lines; here each is on one. On ano
 ## Your own logs
 
 ```bash
-uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.0" push-lab-ope logs.csv
+uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.1" push-lab-ope logs.csv
 ```
 
 The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have these six columns, in any order; other columns are ignored.
@@ -78,10 +78,10 @@ print(estimators.evaluate(logged, samples=1000, seed=0))
 Then run it:
 
 ```bash
-uv run --no-project --python 3.14 --with "push-lab @ git+https://github.com/sHyanorn/push-lab@v0.2.0" python script.py
+uv run --no-project --python 3.14 --with "push-lab @ git+https://github.com/sHyanorn/push-lab@v0.2.1" python script.py
 ```
 
-`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids. The public interface of version 0.2.0 is:
+`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids. The public interface of version 0.2.1 is:
 
 - `push_lab.ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
 - `push_lab.ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
