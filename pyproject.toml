@@ -12,14 +12,12 @@ dependencies = [
     "lightgbm==4.7.0",
     "numpy==2.5.4",
     "pandas==3.1.1",
+    "push-lab-ope",
     "pyarrow==26.0.1",
     "scikit-learn==1.9.1",
     "scipy==1.18.1",
     "torch==2.15.0",
 ]
-
-[project.scripts]
-push-lab-ope = "push_lab.ope.logs:main"
 
 [dependency-groups]
 dev = [
@@ -43,6 +41,8 @@ explicit = true
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
+# The estimators and their command, a package of their own in ope/ that needs only numpy
+push-lab-ope = { path = "ope", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
@@ -56,7 +56,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "NPY", "PD", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "ope/src", "ope/tests"]
 # nbformat ships partial annotations; its read and write are untyped
 untyped_calls_exclude = ["nbformat"]
 
@@ -66,6 +66,6 @@ module = ["econml.*", "scipy.*", "sklearn.*", "sklift.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "ope/tests"]
 addopts = "-m 'not network' --strict-markers"
 markers = ["network: needs internet access; deselected by default"]

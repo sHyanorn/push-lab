@@ -3,7 +3,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from push_lab.ope import estimators as est
+from push_lab_ope import estimators as est
 
 ACTIONS = 3
 

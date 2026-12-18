@@ -19,11 +19,11 @@ from typing import Any
 import lightgbm as lgb
 import numpy as np
 import numpy.typing as npt
+from push_lab_ope import estimators as est
 from scipy import sparse
 from scipy.stats import t as student_t
 
 from push_lab.data import paths
-from push_lab.ope import estimators as est
 from push_lab.ope import simulator as sim
 from push_lab.runtime import Deadline, code_commit, one_thread_per_process, write_json
 from push_lab.sim import env, world

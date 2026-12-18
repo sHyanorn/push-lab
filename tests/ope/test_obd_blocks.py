@@ -1,10 +1,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from push_lab_ope import estimators as est
 
 from push_lab.data import fixtures
 from push_lab.data.schemas import OBD_MEN_ACTIONS
-from push_lab.ope import estimators as est
 from push_lab.ope import obd, obd_blocks
 
 UNIFORM = np.full((OBD_MEN_ACTIONS, 3), 1 / OBD_MEN_ACTIONS)

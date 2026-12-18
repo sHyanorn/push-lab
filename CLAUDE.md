@@ -20,8 +20,9 @@ src/push_lab/
   sim/       Push simulator
   policy/    Send gate, budget allocation, send time
   creative/  Copy templates, generation script, filters, template bandit
-  ope/       Off-policy estimators
+  ope/       Off-policy studies; the estimators they use come from ope/ below
   report/    Evidence matrix, static HTML report
+ope/            push-lab-ope: the estimators and their command, a package that needs only numpy
 data/creative/  Committed generated copy and its manifest
 results/        Committed aggregated results (JSON); per-run output in results/runs/ is ignored
 tests/

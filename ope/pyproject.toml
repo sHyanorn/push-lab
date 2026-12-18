@@ -1,0 +1,22 @@
+[project]
+name = "push-lab-ope"
+version = "0.2.1"
+description = "Off-policy estimates with cluster bootstrap intervals for logged notification rounds"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.21.2"]
+
+[project.scripts]
+push-lab-ope = "push_lab_ope.logs:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+extend = "../pyproject.toml"
+src = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

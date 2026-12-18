@@ -38,7 +38,8 @@ def code_commit(root: Path) -> str:
             ["git", *a], cwd=root, capture_output=True, text=True, check=True
         ).stdout.strip()
 
-    changed = git("status", "--porcelain", "--", "src", "pyproject.toml", "uv.lock")
+    code = ("src", "ope/src", "pyproject.toml", "ope/pyproject.toml", "uv.lock")
+    changed = git("status", "--porcelain", "--", *code)
     if changed:
         # Porcelain lines are "XY path" and the output is stripped, so split off the code
         files = [line.split(maxsplit=1)[-1] for line in changed.splitlines()]

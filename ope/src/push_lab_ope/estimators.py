@@ -1,6 +1,8 @@
 """Off-policy estimators DM, IPS, SNIPS and DR with a cluster bootstrap (METHODS 14.1), and the
 difference from a current policy on the same resamples (D089)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

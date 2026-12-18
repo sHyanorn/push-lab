@@ -9,7 +9,7 @@ interval. Logs with fewer than two clusters give no intervals and stop with an e
 than 50, or fewer than 50 in which the two policies' weights differ, add a warning, also
 printed to stderr. The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
-written by ``tests/ope/example_logs.py``.
+written by ``ope/tests/example_logs.py``.
 """
 
 import argparse
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from push_lab.ope import estimators as est
+from push_lab_ope import estimators as est
 
 # cluster: the unit resampled as a whole (a user id, any text); propensity: b(a_i | x_i) of the
 # logged action; target_prob: pi(a_i | x_i); q_logged and q_target: q(x_i, a_i) and q(x_i, pi)
@@ -115,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"--samples: expected at least 1, found {args.samples}")
     try:
         if args.example:
-            with resources.as_file(resources.files("push_lab.ope").joinpath(*EXAMPLE)) as path:
+            with resources.as_file(resources.files("push_lab_ope").joinpath(*EXAMPLE)) as path:
                 logged = read_logs(path)
         else:
             logged = read_logs(args.logs)

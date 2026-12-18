@@ -1,8 +1,8 @@
-"""Compares an output of ``push-lab-ope --example`` with ``tests/ope/example.json``: the same
+"""Compares an output of ``push-lab-ope --example`` with ``ope/tests/example.json``: the same
 keys, booleans and integers, and floats within 1e-12, since the last bit of a matrix product
 can differ between platforms.
 
-``python tests/ope/compare_example.py output.json tests/ope/example.json`` exits with 1 on a
+``python ope/tests/compare_example.py output.json ope/tests/example.json`` exits with 1 on a
 difference. It uses the standard library only, so the CI example job runs it without the
 project installed.
 """

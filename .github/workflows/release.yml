@@ -1,7 +1,7 @@
 name: release
 # Creates the GitHub release of a version tag from docs/releases/<tag>.md, after checking that
-# the tag matches the version in pyproject.toml, that it points at a commit of main and that
-# every hash in the notes' pre-registration table matches the history
+# the tag matches the versions in pyproject.toml and ope/pyproject.toml, that it points at a
+# commit of main and that every hash in the notes' pre-registration table matches the history
 on:
   push:
     tags: ["v*"]
@@ -24,11 +24,13 @@ jobs:
         run: |
           set -euo pipefail
           notes="docs/releases/$GITHUB_REF_NAME.md"
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
-            exit 1
-          fi
+          for file in pyproject.toml ope/pyproject.toml; do
+            version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$file")
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "tag $GITHUB_REF_NAME does not match version $version in $file"
+              exit 1
+            fi
+          done
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"
             exit 1

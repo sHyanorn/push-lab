@@ -1,6 +1,6 @@
 """The example logs of ``push-lab-ope --example`` and the output expected from them.
 
-``python -m tests.ope.example_logs`` rewrites both files; the tests check that the committed
+``python ope/tests/example_logs.py`` rewrites both files; the tests check that the committed
 files match a fresh run.
 
 200 users with 5 rounds each. In every round the logging policy picks one of three actions
@@ -13,13 +13,13 @@ users of the other fold, with users split into two folds, so no round is scored 
 saw it.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
 
-from push_lab.ope import estimators as est
-from push_lab.ope import logs
-from push_lab.runtime import write_json
+from push_lab_ope import estimators as est
+from push_lab_ope import logs
 
 USERS = 200
 ROUNDS = 5
@@ -28,9 +28,9 @@ ACTIVE = 0.5
 VISIT = np.array([[0.10, 0.14, 0.12], [0.40, 0.42, 0.48]])
 TRUE_VALUE = float(ACTIVE * VISIT[1, 2] + (1 - ACTIVE) * VISIT[0, 1])
 SEED = 20261213
-ROOT = Path(__file__).resolve().parents[2]
-CSV = ROOT / "src" / "push_lab" / "ope" / "example" / "logs.csv"
-EXPECTED = ROOT / "tests" / "ope" / "example.json"
+ROOT = Path(__file__).resolve().parents[1]
+CSV = ROOT / "src" / "push_lab_ope" / "example" / "logs.csv"
+EXPECTED = ROOT / "tests" / "example.json"
 
 
 def rounds() -> tuple[list[str], est.Logged]:
@@ -73,7 +73,8 @@ def main() -> None:
     lines, logged = rounds()
     CSV.parent.mkdir(parents=True, exist_ok=True)
     CSV.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    write_json(EXPECTED, est.evaluate(logged))
+    text = json.dumps(est.evaluate(logged), indent=1) + "\n"
+    EXPECTED.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {CSV} and {EXPECTED}")
 
 

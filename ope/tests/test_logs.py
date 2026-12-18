@@ -7,9 +7,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from push_lab.ope import estimators as est
-from push_lab.ope import logs
-from tests.ope import compare_example, example_logs
+import compare_example
+import example_logs
+from push_lab_ope import estimators as est
+from push_lab_ope import logs
 
 HEADER = list(logs.COLUMNS)
 
@@ -222,12 +223,12 @@ def test_the_command_needs_one_resample(tmp_path: Path) -> None:
 
 def test_the_package_installs_the_command() -> None:
     (script,) = entry_points(group="console_scripts", name="push-lab-ope")
-    assert script.value == "push_lab.ope.logs:main"
+    assert script.value == "push_lab_ope.logs:main"
 
 
 def test_the_shipped_example_matches_its_generator() -> None:
     lines, _ = example_logs.rounds()
-    shipped = resources.files("push_lab.ope").joinpath(*logs.EXAMPLE).read_bytes()
+    shipped = resources.files("push_lab_ope").joinpath(*logs.EXAMPLE).read_bytes()
     assert shipped == ("\n".join(lines) + "\n").encode("utf-8")
     assert len(lines) == 1 + example_logs.USERS * example_logs.ROUNDS
 

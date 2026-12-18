@@ -1,16 +1,22 @@
 # Off-policy estimates for your own logs
 
-`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Given the policy you run now in two more columns, it also estimates the difference between the target and that current policy, which answers whether the target is better. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/), which uv calls to fetch push-lab from GitHub; uv fetches Python 3.14 if it is missing.
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Given the policy you run now in two more columns, it also estimates the difference between the target and that current policy, which answers whether the target is better. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. It is the package `push-lab-ope` in the `ope/` folder of this repository, which needs Python 3.10 or later and NumPy 1.21.2 or later, and none of the lab's other dependencies.
+
+## Install
+
+```bash
+pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab@v0.3.0#subdirectory=ope"
+```
+
+pip calls [Git](https://git-scm.com/) to fetch the package from GitHub and installs it into the current environment, keeping a NumPy of version 1.21.2 or later that is already there. On Linux with Python 3.14 the environment then takes 53 MB, almost all of it NumPy. With [uv](https://docs.astral.sh/uv/), `uv pip install` takes the same argument, and `uvx --from "git+https://github.com/sHyanorn/push-lab@v0.3.0#subdirectory=ope" push-lab-ope` runs the command without installing it into an environment.
 
 ## Run the example
 
 ```bash
-uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.1" push-lab-ope --example
+push-lab-ope --example
 ```
 
-The first run installs push-lab from GitHub with its dependencies: 37 packages, about 1.6 GB on disk on Linux. The package carries the whole lab, so the dependencies include torch, LightGBM and pandas, which the estimators do not use. uv installs the CPU build of torch, as `pyproject.toml` asks; pip ignores that setting and installs the PyPI build, which pulls CUDA libraries on Linux ([D017](docs/DECISIONS.md)). Later runs reuse uv's cache.
-
-The example is synthetic: 200 users with 5 rounds each, in which the logging policy picks no notification, template A or template B with probability 1/3 each. The target policy sends B to active users and A to the others; its true value is 0.31. [`tests/ope/example_logs.py`](tests/ope/example_logs.py) writes the file and states how it is built. The output, from [`tests/ope/example.json`](tests/ope/example.json):
+The example is synthetic: 200 users with 5 rounds each, in which the logging policy picks no notification, template A or template B with probability 1/3 each. The target policy sends B to active users and A to the others; its true value is 0.31. [`ope/tests/example_logs.py`](ope/tests/example_logs.py) writes the file and states how it is built. The output, from [`ope/tests/example.json`](ope/tests/example.json):
 
 ```json
 {
@@ -28,12 +34,12 @@ The example is synthetic: 200 users with 5 rounds each, in which the logging pol
 }
 ```
 
-The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux and Windows against this file to within 1e-12.
+The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux and Windows, with the lowest and the highest NumPy allowed, against this file to within 1e-12.
 
 ## Your own logs
 
 ```bash
-uvx --python 3.14 --from "git+https://github.com/sHyanorn/push-lab@v0.2.1" push-lab-ope logs.csv
+push-lab-ope logs.csv
 ```
 
 The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have these six columns, in any order; other columns are ignored.
@@ -79,21 +85,17 @@ Save this as `script.py`:
 ```python
 from pathlib import Path
 
-from push_lab.ope import estimators, logs
+from push_lab_ope import estimators, logs
 
 logged = logs.read_logs(Path("logs.csv"))
 print(estimators.evaluate(logged, samples=1000, seed=0))
 ```
 
-Then run it:
+Then run it with `python script.py` in the environment where the package is installed.
 
-```bash
-uv run --no-project --python 3.14 --with "push-lab @ git+https://github.com/sHyanorn/push-lab@v0.2.1" python script.py
-```
+`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy. The public interface of version 0.3.0 is:
 
-`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy. The public interface of version 0.2.1 is:
+- `push_lab_ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
+- `push_lab_ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
 
-- `push_lab.ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
-- `push_lab.ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
-
-Every other module of push-lab serves the lab's own studies and can change in any version.
+The lab's own package, push-lab, imports its estimators from this package. Its other modules serve the lab's own studies and can change in any version.

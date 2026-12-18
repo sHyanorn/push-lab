@@ -1624,6 +1624,7 @@ dependencies = [
     { name = "lightgbm" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "push-lab-ope" },
     { name = "pyarrow" },
     { name = "scikit-learn" },
     { name = "scipy" },
@@ -1652,6 +1653,7 @@ requires-dist = [
     { name = "lightgbm", specifier = "==4.7.0" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "pandas", specifier = "==3.1.1" },
+    { name = "push-lab-ope", editable = "ope" },
     { name = "pyarrow", specifier = "==26.0.1" },
     { name = "scikit-learn", specifier = "==1.9.1" },
     { name = "scipy", specifier = "==1.18.1" },
@@ -1671,6 +1673,17 @@ dev = [
     { name = "ruff", specifier = "==0.17.4" },
     { name = "scikit-uplift", specifier = "==0.5.1" },
 ]
+
+[[package]]
+name = "push-lab-ope"
+version = "0.2.1"
+source = { editable = "ope" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=1.21.2" }]
 
 [[package]]
 name = "pyarrow"

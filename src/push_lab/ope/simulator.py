@@ -22,9 +22,9 @@ from typing import Any
 import lightgbm as lgb
 import numpy as np
 import numpy.typing as npt
+from push_lab_ope import estimators as est
 
 from push_lab.data import paths
-from push_lab.ope import estimators as est
 from push_lab.policy import rules
 from push_lab.policy.features import NAMES, History, Static
 from push_lab.runtime import code_commit, one_thread_per_process, write_json
