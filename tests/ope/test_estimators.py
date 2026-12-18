@@ -134,3 +134,85 @@ def test_estimators_on_a_hand_example() -> None:
     )
     # DM 0.5; IPS (2 + 0) / 2; SNIPS 2 / 2.5; DR 0.5 + (2 * 0.5 + 0.5 * -0.5) / 2
     assert est.point(logged) == pytest.approx({"DM": 0.5, "IPS": 1.0, "SNIPS": 0.8, "DR": 0.875})
+
+
+HELPED = 0.3
+
+
+def _paired(users: int, actions: int, rng: np.random.Generator) -> est.Logged:
+    """Templates drawn uniformly for users with 5 rounds each and a normal user effect. Template
+    0 raises the visit logit by 0.3 for everyone and template 1 by 0.6 for the share ``HELPED``
+    of users; the target sends 1 to those users and 0 to the rest, the current policy sends 0
+    to all, so the two agree for the other users. ``q`` is a constant 0.15."""
+    user = np.repeat(np.arange(users), 5)
+    helped = np.repeat(rng.random(users) < HELPED, 5)
+    effect = np.repeat(rng.normal(0, 1, users), 5)
+    a = rng.integers(0, actions, len(user))
+    p = 1 / (1 + np.exp(-(-2 + 0.3 * (a == 0) + 0.6 * (a == 1) * helped + effect)))
+    r = (rng.random(len(user)) < p).astype(float)
+    q = np.full(len(user), 0.15)
+    target = np.where(helped, 1, 0)
+    return est.Logged(
+        r,
+        (a == target) * float(actions),
+        q,
+        q,
+        user,
+        current_weight=(a == 0) * float(actions),
+        q_current=q,
+    )
+
+
+def _true_difference() -> float:
+    """Target minus current over users drawn as in ``_paired``: the helped share times the
+    expected gain of template 1 over template 0, by Gauss-Hermite quadrature over the effect."""
+    u, w = np.polynomial.hermite_e.hermegauss(80)
+    gain = 1 / (1 + np.exp(1.4 - u)) - 1 / (1 + np.exp(1.7 - u))
+    return HELPED * float(w @ gain / np.sqrt(2 * np.pi))
+
+
+def test_the_difference_separates_policies_whose_intervals_overlap() -> None:
+    # Ten templates and 4,000 users: the policies agree for 70% of them
+    logged = _paired(4_000, 10, np.random.default_rng(7))
+    out: Any = est.evaluate(logged, samples=1_000, seed=0)
+    current = logged.current()
+    assert current is not None
+    alone: Any = est.evaluate(current, samples=1_000, seed=0)
+    snips, snips_current = out["estimates"]["SNIPS"], alone["estimates"]["SNIPS"]
+    assert snips["ci_low"] < snips_current["ci_high"]
+    assert snips["current"] == snips_current["value"]
+    assert snips["difference"]["value"] == pytest.approx(snips["value"] - snips_current["value"])
+    assert snips["difference"]["ci_low"] > 0
+    # The same resamples of users give both policies' estimates
+    paired = est.bootstrap(logged, 1_000, 0) - est.bootstrap(current, 1_000, 0)
+    for i, name in enumerate(est.ESTIMATORS):
+        low, high = np.percentile(paired[:, i], [2.5, 97.5])
+        assert out["estimates"][name]["difference"]["ci_low"] == low
+        assert out["estimates"][name]["difference"]["ci_high"] == high
+
+
+def test_the_difference_interval_covers_the_true_difference() -> None:
+    truth, runs = _true_difference(), 1_000
+    rng = np.random.default_rng(0)
+    hits = {name: 0 for name in ("IPS", "SNIPS", "DR")}
+    for run in range(runs):
+        out: Any = est.evaluate(_paired(500, 3, rng), samples=500, seed=run)
+        for name in hits:
+            d = out["estimates"][name]["difference"]
+            hits[name] += d["ci_low"] <= truth <= d["ci_high"]
+    # DM is left out: with a constant q its difference is 0 in every resample
+    for name, hit in hits.items():
+        assert 0.93 <= hit / runs <= 0.97, (name, hit / runs)
+
+
+def test_fewer_than_50_clusters_carry_a_warning() -> None:
+    for clusters in (49, 50):
+        r = np.random.default_rng(clusters).random(2 * clusters)
+        half = np.full(2 * clusters, 0.5)
+        logged = est.Logged(r, np.ones(2 * clusters), half, half, np.arange(2 * clusters) // 2)
+        out: Any = est.evaluate(logged, samples=50)
+        assert out["clusters"] == clusters
+        if clusters < 50:
+            assert out["warning"].startswith("49 clusters: ")
+        else:
+            assert "warning" not in out

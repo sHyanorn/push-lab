@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from importlib import resources
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -13,24 +14,29 @@ from tests.ope import compare_example, example_logs
 HEADER = list(logs.COLUMNS)
 
 
-def _rounds(n: int = 60, seed: int = 0) -> tuple[list[list[str]], est.Logged]:
+def _rounds(
+    n: int = 60, seed: int = 0, current: bool = False
+) -> tuple[list[list[str]], est.Logged]:
     """Rounds of 12 users with a different logging probability in each round, as CSV rows and
-    as the ``Logged`` built from the same numbers."""
+    as the ``Logged`` built from the same numbers; with ``current``, rows and ``Logged`` also
+    carry a current policy."""
     rng = np.random.default_rng(seed)
     user = rng.integers(0, 12, n)
     reward = (rng.random(n) < 0.3).astype(np.float64)
     propensity = rng.uniform(0.05, 1.0, n)
     target = rng.uniform(0.0, 1.0, n)
     q_logged, q_target = rng.uniform(0.1, 0.5, n), rng.uniform(0.1, 0.5, n)
+    columns = [reward, propensity, target, q_logged, q_target]
+    logged = est.Logged(reward, target / propensity, q_logged, q_target, user)
+    if current:
+        current_prob, q_current = rng.uniform(0.0, 1.0, n), rng.uniform(0.1, 0.5, n)
+        columns += [current_prob, q_current]
+        logged = replace(logged, current_weight=current_prob / propensity, q_current=q_current)
     rows = [
         [f"user-{u:02d}", *map(repr, values)]
-        for u, *values in zip(
-            user.tolist(),
-            *(a.tolist() for a in (reward, propensity, target, q_logged, q_target)),
-            strict=True,
-        )
+        for u, *values in zip(user.tolist(), *(a.tolist() for a in columns), strict=True)
     ]
-    return rows, est.Logged(reward, target / propensity, q_logged, q_target, user)
+    return rows, logged
 
 
 def _write(path: Path, header: list[str], rows: list[list[str]]) -> Path:
@@ -58,6 +64,32 @@ def test_the_command_prints_evaluate_unchanged(
     out = capsys.readouterr().out
     assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
     assert json.loads(out)["clusters"] == len(np.unique(expected.cluster))
+
+
+def test_the_command_compares_with_the_current_policy(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows, expected = _rounds(current=True)
+    path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
+    logged = logs.read_logs(path)
+    for field in ("current_weight", "q_current"):
+        np.testing.assert_array_equal(getattr(logged, field), getattr(expected, field))
+    assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+    assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
+    snips = json.loads(out)["estimates"]["SNIPS"]
+    assert set(snips) == {"value", "ci_low", "ci_high", "current", "difference"}
+
+
+def test_the_command_warns_on_fewer_than_50_clusters(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows, expected = _rounds()
+    assert logs.main([str(_write(tmp_path / "logs.csv", HEADER, rows))]) == 0
+    out, err = capsys.readouterr()
+    warning = json.loads(out)["warning"]
+    assert warning.startswith(f"{len(np.unique(expected.cluster))} clusters: ")
+    assert err == f"push-lab-ope: warning: {warning}\n"
 
 
 def test_the_command_refuses_one_cluster(
@@ -136,6 +168,18 @@ def test_read_logs_refuses_a_bad_file(
         logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD, row]))
 
 
+def test_read_logs_checks_the_current_columns(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"missing \['q_current'\]"):
+        logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "current_prob"], [[*GOOD, "1"]]))
+    header = [*HEADER, *logs.CURRENT]
+    for row, message in (
+        ([*GOOD, "1.5", "0.5"], r"line 3, current_prob: expected \[0, 1\], found 1.5"),
+        ([*GOOD, "1", "nan"], "line 3, q_current: expected a finite number"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            logs.read_logs(_write(tmp_path / "logs.csv", header, [[*GOOD, "1", "0.5"], row]))
+
+
 def test_read_logs_refuses_a_file_without_rounds(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="expected at least one round, found none"):
         logs.read_logs(_write(tmp_path / "logs.csv", HEADER, []))
@@ -193,7 +237,9 @@ def test_the_example_prints_evaluate_on_the_generated_rounds(
 ) -> None:
     _, logged = example_logs.rounds()
     assert logs.main(["--example"]) == 0
-    assert capsys.readouterr().out == json.dumps(est.evaluate(logged), indent=1) + "\n"
+    out, err = capsys.readouterr()
+    assert out == json.dumps(est.evaluate(logged), indent=1) + "\n"
+    assert err == ""
 
 
 def test_the_example_output_matches_the_committed_file(

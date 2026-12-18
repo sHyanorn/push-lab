@@ -1,6 +1,6 @@
 # Off-policy estimates for your own logs
 
-`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/), which uv calls to fetch push-lab from GitHub; uv fetches Python 3.14 if it is missing.
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the four estimators of [METHODS 14.1](docs/METHODS.md): DM, IPS, SNIPS and DR. Given the policy you run now in two more columns, it also estimates the difference between the target and that current policy, which answers whether the target is better. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. The command needs [uv](https://docs.astral.sh/uv/) and [Git](https://git-scm.com/), which uv calls to fetch push-lab from GitHub; uv fetches Python 3.14 if it is missing.
 
 ## Run the example
 
@@ -50,17 +50,27 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 - The weight of a round is `target_prob / propensity`. Write the propensities at full precision: a propensity of 1/3 rounded to 0.333333 gives weights of 3.000003.
 - `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
-- A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or target probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
+- A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or policy probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
 - `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
 
-Logs with fewer than two clusters give no intervals: the command stops with an error that gives the number of clusters. With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
+To compare the target with the policy you run now, the current policy, add two columns in the form of `target_prob` and `q_target`. A file with only one of them stops with an error.
+
+| Column | Meaning |
+|---|---|
+| `current_prob` | The probability $\pi_0(a_i \mid x_i)$ that the current policy chooses the logged action, in [0, 1] |
+| `q_current` | Your outcome model's prediction for the current policy, $\hat q(x_i, \pi_0) = \sum_a \pi_0(a \mid x_i)\, \hat q(x_i, a)$ |
+
+The output then gives, for each estimator, the current policy's value and the difference target minus current with its 95% interval. Both policies are estimated on the same resamples of clusters. When the two choose the same action for many users, their separate intervals can overlap while the difference interval lies above 0, so the difference is what shows whether the target is better.
+
+Logs with fewer than two clusters give no intervals: the command stops with an error that gives the number of clusters. With fewer than 50 clusters the intervals can be too narrow, and the output carries a warning that gives the number of clusters. With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
 
 ## Reading the output
 
-- `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1).
+- `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1). With the current policy's columns, each estimator also has `current`, the current policy's value, and `difference`, the target's value minus `current` with its 95% interval (`value`, `ci_low`, `ci_high`).
 - `inconclusive`: true when at least one pair of the four intervals does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
 - `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight.
 - `rounds`: the number of rows. `clusters`: the number of distinct cluster ids, the independent units the intervals resample. `max_weight`: the largest weight.
+- `warning`: present only with fewer than 50 clusters, and then also printed to stderr as one line. In simulations, 95% intervals covered the true value in 93% to 95% of runs with 50 to 1,000 users, and in 84% with 20 users ([D089](docs/DECISIONS.md)).
 
 ## From Python
 
@@ -81,7 +91,7 @@ Then run it:
 uv run --no-project --python 3.14 --with "push-lab @ git+https://github.com/sHyanorn/push-lab@v0.2.1" python script.py
 ```
 
-`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids. The public interface of version 0.2.1 is:
+`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy. The public interface of version 0.2.1 is:
 
 - `push_lab.ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
 - `push_lab.ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`

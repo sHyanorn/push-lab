@@ -1,4 +1,5 @@
-"""Off-policy estimators DM, IPS, SNIPS and DR with a cluster bootstrap (METHODS 14.1)."""
+"""Off-policy estimators DM, IPS, SNIPS and DR with a cluster bootstrap (METHODS 14.1), and the
+difference from a current policy on the same resamples (D089)."""
 
 from dataclasses import dataclass
 
@@ -13,6 +14,8 @@ SAMPLES = 1_000
 CHUNK = 100
 # Cap on resample counts held at once (rows x clusters)
 CELLS = 20_000_000
+# Below this many clusters the intervals cover the truth less often than stated (D089)
+FEW_CLUSTERS = 50
 
 
 @dataclass(frozen=True)
@@ -21,13 +24,23 @@ class Logged:
 
     ``weight`` is pi(a_i | x_i) / b(a_i | x_i); ``q_logged`` is q(x_i, a_i) and ``q_target``
     is q(x_i, pi), both from a model that did not see round i; ``cluster`` groups rounds that
-    are resampled together (users, or one per round)."""
+    are resampled together (users, or one per round). ``current_weight`` and ``q_current``,
+    given together or not at all, are the weight and q(x_i, pi_0) of the current policy pi_0
+    that the target is compared with."""
 
     reward: FloatArray
     weight: FloatArray
     q_logged: FloatArray
     q_target: FloatArray
     cluster: IntArray
+    current_weight: FloatArray | None = None
+    q_current: FloatArray | None = None
+
+    def current(self) -> Logged | None:
+        """The current policy on the same rounds, or None without one."""
+        if self.current_weight is None or self.q_current is None:
+            return None
+        return Logged(self.reward, self.current_weight, self.q_logged, self.q_current, self.cluster)
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
@@ -66,7 +79,8 @@ def effective_size(weight: FloatArray) -> float:
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
     """Estimates [sample, estimator] over resamples of clusters with replacement; the outcome
     model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
-    resample the same rounds."""
+    resample the same rounds. The resamples depend only on the clusters, ``samples`` and
+    ``seed``, so two policies on the same rounds get the same resamples."""
     sums = logged.sums()
     k = len(sums)
     if k < 2:
@@ -86,30 +100,59 @@ def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArr
 
 def evaluate(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
     """Every estimator with its 95% percentile interval, the number of clusters resampled, the
-    effective sample size and the largest weight."""
-    return summarize(logged, bootstrap(logged, samples, seed))
+    effective sample size and the largest weight. With a current policy in ``logged``, each
+    estimator also gives its value for that policy and the difference target minus current,
+    with a 95% percentile interval over the same resamples."""
+    current = logged.current()
+    boot = bootstrap(logged, samples, seed)
+    return summarize(logged, boot, None if current is None else bootstrap(current, samples, seed))
 
 
-def summarize(logged: Logged, boot: FloatArray) -> dict[str, object]:
-    """``evaluate`` with the resamples ``boot`` from ``bootstrap`` already drawn. Every resample
-    must give every estimator a value; SNIPS has none where the resampled weights sum to 0."""
+def summarize(
+    logged: Logged, boot: FloatArray, current: FloatArray | None = None
+) -> dict[str, object]:
+    """``evaluate`` with the resamples already drawn: ``boot`` from ``bootstrap`` of ``logged``
+    and, for a current policy, ``current`` from ``bootstrap`` of ``logged.current()`` with the
+    same ``samples`` and ``seed``. Every resample must give every estimator a value; SNIPS has
+    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters add a
+    one-line ``warning``."""
     est = point(logged)
-    undefined = int(np.isnan(boot).any(axis=1).sum())
+    draws = boot if current is None else np.hstack([boot, current])
+    undefined = int(np.isnan(draws).any(axis=1).sum())
     if undefined:
         raise ValueError(
             "a resample leaves an estimator without a value (SNIPS where the weights sum to 0): "
             f"expected 0 such resamples, found {undefined} of {len(boot)}"
         )
     low, high = np.percentile(boot, [2.5, 97.5], axis=0)
-    return {
+    estimates: dict[str, dict[str, object]] = {
+        name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
+        for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
+    }
+    policy = logged.current()
+    if policy is not None and current is not None:
+        values = point(policy)
+        d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
+        for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
+            estimates[name]["current"] = values[name]
+            estimates[name]["difference"] = {
+                "value": est[name] - values[name],
+                "ci_low": float(lo),
+                "ci_high": float(hi),
+            }
+    clusters = len(np.unique(logged.cluster))
+    out: dict[str, object] = {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
-        "estimates": {
-            name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
-            for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
-        },
+        "estimates": estimates,
         "effective_size": effective_size(logged.weight),
         "rounds": len(logged.weight),
-        "clusters": len(np.unique(logged.cluster)),
+        "clusters": clusters,
         "max_weight": float(logged.weight.max()),
     }
+    if clusters < FEW_CLUSTERS:
+        out["warning"] = (
+            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
+            "can be too narrow"
+        )
+    return out

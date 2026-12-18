@@ -92,6 +92,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D086 | Fine-ranker variants after C2: the run | Active |
 | D087 | Version 0.2.0: the estimators on logs of your own | Active |
 | D088 | Off-policy intervals need two clusters | Active |
+| D089 | Off-policy difference from the current policy, and a warning under 50 clusters | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -881,3 +882,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-16
 - `push-lab-ope` given two rounds of one user, with rewards 0 and 1, printed four intervals of [0.5, 0.5] and `inconclusive` false, because every cluster resample drew that one user and the flag compares the estimators only with each other. `estimators.bootstrap` now stops with an error that gives the number of clusters when there are fewer than two, so `evaluate` and the command give no intervals for such logs. The output of `summarize`, and so of `evaluate` and the command, gains `clusters`, the number of distinct cluster ids the intervals resample; `tests/ope/example.json` was rewritten with it. No committed result changes: the simulator intervals resample 5,000 users and the OBD intervals 9,664 and 147,487 impressions or 1,008 ten-minute blocks, and rerunning the OBD checks would add `clusters` to `results/ope_obd.json` and `results/ope_obd_blocks.json`
 - Released as 0.2.1
+
+## D089 Off-policy difference from the current policy, and a warning under 50 clusters
+- Date: 2026-12-18
+- `push-lab-ope` estimated one policy at a time, so a team asking whether a target beats the policy it runs could only set two intervals side by side: for two policies that choose the same template for 70% of 4,000 simulated users, the SNIPS intervals [0.1844, 0.2207] and [0.1693, 0.2040] overlap, while the difference over the same user resamples, [+0.0007, +0.0304], excludes 0. The CSV file now takes two optional columns for the current policy, `current_prob` and `q_current`, in the form of `target_prob` and `q_target` (`Logged.current_weight` and `Logged.q_current` in Python); with them `evaluate` and the command add to each estimator the current policy's value and the difference target minus current with a 95% percentile interval over the same cluster resamples. In 1,000 simulated runs with 500 users and a known difference, that interval covered it in 94.7% of runs for IPS, SNIPS and DR (`tests/ope/test_estimators.py`). Logs with fewer than 50 clusters now get a one-line `warning` that gives their number, in the JSON and on stderr, because in 300 simulated runs per size (ten templates logged uniformly, five rounds per user, a normal user effect, a constant outcome model) the 95% intervals of one policy covered its value in 93% to 95% of runs with 50 to 1,000 users, 89% to 94% with 30 or 40 users and 84% with 20 users, where 17% of runs gave no intervals. Output without the new columns and with 50 clusters or more is unchanged, so `tests/ope/example.json` and every committed result stay as they are
