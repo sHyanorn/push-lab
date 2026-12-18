@@ -62,7 +62,7 @@ To compare the target with the policy you run now, the current policy, add two c
 
 The output then gives, for each estimator, the current policy's value and the difference target minus current with its 95% interval. Both policies are estimated on the same resamples of clusters. When the two choose the same action for many users, their separate intervals can overlap while the difference interval lies above 0, so the difference is what shows whether the target is better.
 
-Logs with fewer than two clusters give no intervals: the command stops with an error that gives the number of clusters. With fewer than 50 clusters the intervals can be too narrow, and the output carries a warning that gives the number of clusters. With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
+Logs with fewer than two clusters give no intervals: the command stops with an error that gives the number of clusters. With fewer than 50 clusters the intervals can be too narrow, and the output carries a warning that gives the number of clusters. The difference draws on the clusters in which the two policies' weights differ in at least one round, so fewer than 50 of those add a warning that gives their number. With few clusters whose rounds have a weight above 0, some resamples contain none of them, and SNIPS has no value there. The command then stops with an error and gives no intervals. More clusters with a weight above 0 make this less likely.
 
 ## Reading the output
 
@@ -70,7 +70,7 @@ Logs with fewer than two clusters give no intervals: the command stops with an e
 - `inconclusive`: true when at least one pair of the four intervals does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
 - `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight.
 - `rounds`: the number of rows. `clusters`: the number of distinct cluster ids, the independent units the intervals resample. `max_weight`: the largest weight.
-- `warning`: present only with fewer than 50 clusters, and then also printed to stderr as one line. In simulations, 95% intervals covered the true value in 93% to 95% of runs with 50 to 1,000 users, and in 84% with 20 users ([D089](docs/DECISIONS.md)).
+- `warning`: present only with fewer than 50 clusters, or with the current policy fewer than 50 clusters in which the two policies' weights differ, and then also printed to stderr as one line; when both apply, it gives both. In simulations, 95% intervals covered the true value in 93% to 95% of runs with 50 to 1,000 users, and in 84% with 20 users ([D089](docs/DECISIONS.md)).
 
 ## From Python
 

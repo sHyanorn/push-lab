@@ -14,7 +14,8 @@ SAMPLES = 1_000
 CHUNK = 100
 # Cap on resample counts held at once (rows x clusters)
 CELLS = 20_000_000
-# Below this many clusters the intervals cover the truth less often than stated (D089)
+# Below this many clusters, or clusters in which the target's and the current policy's weights
+# differ, the intervals cover the truth less often than stated (D089)
 FEW_CLUSTERS = 50
 
 
@@ -114,8 +115,9 @@ def summarize(
     """``evaluate`` with the resamples already drawn: ``boot`` from ``bootstrap`` of ``logged``
     and, for a current policy, ``current`` from ``bootstrap`` of ``logged.current()`` with the
     same ``samples`` and ``seed``. Every resample must give every estimator a value; SNIPS has
-    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters add a
-    one-line ``warning``."""
+    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, or with a
+    current policy fewer than ``FEW_CLUSTERS`` clusters in which its weights differ from the
+    target's in some round, add a one-line ``warning``."""
     est = point(logged)
     draws = boot if current is None else np.hstack([boot, current])
     undefined = int(np.isnan(draws).any(axis=1).sum())
@@ -129,8 +131,21 @@ def summarize(
         name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
         for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
     }
+    warnings: list[str] = []
+    clusters = len(np.unique(logged.cluster))
+    if clusters < FEW_CLUSTERS:
+        warnings.append(
+            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
+            "can be too narrow"
+        )
     policy = logged.current()
     if policy is not None and current is not None:
+        differ = len(np.unique(logged.cluster[logged.weight != policy.weight]))
+        if differ < FEW_CLUSTERS:
+            warnings.append(
+                f"{differ} clusters with different weights: difference intervals over fewer "
+                f"than {FEW_CLUSTERS} such clusters can be too narrow"
+            )
         values = point(policy)
         d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
         for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
@@ -140,7 +155,6 @@ def summarize(
                 "ci_low": float(lo),
                 "ci_high": float(hi),
             }
-    clusters = len(np.unique(logged.cluster))
     out: dict[str, object] = {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
@@ -150,9 +164,6 @@ def summarize(
         "clusters": clusters,
         "max_weight": float(logged.weight.max()),
     }
-    if clusters < FEW_CLUSTERS:
-        out["warning"] = (
-            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
-            "can be too narrow"
-        )
+    if warnings:
+        out["warning"] = "; ".join(warnings)
     return out

@@ -216,3 +216,19 @@ def test_fewer_than_50_clusters_carry_a_warning() -> None:
             assert out["warning"].startswith("49 clusters: ")
         else:
             assert "warning" not in out
+
+
+def test_fewer_than_50_clusters_with_different_weights_carry_a_warning() -> None:
+    # Three templates: a helped user's weights differ in a round that logged template 0 or 1
+    for users, warned in ((50, True), (40, True), (500, False)):
+        logged = _paired(users, 3, np.random.default_rng(users))
+        assert logged.current_weight is not None
+        differ = len(np.unique(logged.cluster[logged.weight != logged.current_weight]))
+        out: Any = est.evaluate(logged, samples=200)
+        if warned:
+            assert 0 < differ < 50
+            assert f"{differ} clusters with different weights: " in out["warning"]
+            # With fewer than 50 clusters in all, both warnings appear
+            assert out["warning"].startswith("40 clusters: ") == (users == 40)
+        else:
+            assert differ >= 50 and "warning" not in out
