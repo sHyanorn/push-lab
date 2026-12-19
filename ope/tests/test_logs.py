@@ -2,7 +2,7 @@ import json
 import tracemalloc
 from dataclasses import fields, replace
 from importlib import resources
-from importlib.metadata import entry_points
+from importlib.metadata import entry_points, version
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +10,7 @@ import pytest
 
 import compare_example
 import example_logs
+import push_lab_ope
 from push_lab_ope import estimators as est
 from push_lab_ope import logs
 
@@ -302,3 +303,20 @@ def test_the_command_takes_logs_or_the_example(tmp_path: Path) -> None:
         with pytest.raises(SystemExit) as stop:
             logs.main(argv)
         assert stop.value.code == 2
+
+
+def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        logs.main(["--help"])
+    assert stop.value.code == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert all(c in out for c in (*logs.COLUMNS, *logs.CURRENT))
+    assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
+
+
+def test_the_version_is_that_of_the_package(capsys: pytest.CaptureFixture[str]) -> None:
+    assert push_lab_ope.__version__ == version("push-lab-ope")
+    with pytest.raises(SystemExit) as stop:
+        logs.main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out == f"push-lab-ope {push_lab_ope.__version__}\n"

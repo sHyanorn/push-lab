@@ -57,7 +57,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 - `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
 - A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or policy probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
-- `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
+- `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0). `--help` lists the columns and links this page, and `--version` prints the version installed, also `push_lab_ope.__version__` in Python.
 - The command adds the rounds to sums per cluster as it reads them, so its memory grows with the number of clusters, not of rounds: a file of 10 million rounds of 1 million users peaks at 0.8 GB, most of it for the resamples.
 
 To compare the target with the policy you run now, the current policy, add two columns in the form of `target_prob` and `q_target`. A file with only one of them stops with an error.

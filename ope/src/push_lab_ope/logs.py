@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
+from push_lab_ope import __version__
 from push_lab_ope import estimators as est
 
 # cluster: the unit resampled as a whole (a user id, any text); propensity: b(a_i | x_i) of the
@@ -33,6 +34,7 @@ COLUMNS = ("cluster", "reward", "propensity", "target_prob", "q_logged", "q_targ
 # Optional, together: pi_0(a_i | x_i) and q(x_i, pi_0) of the current policy pi_0
 CURRENT = ("current_prob", "q_current")
 EXAMPLE = ("example", "logs.csv")
+USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
 ROWS = 100_000
 
@@ -138,11 +140,18 @@ def _add(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="push-lab-ope", description="Off-policy estimates with intervals for logged rounds."
+        prog="push-lab-ope",
+        description="Off-policy estimates with intervals for logged rounds.",
+        epilog=f"The CSV format, the output and the Python use: {USAGE}",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
-        "logs", type=Path, nargs="?", help="CSV file with the columns " + ", ".join(COLUMNS)
+        "logs",
+        type=Path,
+        nargs="?",
+        help=f"CSV file with the columns {', '.join(COLUMNS)} and, to compare the target with "
+        f"the current policy, {' and '.join(CURRENT)}",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(
