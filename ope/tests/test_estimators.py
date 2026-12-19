@@ -2,6 +2,7 @@ from dataclasses import replace
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 from push_lab_ope import estimators as est
@@ -110,6 +111,48 @@ def test_the_outcome_model_is_given_whole_or_not_at_all() -> None:
             current_weight=logged.weight,
             q_current=logged.q_target,
         )
+
+
+FOUR = np.full(4, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("reward", np.ones((4, 1)), "reward: expected one dimension, found 2"),
+        ("cluster", np.arange(4).reshape(4, 1), "cluster: expected one dimension, found 2"),
+        ("q_target", FOUR[:3], "q_target: expected 4 values as in reward, found 3"),
+        ("cluster", np.arange(5), "cluster: expected 4 values as in reward, found 5"),
+        (
+            "reward",
+            np.array([1, np.nan, 0, 1]),
+            "reward: expected finite numbers, found nan at index 1",
+        ),
+        ("q_logged", np.array([0.5, 0.5, np.inf, 0.5]), "q_logged: .* found inf at index 2"),
+        ("q_current", np.array([0.5, 0.5, 0.5, -np.inf]), "q_current: .* found -inf at index 3"),
+        ("weight", np.array([1, -3, 1, 1.0]), "weight: expected 0 or more, found -3.0 at index 1"),
+        (
+            "current_weight",
+            np.array([1, 1, -1e-9, 1]),
+            "current_weight: .* found -1e-09 at index 2",
+        ),
+    ],
+)
+def test_logged_refuses_arrays_it_cannot_evaluate(
+    field: str, value: npt.NDArray[np.float64], message: str
+) -> None:
+    good: dict[str, Any] = {
+        "reward": np.ones(4),
+        "weight": np.ones(4),
+        "q_logged": FOUR,
+        "q_target": FOUR,
+        "cluster": np.arange(4),
+        "current_weight": np.ones(4),
+        "q_current": FOUR,
+    }
+    est.Logged(**good)
+    with pytest.raises(ValueError, match=f"^{message}$"):
+        est.Logged(**good | {field: value})
 
 
 def test_cluster_bootstrap_resamples_whole_clusters() -> None:

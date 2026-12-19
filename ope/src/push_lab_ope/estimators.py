@@ -3,7 +3,7 @@ difference from a current policy on the same resamples (D089)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -32,7 +32,9 @@ class Logged:
     model, which leaves DM and DR without a value; ``cluster`` groups rounds that are resampled
     together (users, or one per round). ``current_weight`` is the weight of the current policy
     pi_0 that the target is compared with, and ``q_current``, given with it exactly when
-    ``q_target`` is, q(x_i, pi_0)."""
+    ``q_target`` is, q(x_i, pi_0). Every array given has one dimension and the length of
+    ``reward``, every one but ``cluster`` holds finite numbers, and the weights are 0 or more;
+    otherwise the constructor stops with an error that names the field."""
 
     reward: FloatArray
     weight: FloatArray
@@ -51,6 +53,20 @@ class Logged:
             raise ValueError(
                 "q_current: expected it exactly when current_weight and q_target are given"
             )
+        for field in fields(self):
+            name, values = field.name, getattr(self, field.name)
+            if values is None:
+                continue
+            if np.ndim(values) != 1:
+                raise ValueError(f"{name}: expected one dimension, found {np.ndim(values)}")
+            if len(values) != len(self.reward):
+                raise ValueError(
+                    f"{name}: expected {len(self.reward)} values as in reward, found {len(values)}"
+                )
+            if name != "cluster":
+                _refuse(name, values, ~np.isfinite(values), "finite numbers")
+            if name.endswith("weight"):
+                _refuse(name, values, values < 0, "0 or more")
 
     def current(self) -> Logged | None:
         """The current policy on the same rounds, or None without one."""
@@ -90,6 +106,13 @@ class Logged:
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
         return self.clusters().sums
+
+
+def _refuse(name: str, values: FloatArray, bad: npt.NDArray[np.bool_], expected: str) -> None:
+    """Stop with the first of ``values`` where ``bad`` holds, if any."""
+    if bad.any():
+        i = int(np.argmax(bad))
+        raise ValueError(f"{name}: expected {expected}, found {float(values[i])!r} at index {i}")
 
 
 @dataclass(frozen=True)

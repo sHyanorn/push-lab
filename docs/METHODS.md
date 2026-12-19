@@ -601,7 +601,7 @@ $$
 - No clipping or switching: every weight is used as is. Each estimate is reported with the effective sample size $(\sum w)^2 / \sum w^2$ and the largest weight.
 - Intervals: bootstrap over the units that make rounds dependent (users in the simulator, impressions in OBD; OBD has no impression id, so rows in time order with the same user features less than a second apart form one impression, which can merge consecutive impressions of a user and only coarsens the units), 1,000 resamples, 95% percentile, with $\hat q$ held fixed. Holding $\hat q$ fixed leaves its fitting noise out of each interval, so a single interval understates the variance of DM and DR; coverage over many log seeds (14.3) exposes this, and under-coverage of DM or DR is read first as this cause. The four estimators are reported side by side; when two of their intervals do not overlap the estimate is flagged inconclusive (SPEC Section 5). The simulator checks (14.3, 14.6) do not carry the flag (D046). On OBD impressions turned out to be dependent themselves, so these intervals are too narrow; 14.2 adds post hoc intervals over ten-minute blocks (D063).
 
-**Code.** `ope/estimators.py`. **Tests.** On synthetic bandit data with a known policy value: IPS and DR within their bootstrap intervals of the truth over many seeds; with $\pi = b$, IPS equals the on-policy mean and every weight is 1; DR equals DM when $\hat q$ is exact; SNIPS is invariant to scaling all weights; ESS equals $n$ for equal weights.
+**Code.** `push_lab_ope.estimators` (`ope/src/push_lab_ope/estimators.py`). **Tests.** On synthetic bandit data with a known policy value: IPS and DR within their bootstrap intervals of the truth over many seeds; with $\pi = b$, IPS equals the on-policy mean and every weight is 1; DR equals DM when $\hat q$ is exact; SNIPS is invariant to scaling all weights; ESS equals $n$ for equal weights.
 
 ### 14.2 Validation on the Open Bandit Dataset (real data)
 
@@ -660,7 +660,7 @@ The smallest propensity of one slot-and-template action, $0.075/60 = 0.00125$, d
 - Swaminathan, A., Joachims, T. (2015). The Self-Normalized Estimator for Counterfactual Learning. *NeurIPS 2015*.
 - Saito, Y., Aihara, S., Matsutani, M., Narita, Y. (2021). Open Bandit Dataset and Pipeline: Towards Realistic and Reproducible Off-Policy Evaluation. *NeurIPS 2021 Datasets and Benchmarks*. https://arxiv.org/abs/2008.07146
 
-**Code.** `ope/estimators.py`, `ope/obd.py`, `ope/simulator.py` (`python -m push_lab.ope.simulator`, writes `results/ope_simulator.json`), `report/evidence.py` (`results/evidence.json`) (D056). **Tests.** The estimator tests of 14.1; the BTS probabilities sum to 1 per position and match a direct Monte Carlo of the prior; logged user-day probabilities match the product formula and empirical frequencies; in a synthetic no-carryover world, IPS and DR cover the online truth at about the nominal rate; fixed seeds give identical results.
+**Code.** `push_lab_ope.estimators` (`ope/src/push_lab_ope/estimators.py`), `ope/obd.py`, `ope/simulator.py` (`python -m push_lab.ope.simulator`, writes `results/ope_simulator.json`), `report/evidence.py` (`results/evidence.json`) (D056). **Tests.** The estimator tests of 14.1; the BTS probabilities sum to 1 per position and match a direct Monte Carlo of the prior; logged user-day probabilities match the product formula and empirical frequencies; in a synthetic no-carryover world, IPS and DR cover the online truth at about the nominal rate; fixed seeds give identical results.
 
 ### 14.5 Evidence matrix
 

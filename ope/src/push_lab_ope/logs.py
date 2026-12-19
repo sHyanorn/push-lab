@@ -41,6 +41,9 @@ EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
 ROWS = 100_000
+# Fewest resamples the command takes: with fewer, the 2.5% and 97.5% percentiles rest on a few
+# resamples each, and one resample gave an interval of a single value
+SAMPLES = 100
 
 
 def _number(text: str, column: str, line: int) -> float:
@@ -111,6 +114,12 @@ def _rounds(
         if absent:
             raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
         names = COLUMNS + optional
+        repeated = [c for c in names if header.count(c) > 1]
+        if repeated:
+            raise ValueError(
+                f"{path}: expected each column once; found {repeated} twice or more in the "
+                f"header {header}"
+            )
         index = [header.index(c) for c in names]
         for fields in reader:
             line = reader.line_num
@@ -196,8 +205,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     args = parser.parse_args(argv)
-    if args.samples < 1:
-        parser.error(f"--samples: expected at least 1, found {args.samples}")
+    if args.samples < SAMPLES:
+        parser.error(f"--samples: expected at least {SAMPLES}, found {args.samples}")
     try:
         if args.example:
             with resources.as_file(resources.files("push_lab_ope").joinpath(*EXAMPLE)) as path:

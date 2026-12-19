@@ -242,6 +242,16 @@ def test_read_logs_refuses_a_bad_file(
         logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD, row]))
 
 
+def test_read_logs_refuses_a_column_named_twice(tmp_path: Path) -> None:
+    # Before, the first of the two was read and the second ignored; other columns may repeat
+    header = [*HEADER, "reward", "note", "note"]
+    path = _write(tmp_path / "logs.csv", header, [[*GOOD, "0", "x", "y"]])
+    with pytest.raises(
+        ValueError, match=r"expected each column once; found \['reward'\] twice or more"
+    ):
+        logs.read_logs(path)
+
+
 def test_read_logs_shows_the_header_it_read(tmp_path: Path) -> None:
     path = tmp_path / "logs.csv"
     path.write_text(";".join(HEADER) + "\n" + ";".join(GOOD) + "\n", "utf-8")
@@ -309,11 +319,17 @@ def test_the_command_reports_an_oversized_field(
     assert out == "" and err.startswith("push-lab-ope: field larger than field limit")
 
 
-def test_the_command_needs_one_resample(tmp_path: Path) -> None:
-    path = _write(tmp_path / "logs.csv", HEADER, [GOOD])
+def test_the_command_needs_100_resamples(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # One resample gave intervals of a single value that left out the point estimate
+    rows, _ = _rounds()
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
     with pytest.raises(SystemExit) as stop:
-        logs.main([str(path), "--samples", "0"])
+        logs.main([str(path), "--samples", "99"])
     assert stop.value.code == 2
+    assert "--samples: expected at least 100, found 99" in capsys.readouterr().err
+    assert logs.main([str(path), "--samples", "100"]) == 0
 
 
 def test_the_package_installs_the_command() -> None:
