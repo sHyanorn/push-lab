@@ -136,23 +136,27 @@ def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArr
     model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
     resample the same rounds. The resamples depend only on the clusters, ``samples`` and
     ``seed``, so two policies on the same rounds get the same resamples."""
-    return _resample(logged.sums(), samples, seed)
+    (boot,) = _resample([logged.sums()], samples, seed)
+    return boot
 
 
-def _resample(sums: FloatArray, samples: int, seed: int) -> FloatArray:
-    k = len(sums)
+def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatArray]:
+    """``bootstrap`` of each of ``tables``, sums per cluster of the same clusters, on one draw
+    of resample counts."""
+    k = len(tables[0])
     if k < 2:
         raise ValueError(
             f"the intervals resample whole clusters: expected at least 2 clusters, found {k}"
         )
     rng = np.random.default_rng(seed)
-    out = np.empty((samples, len(ESTIMATORS)))
+    out = [np.empty((samples, len(ESTIMATORS))) for _ in tables]
     chunk = max(1, min(CHUNK, CELLS // k))
     for start in range(0, samples, chunk):
         rows = min(chunk, samples - start)
         idx = rng.integers(0, k, size=(rows, k))
         counts = np.stack([np.bincount(r, minlength=k) for r in idx]).astype(np.float64)
-        out[start : start + rows] = from_sums(counts @ sums)
+        for estimates, sums in zip(out, tables, strict=True):
+            estimates[start : start + rows] = from_sums(counts @ sums)
     return out
 
 
@@ -163,8 +167,10 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     and the difference target minus current, with a 95% percentile interval over the same
     resamples."""
     data = logged if isinstance(logged, Clusters) else logged.clusters()
-    boot = _resample(data.sums, samples, seed)
-    current = None if data.current is None else _resample(data.current, samples, seed)
+    if data.current is None:
+        (boot,) = _resample([data.sums], samples, seed)
+        return _summarize(data, boot, None)
+    boot, current = _resample([data.sums, data.current], samples, seed)
     return _summarize(data, boot, current)
 
 

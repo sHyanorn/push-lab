@@ -915,3 +915,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-19
 - One round logged with a propensity of 1e-9 among 61 rounds of 61 users made IPS 16,393,443 with an effective sample size of 1.0, and `push-lab-ope` printed it without a warning, since the cluster warnings of D089 count clusters, not how the weight spreads over them. `evaluate` and `summarize` now add a `warning` that gives the effective sample size when it is below 50, in the JSON and on stderr, in the same line as the cluster warnings when those apply. The example, with an effective size of 305, prints no warning and `ope/tests/example.json` is unchanged; the smallest effective size in a committed result is 2,476, so no committed result would change
 - Released as 0.3.0
+
+## D095 One draw of resamples for both policies
+- Date: 2026-12-19
+- With the current policy's columns, `evaluate` drew the resample counts of every cluster twice, once for each policy, with the same seed and so the same counts, and drawing them takes most of the time of the bootstrap. It now draws them once and multiplies the same counts by the sums of each policy. On 1,000,000 clusters with a current policy, `evaluate` with 1,000 resamples takes 22 to 25 seconds of processor time on one thread, down from 40 to 42, and the output is the same byte for byte, as it is for the example with two current-policy columns added and for every test; `bootstrap` of one policy is unchanged
+- Released as 0.3.0
