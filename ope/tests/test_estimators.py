@@ -249,6 +249,28 @@ def test_the_difference_separates_policies_whose_intervals_overlap() -> None:
         assert out["estimates"][name]["difference"]["ci_high"] == high
 
 
+def _true_value() -> float:
+    """The target's value over users drawn as in ``_paired``: template 1 for the helped share
+    and template 0 for the others, by Gauss-Hermite quadrature over the effect."""
+    u, w = np.polynomial.hermite_e.hermegauss(80)
+    visit = HELPED / (1 + np.exp(1.4 - u)) + (1 - HELPED) / (1 + np.exp(1.7 - u))
+    return float(w @ visit / np.sqrt(2 * np.pi))
+
+
+def test_the_value_interval_covers_the_true_value() -> None:
+    truth, runs = _true_value(), 1_000
+    rng = np.random.default_rng(1)
+    hits = {name: 0 for name in ("IPS", "SNIPS", "DR")}
+    for run in range(runs):
+        out: Any = est.evaluate(_paired(500, 3, rng), samples=500, seed=run)
+        for name in hits:
+            e = out["estimates"][name]
+            hits[name] += e["ci_low"] <= truth <= e["ci_high"]
+    # DM is left out: with a constant q its interval is the single value 0.15
+    for name, hit in hits.items():
+        assert 0.93 <= hit / runs <= 0.97, (name, hit / runs)
+
+
 def test_the_difference_interval_covers_the_true_difference() -> None:
     truth, runs = _true_difference(), 1_000
     rng = np.random.default_rng(0)
