@@ -197,6 +197,22 @@ def test_read_logs_refuses_a_bad_file(
         logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD, row]))
 
 
+def test_read_logs_shows_the_header_it_read(tmp_path: Path) -> None:
+    path = tmp_path / "logs.csv"
+    path.write_text(";".join(HEADER) + "\n" + ";".join(GOOD) + "\n", "utf-8")
+    with pytest.raises(ValueError, match="in the header \\['cluster;reward;propensity;"):
+        logs.read_logs(path)
+
+
+def test_read_logs_names_the_line_that_is_not_utf_8(tmp_path: Path) -> None:
+    # Latin-1, as a spreadsheet can save it: the cluster id of the third round has an é
+    rows = [GOOD, GOOD, ["José", *GOOD[1:]], GOOD]
+    path = tmp_path / "logs.csv"
+    path.write_bytes("\n".join(",".join(r) for r in [HEADER, *rows]).encode("latin-1"))
+    with pytest.raises(ValueError, match=r"^line 4: expected UTF-8, found the byte 0xe9; save"):
+        logs.read_logs(path)
+
+
 def test_read_logs_checks_the_current_columns(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"missing \['q_current'\]"):
         logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "current_prob"], [[*GOOD, "1"]]))

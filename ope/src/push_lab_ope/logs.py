@@ -18,7 +18,7 @@ import csv
 import json
 import math
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from importlib import resources
 from pathlib import Path
@@ -81,13 +81,14 @@ def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[l
     clusters: list[int] = []
     values: list[list[float]] = []
     # utf-8-sig also reads a file that starts with a byte order mark, as spreadsheets write
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.reader(f)
+    with path.open(encoding="utf-8-sig", errors="surrogateescape", newline="") as f:
+        reader = csv.reader(_utf8(f))
         header = next(reader, [])
         missing = [c for c in COLUMNS if c not in header]
         if missing:
             raise ValueError(
-                f"{path}: expected the columns {', '.join(COLUMNS)}; missing {missing}"
+                f"{path}: expected the columns {', '.join(COLUMNS)}; missing {missing} "
+                f"in the header {header}"
             )
         absent = [c for c in CURRENT if c not in header]
         if len(absent) == 1:
@@ -118,6 +119,22 @@ def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[l
                 clusters, values = [], []
     if values:
         yield clusters, values
+
+
+def _utf8(lines: Iterable[str]) -> Iterator[str]:
+    """``lines`` of a file read with ``errors="surrogateescape"``, stopping at the first that
+    is not UTF-8 with an error that gives its number and the byte."""
+    for line, text in enumerate(lines, 1):
+        if not text.isascii():
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError as e:
+                byte = ord(text[e.start]) - 0xDC00
+                raise ValueError(
+                    f"line {line}: expected UTF-8, found the byte {byte:#04x}; "
+                    "save the file as UTF-8"
+                ) from None
+        yield text
 
 
 def _add(
