@@ -3,8 +3,10 @@
 `push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with four off-policy estimators: DM, IPS, SNIPS and DR. Given the policy you run now, it also estimates the difference between the two. Each estimate has a 95% percentile interval over bootstrap resamples of whole clusters, such as users. It needs Python 3.10 or later and NumPy 1.21.2 or later.
 
 ```bash
-pip install push-lab-ope
+pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"
 push-lab-ope --example
 ```
+
+The package is not on PyPI yet, so this installs main, which needs [Git](https://git-scm.com/).
 
 [USAGE.md](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md) gives the CSV format, the output and the Python use. The package is part of [push-lab](https://github.com/sHyanorn/push-lab), MIT licensed.

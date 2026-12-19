@@ -72,10 +72,10 @@ uv run python -m push_lab.data.prepare          # Parquet into data/processed
 uv run python -m push_lab.report.build          # report in site/ and the README numbers
 ```
 
-The off-policy estimators also run on logs of your own, without cloning: they are a package of their own on PyPI, `push-lab-ope`, which needs Python 3.10 or later and NumPy only. [USAGE.md](USAGE.md) gives the install and the CSV format, and this installs them and runs them on a synthetic example:
+The off-policy estimators also run on logs of your own, without cloning: they are a package of their own, `push-lab-ope`, which needs Python 3.10 or later and NumPy only. It is not on PyPI yet, so the command below installs it from main, which needs [Git](https://git-scm.com/). [USAGE.md](USAGE.md) gives the install and the CSV format, and this installs them and runs them on a synthetic example:
 
 ```bash
-pip install push-lab-ope
+pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"
 push-lab-ope --example
 ```
 
