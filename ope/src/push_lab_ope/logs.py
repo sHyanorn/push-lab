@@ -6,8 +6,9 @@ intervals over resamples of whole clusters, the inconclusive flag, the number of
 effective sample size and the largest weight. With the columns of ``CURRENT`` it adds each
 estimator's value for the current policy and the difference target minus current with its
 interval. Logs with fewer than two clusters give no intervals and stop with an error; fewer
-than 50, or fewer than 50 in which the two policies' weights differ, add a warning, also
-printed to stderr. The weight of a round is ``target_prob / propensity``.
+than 50, fewer than 50 in which the two policies' weights differ, or an effective sample size
+below 50 add a warning, also printed to stderr. The weight of a round is
+``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """

@@ -19,6 +19,8 @@ CELLS = 20_000_000
 # Below this many clusters, or clusters in which the target's and the current policy's weights
 # differ, the intervals cover the truth less often than stated (D089)
 FEW_CLUSTERS = 50
+# Below this effective sample size a few rounds with large weights decide IPS, SNIPS and DR
+FEW_EFFECTIVE = 50
 
 
 @dataclass(frozen=True)
@@ -172,9 +174,10 @@ def summarize(
     """``evaluate`` with the resamples already drawn: ``boot`` from ``bootstrap`` of ``logged``
     and, for a current policy, ``current`` from ``bootstrap`` of ``logged.current()`` with the
     same ``samples`` and ``seed``. Every resample must give every estimator a value; SNIPS has
-    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, or with a
-    current policy fewer than ``FEW_CLUSTERS`` clusters in which its weights differ from the
-    target's in some round, add a one-line ``warning``."""
+    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, an
+    effective sample size below ``FEW_EFFECTIVE``, or with a current policy fewer than
+    ``FEW_CLUSTERS`` clusters in which its weights differ from the target's in some round, add
+    a one-line ``warning``."""
     return _summarize(logged.clusters(), boot, current)
 
 
@@ -199,6 +202,12 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
             "can be too narrow"
         )
+    size = _effective_size(data)
+    if size < FEW_EFFECTIVE:
+        warnings.append(
+            f"effective sample size {size:.4g}: below {FEW_EFFECTIVE}, a few rounds with large "
+            "weights decide IPS, SNIPS and DR"
+        )
     if data.current is not None and current is not None:
         if data.differ < FEW_CLUSTERS:
             warnings.append(
@@ -218,7 +227,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
         "estimates": estimates,
-        "effective_size": _effective_size(data),
+        "effective_size": size,
         "rounds": int(data.sums[:, 0].sum()),
         "clusters": clusters,
         "max_weight": float(data.max_weight),

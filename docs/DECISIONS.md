@@ -910,3 +910,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-19
 - `release.yml` created the GitHub release, whose notes say the package is on PyPI, before the job `pypi` uploaded it, so a failed upload left a release that stated a false install, and the files were uploaded without having been installed once. The job `build` now checks the tag and the notes as before, builds the sdist and wheel once, installs the wheel alone into a new environment and compares `push-lab-ope --example` from it with `ope/tests/example.json` to within 1e-12; the job `pypi` uploads those files, and the job `release` creates the GitHub release with the same files only after the upload succeeds. A tag whose upload fails now gets no release
 - Released as 0.3.0
+
+## D094 A warning when the effective sample size is below 50
+- Date: 2026-12-19
+- One round logged with a propensity of 1e-9 among 61 rounds of 61 users made IPS 16,393,443 with an effective sample size of 1.0, and `push-lab-ope` printed it without a warning, since the cluster warnings of D089 count clusters, not how the weight spreads over them. `evaluate` and `summarize` now add a `warning` that gives the effective sample size when it is below 50, in the JSON and on stderr, in the same line as the cluster warnings when those apply. The example, with an effective size of 305, prints no warning and `ope/tests/example.json` is unchanged; the smallest effective size in a committed result is 2,476, so no committed result would change
+- Released as 0.3.0

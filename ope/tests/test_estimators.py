@@ -232,3 +232,24 @@ def test_fewer_than_50_clusters_with_different_weights_carry_a_warning() -> None
             assert out["warning"].startswith("40 clusters: ") == (users == 40)
         else:
             assert differ >= 50 and "warning" not in out
+
+
+def test_an_effective_size_below_50_carries_a_warning() -> None:
+    # 61 users with one round each; one round logged with propensity 1e-9 carries almost all
+    # the weight, so IPS is about 1e9 / 61 and the effective size about 1
+    n = 61
+    weight = np.ones(n)
+    weight[0] = 1 / 1e-9
+    reward = np.zeros(n)
+    reward[0] = 1.0
+    half = np.full(n, 0.5)
+    out: Any = est.evaluate(est.Logged(reward, weight, half, half, np.arange(n)), samples=50)
+    assert out["effective_size"] < 1.01 and "clusters" not in out["warning"]
+    assert out["warning"] == (
+        "effective sample size 1: below 50, a few rounds with large weights decide IPS, SNIPS "
+        "and DR"
+    )
+    # Weights of 1 and 2 alternating over 61 rounds: an effective size of 54.9, no warning
+    alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
+    out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=50)
+    assert 50 < out["effective_size"] < 60 and "warning" not in out
