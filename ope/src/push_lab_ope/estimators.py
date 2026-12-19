@@ -87,7 +87,8 @@ class Logged:
         policy = self.current()
         if policy is not None:
             out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
-        return np.stack(out, axis=1)
+        # A row to a term, so that each term lies in one block of memory
+        return np.array(out).T
 
     def weights(self) -> FloatArray:
         """The sum, the sum of squares and the largest of the weights, a row for the target and,

@@ -101,6 +101,79 @@ def test_read_logs_holds_a_few_rounds_at_a_time(
     _assert_same(found, clusters)
 
 
+def test_a_good_file_is_not_read_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Reading row by row took over 4 times a bare CSV parse of 1,000,000 rounds; it now only
+    # names the line of a bad row
+    rows, expected = _rounds(current=True)
+    path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
+
+    def refuse(*args: object) -> None:
+        raise AssertionError("read row by row")
+
+    monkeypatch.setattr(logs, "_rounds", refuse)
+    _assert_same(logs.read_logs(path), expected)
+
+
+def test_reading_by_chunk_gives_the_sums_of_reading_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Chunks of 7 rounds, with a blank line after every fifth, which does not count as a round
+    monkeypatch.setattr(logs, "ROWS", 7)
+    rows, _ = _rounds(current=True)
+    lines = [",".join(row) for row in rows]
+    lines = [line + "\n" * (i % 5 == 4) for i, line in enumerate(lines)]
+    path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], [[line] for line in lines])
+    found = logs.read_logs(path)
+    monkeypatch.setattr(logs, "_chunks", logs._rounds)
+    _assert_same(found, logs.read_logs(path))
+
+
+def test_quotes_and_crlf_are_read_by_chunk_as_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Lines are split at commas until a quote turns up, then csv reads the rest
+    monkeypatch.setattr(logs, "ROWS", 7)
+    rows, _ = _rounds(current=True)
+    for row in rows[30:]:
+        row[0] = f'"{row[0]}"'
+    lines = [",".join([*HEADER, *logs.CURRENT]), *(",".join(row) for row in rows)]
+    path = tmp_path / "logs.csv"
+    path.write_bytes("\r\n".join([*lines[:9], "", *lines[9:]]).encode())
+    expected = logs._sums(path, logs._rounds)
+    monkeypatch.setattr(logs, "_rounds", None)
+    _assert_same(logs.read_logs(path), expected)
+
+
+def test_a_row_with_a_field_too_many_next_to_one_with_a_field_too_few_is_named(
+    tmp_path: Path,
+) -> None:
+    # Numeric ids and a reward of 1 in the short row would let the fields between the two
+    # shift by a column and still pass as numbers
+    rows, _ = _rounds()
+    for i, row in enumerate(rows):
+        row[0] = str(i % 12)
+    rows[20].append("0.5")
+    rows[21][1] = "1.0"
+    rows[21].pop()
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
+    with pytest.raises(ValueError, match=r"^line 22: expected 6 fields, found 7$"):
+        logs.read_logs(path)
+
+
+def test_a_bad_row_after_the_first_chunk_is_named_by_its_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "ROWS", 10)
+    rows, _ = _rounds()
+    rows[44][2] = "0"
+    rows[50][1] = "x"
+    path = _write(tmp_path / "logs.csv", HEADER, rows)
+    with pytest.raises(ValueError, match=r"^line 46, propensity: expected \(0, 1\], found 0.0$"):
+        logs.read_logs(path)
+
+
 def test_the_command_prints_evaluate_unchanged(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
