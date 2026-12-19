@@ -303,11 +303,27 @@ def test_the_command_reports_an_error_without_output(
     assert logs.main([str(tmp_path / "absent.csv")]) == 1
     out, err = capsys.readouterr()
     assert out == "" and "absent.csv" in err
+    # Every target_prob 0
+    rows = [[f"u{i:02d}", "1", "0.5", "0", "0", "0"] for i in range(20)]
+    assert logs.main([str(_write(tmp_path / "none.csv", HEADER, rows))]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err == (
+        "push-lab-ope: the target policy never chooses a logged action: expected a weight above "
+        "0, found 0 in all 20 rounds\n"
+    )
+
+
+def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     # One weighted round of 20: a resample without it leaves SNIPS without a value
     rows = [[f"u{i:02d}", "1", "0.5", "1" if i == 0 else "0", "0", "0"] for i in range(20)]
-    assert logs.main([str(_write(tmp_path / "one.csv", HEADER, rows))]) == 1
+    assert logs.main([str(_write(tmp_path / "one.csv", HEADER, rows))]) == 0
     out, err = capsys.readouterr()
-    assert out == "" and "SNIPS" in err
+    result = json.loads(out)
+    assert result["estimates"]["SNIPS"] == {"value": 1.0, "ci_low": None, "ci_high": None}
+    assert '"ci_low": null' in out and "SNIPS has no value in " in result["warning"]
+    assert err == f"push-lab-ope: warning: {result['warning']}\n"
 
 
 def test_the_command_reports_an_oversized_field(

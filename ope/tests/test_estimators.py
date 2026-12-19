@@ -217,23 +217,49 @@ def test_disjoint_intervals_are_inconclusive() -> None:
     assert est.evaluate(exact, samples=200)["inconclusive"] is False
 
 
-def test_a_resample_without_weight_stops_the_intervals() -> None:
+def test_a_resample_without_weight_leaves_snips_without_an_interval() -> None:
     # One cluster of twenty carries weight; a resample misses it with probability 0.95**20,
     # about 0.36, and SNIPS has no value there
-    weight, zeros = np.zeros(20), np.zeros(20)
+    weight, zeros, half = np.zeros(20), np.zeros(20), np.full(20, 0.5)
     weight[0] = 1.0
-    logged = est.Logged(np.ones(20), weight, zeros, zeros, np.arange(20))
+    logged = est.Logged(np.ones(20), weight, zeros, half, np.arange(20))
     boot = est.bootstrap(logged, samples=200, seed=0)
     missing = int(np.isnan(boot[:, est.ESTIMATORS.index("SNIPS")]).sum())
     assert 0 < missing < 200
-    with pytest.raises(ValueError, match=f"found {missing} of 200"):
-        est.summarize(logged, boot)
-    # The same resamples stop the intervals when that weight is the current policy's and the
-    # target's weights are all 1
+    out: Any = est.summarize(logged, boot)
+    assert out["estimates"]["SNIPS"] == {"value": 1.0, "ci_low": None, "ci_high": None}
+    assert out["warning"].endswith(
+        f"; SNIPS has no value in {missing} of 200 resamples, in which the weights sum to 0, so "
+        "its intervals are empty"
+    )
+    # The other intervals stay and inconclusive compares them: IPS, at most 0.15 or so, lies
+    # below DM, which is 0.5 in every resample
+    assert all(out["estimates"][name]["ci_low"] is not None for name in ("DM", "IPS", "DR"))
+    assert out["inconclusive"] is True
+    # The same resamples leave SNIPS without intervals when that weight is the current
+    # policy's and the target's weights are all 1
     ones = np.ones(20)
-    paired = est.Logged(ones, ones, zeros, zeros, np.arange(20), weight, zeros)
-    with pytest.raises(ValueError, match=f"found {missing} of 200"):
-        est.evaluate(paired, samples=200, seed=0)
+    paired = est.Logged(ones, ones, zeros, half, np.arange(20), weight, half)
+    out = est.evaluate(paired, samples=200, seed=0)
+    snips = out["estimates"]["SNIPS"]
+    assert (snips["ci_low"], snips["ci_high"]) == (None, None)
+    assert snips["difference"] == {"value": 0.0, "ci_low": None, "ci_high": None}
+    assert out["warning"].endswith(
+        f"; SNIPS has no value in {missing} of 200 resamples, in which the weights of the target "
+        "or the current policy sum to 0, so its intervals are empty"
+    )
+
+
+def test_a_policy_without_weight_stops_with_an_error() -> None:
+    ones, zeros = np.ones(20), np.zeros(20)
+    with pytest.raises(
+        ValueError,
+        match=r"^the target policy never chooses a logged action: expected a weight above 0, "
+        r"found 0 in all 20 rounds$",
+    ):
+        est.evaluate(est.Logged(ones, zeros, None, None, np.arange(20)))
+    with pytest.raises(ValueError, match=r"^the current policy never chooses a logged action: "):
+        est.evaluate(est.Logged(ones, ones, None, None, np.arange(20), zeros))
 
 
 def test_estimators_on_a_hand_example() -> None:

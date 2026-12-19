@@ -84,7 +84,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D078 | Step of the numerical gradient in the delta method | Active |
 | D079 | Long-horizon OPE: the run | Active |
 | D080 | Duolingo study: the run | Active |
-| D081 | Undefined resamples and coefficients stop the run | Active |
+| D081 | Undefined resamples and coefficients stop the run | Amended by D098 |
 | D082 | Repeatability of the LightGBM fits in the off-policy checks | Active |
 | D083 | Contextual template policy: pilot on training days, pre-registered | Active |
 | D084 | Contextual template policy pilot: the run | Active |
@@ -101,6 +101,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D095 | One draw of resamples for both policies | Active |
 | D096 | The outcome model's columns are optional | Active |
 | D097 | Malformed arrays, too few resamples and repeated columns are refused | Active |
+| D098 | SNIPS without an interval when resamples lack it | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -809,6 +810,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Budget shares and curve bands (`np.nanpercentile` in `uplift/evaluate.py`): a resample has no share when its treat-everyone effect is exactly 0, that is $Y_T N_C = Y_C N_T$. On Hillstrom $N_T + N_C = 21{,}347$ is prime, so this needs both arms without a responder (or every row a responder), with probability below $e^{-157}$ under the same assumption. On Criteo the committed effects are 70 (visits) and 33 (conversions) standard errors from 0, the standard error taken as the interval's width over 3.92; no bound was computed there. A Qini band loses a resample only if the resample has no treated row, and a Criteo decile band only if a decile of it has no row of one arm; no bound was computed for either
 - Unchanged: `p_value` still leaves out resamples without a value while others remain, and a ratio inside $Q$ or $U$ with an empty denominator is still 0 (METHODS 9)
 - Each check has a test that fails without it. The replays and the enumeration are one-off scripts that call the committed modules, not committed (as D071)
+- Status: Amended by D098 for SNIPS in `push-lab-ope`: resamples without a value leave its intervals empty, with a warning
 
 ## D082 Repeatability of the LightGBM fits in the off-policy checks
 - Date: 2026-11-22
@@ -936,4 +938,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D097 Malformed arrays, too few resamples and repeated columns are refused
 - Date: 2026-12-19
 - `estimators.Logged` took arrays with more than one dimension or another length than `reward`, values that are not finite numbers and weights below 0: a NaN reward stopped the bootstrap with a message about SNIPS, and a negative weight was used as it was. The command took `--samples 1`, which on the example gave IPS the interval [0.297, 0.297] around a point estimate of 0.288, and a header that names a column it reads twice, of which it read the first. `Logged` now stops with an error that names the field and the first bad value unless every array given has one dimension and the length of `reward`, every array but `cluster` holds finite numbers and the weights are 0 or more. The command stops with an error for `--samples` below 100, since the 2.5% and 97.5% percentiles of fewer resamples rest on a few resamples each, and for a header that names a column it reads more than once. No committed result changes: a value in the lab's inputs that is not finite would have made a point estimate NaN, and no committed result holds a NaN or an infinite value; the lab's weights are ratios of probabilities, so 0 or more; and the lab calls the estimators from Python, where `--samples` does not apply. The lab's tests pass, and its fixture runs give the same output as before
+- Released as 0.3.0
+
+## D098 SNIPS without an interval when resamples lack it
+- Date: 2026-12-19
+- With few clusters whose rounds have a weight above 0, some resamples hold none of them and SNIPS has no value there, and since D081 `push-lab-ope` then stopped with an error and gave no estimate at all: with 20 templates logged uniformly, 30 users with five rounds each and a target that picks one template per user, 168 of 400 simulated logs stopped. `evaluate` and `summarize` now give SNIPS its value with `ci_low` and `ci_high` empty (`null` in the JSON), in its difference too, whenever a resample of either policy leaves it without a value, and add a warning that gives the number of such resamples; the other estimators keep their intervals, and `inconclusive` compares those. A target or current policy whose weights are all 0, which stopped with the same error counting every resample, now stops with an error that says the policy never chooses a logged action. All 400 simulated logs now give estimates, 168 of them with an empty SNIPS interval and the warning; `ope/tests/example.json` and every committed result are unchanged, since no committed run has a resample without SNIPS (D081)
 - Released as 0.3.0

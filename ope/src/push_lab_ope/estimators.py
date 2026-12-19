@@ -231,39 +231,45 @@ def summarize(
 ) -> dict[str, object]:
     """``evaluate`` with the resamples already drawn: ``boot`` from ``bootstrap`` of ``logged``
     and, for a current policy, ``current`` from ``bootstrap`` of ``logged.current()`` with the
-    same ``samples`` and ``seed``. Every resample must give every estimator a value; SNIPS has
-    none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, an
-    effective sample size below ``FEW_EFFECTIVE`` of the target or the current policy, or with
-    a current policy fewer than ``FEW_CLUSTERS`` clusters in which its weights differ from the
-    target's in some round, add a one-line ``warning``."""
+    same ``samples`` and ``seed``. A policy whose weights are all 0 stops with an error. SNIPS
+    has no value in a resample where the resampled weights of either policy sum to 0; if any
+    resample has none, SNIPS keeps its value but its intervals are empty (``None``). Fewer than
+    ``FEW_CLUSTERS`` clusters, an effective sample size below ``FEW_EFFECTIVE`` of the target or
+    the current policy, with a current policy fewer than ``FEW_CLUSTERS`` clusters in which its
+    weights differ from the target's in some round, or resamples without SNIPS add a one-line
+    ``warning``."""
     return _summarize(logged.clusters(), boot, current)
 
 
 def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> dict[str, object]:
+    rounds = int(data.sums[:, 0].sum())
+    for policy, sums in (("target", data), ("current", data.current)):
+        if sums is not None and sums.weight_sum == 0:
+            raise ValueError(
+                f"the {policy} policy never chooses a logged action: expected a weight above 0, "
+                f"found 0 in all {rounds} rounds"
+            )
     names = _given(data.sums)
     columns = [ESTIMATORS.index(name) for name in names]
     boot = boot[:, columns]
     current = None if current is None else current[:, columns]
     est = _point(data.sums)
+    # Only SNIPS can lack a value, in a resample whose weights sum to 0; it then has no interval
     draws = boot if current is None else np.hstack([boot, current])
     undefined = int(np.isnan(draws).any(axis=1).sum())
-    if undefined:
-        raise ValueError(
-            "a resample leaves an estimator without a value (SNIPS where the weights sum to 0): "
-            f"expected 0 such resamples, found {undefined} of {len(boot)}"
-        )
+    shown = np.array([name != "SNIPS" or not undefined for name in names])
     low, high = np.percentile(boot, [2.5, 97.5], axis=0)
     estimates: dict[str, dict[str, object]] = {
-        name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
-        for name, lo, hi in zip(names, low, high, strict=True)
+        name: {"value": est[name], **_interval(lo, hi, keep)}
+        for name, lo, hi, keep in zip(names, low, high, shown, strict=True)
     }
     clusters, size = len(data.sums), _effective_size(data)
     out: dict[str, object] = {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
-        "inconclusive": bool(low.max() > high.min()),
+        "inconclusive": bool(low[shown].max() > high[shown].min()),
         "estimates": estimates,
         "effective_size": size,
-        "rounds": int(data.sums[:, 0].sum()),
+        "rounds": rounds,
         "clusters": clusters,
         "max_weight": float(data.max_weight),
     }
@@ -297,13 +303,25 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             )
         values = _point(data.current.sums)
         d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
-        for name, lo, hi in zip(names, d_low, d_high, strict=True):
+        for name, lo, hi, keep in zip(names, d_low, d_high, shown, strict=True):
             estimates[name]["current"] = values[name]
             estimates[name]["difference"] = {
                 "value": est[name] - values[name],
-                "ci_low": float(lo),
-                "ci_high": float(hi),
+                **_interval(lo, hi, keep),
             }
+    if undefined:
+        which = "" if current is None else " of the target or the current policy"
+        warnings.append(
+            f"SNIPS has no value in {undefined} of {len(boot)} resamples, in which the weights"
+            f"{which} sum to 0, so its intervals are empty"
+        )
     if warnings:
         out["warning"] = "; ".join(warnings)
     return out
+
+
+def _interval(low: float, high: float, keep: bool) -> dict[str, float | None]:
+    """``ci_low`` and ``ci_high``, both None unless ``keep``."""
+    if not keep:
+        return {"ci_low": None, "ci_high": None}
+    return {"ci_low": float(low), "ci_high": float(high)}
