@@ -87,6 +87,7 @@ push-lab-ope --example
 - Finding 2 does not show the size or sign of annoyance in a real app, or how parameters interact: the sweeps move one parameter at a time. The long-horizon study has one simulated world and 5,000 users, and reads its primary labels at the reference only.
 - Finding 3 moves one parameter at a time from the reference, so it does not show whether others change the answer together: fatigue's half-life alone moves a daily push's effect from −0.62 to −0.18 active days per user without changing its sign.
 - Crossing intervals cover user sampling with the grid's seeds fixed, not the interpolation or model-fit randomness (D034).
+- Per-setting verdicts rest on one model fit, so counts of settings won or lost are far less certain than their intervals (D034).
 - The simulator does not read the copy, so its results say nothing about which text works.
 - The Duolingo results cover one notification given the logged histories: a deployed policy would change later histories, and the logs show nothing about volume fatigue or long-term effects. With no user id, intervals are conservative across days and approximate within a day. They rest on uniform logged choice, the same kind of comparison as IPS on the uniform logs of OBD (below).
 - The data of finding 4 are video feed, e-mail, ads and e-commerce recommendations, so finding 4 says nothing about push. The OBD ratio measures the estimators, not the value of any push policy.
