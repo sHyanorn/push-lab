@@ -905,3 +905,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-19
 - A team had to install `push-lab-ope` from a git URL, which needs Git and gives pip no released versions to choose from or pin. A version tag now also builds the sdist and wheel of `ope/` with uv 0.13.7, checks them with `twine check --strict` and attaches them to the GitHub release, and the job `pypi` of `release.yml` uploads the same files to PyPI through Trusted Publishing, in the environment `pypi` with the `id-token: write` permission only, so the repository holds no PyPI token. `pip install push-lab-ope` is now the install in USAGE.md and the README, and the git URL stays for the code on main. The lab itself, push-lab, stays off PyPI for the reason in D087
 - Released as 0.3.0
+
+## D093 The GitHub release after the PyPI upload
+- Date: 2026-12-19
+- `release.yml` created the GitHub release, whose notes say the package is on PyPI, before the job `pypi` uploaded it, so a failed upload left a release that stated a false install, and the files were uploaded without having been installed once. The job `build` now checks the tag and the notes as before, builds the sdist and wheel once, installs the wheel alone into a new environment and compares `push-lab-ope --example` from it with `ope/tests/example.json` to within 1e-12; the job `pypi` uploads those files, and the job `release` creates the GitHub release with the same files only after the upload succeeds. A tag whose upload fails now gets no release
+- Released as 0.3.0

@@ -1,9 +1,10 @@
 name: release
-# Creates the GitHub release of a version tag from docs/releases/<tag>.md, after checking that
-# the tag matches the versions in pyproject.toml and ope/pyproject.toml, that it points at a
-# commit of main and that every hash in the notes' pre-registration table matches the history.
-# The release carries the sdist and wheel of push-lab-ope, and the pypi job uploads the same
-# files to PyPI with Trusted Publishing
+# Releases a version tag: checks that the tag matches the versions in pyproject.toml and
+# ope/pyproject.toml, that it points at a commit of main and that every hash in the notes'
+# pre-registration table of docs/releases/<tag>.md matches the history; builds the sdist and
+# wheel of push-lab-ope once and runs the example from the installed wheel; uploads them to
+# PyPI with Trusted Publishing; and only then creates the GitHub release with the same files
+# and the notes, which say the package is on PyPI
 on:
   push:
     tags: ["v*"]
@@ -12,11 +13,9 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,17 +62,20 @@ jobs:
         run: |
           uv build ope --out-dir dist
           uvx twine@7.0.0 check --strict dist/*
+      - name: Run the example from the installed wheel
+        run: |
+          uv venv --python 3.14 "$RUNNER_TEMP/wheel"
+          uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl
+          cd "$(mktemp -d)"
+          uv run --no-project --python "$RUNNER_TEMP/wheel" push-lab-ope --example > output.json
+          uv run --no-project --python "$RUNNER_TEMP/wheel" python "$GITHUB_WORKSPACE/ope/tests/compare_example.py" output.json "$GITHUB_WORKSPACE/ope/tests/example.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "push-lab ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
 
   pypi:
-    needs: release
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
@@ -85,3 +87,20 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "push-lab ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
