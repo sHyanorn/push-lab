@@ -96,10 +96,11 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D090 | The estimators as a package of their own | Active |
 | D091 | Large logs summed per cluster as they are read | Active |
 | D092 | push-lab-ope on PyPI | Active |
-| D093 | The GitHub release after the PyPI upload | Active |
-| D094 | A warning when the effective sample size is below 50 | Active |
+| D093 | The GitHub release after the PyPI upload | Active; amended 2026-12-19 |
+| D094 | A warning when the effective sample size is below 50 | Active; amended 2026-12-19 |
 | D095 | One draw of resamples for both policies | Active |
 | D096 | The outcome model's columns are optional | Active |
+| D097 | Malformed arrays, too few resamples and repeated columns are refused | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -913,11 +914,13 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D093 The GitHub release after the PyPI upload
 - Date: 2026-12-19
 - `release.yml` created the GitHub release, whose notes say the package is on PyPI, before the job `pypi` uploaded it, so a failed upload left a release that stated a false install, and the files were uploaded without having been installed once. The job `build` now checks the tag and the notes as before, builds the sdist and wheel once, installs the wheel alone into a new environment and compares `push-lab-ope --example` from it with `ope/tests/example.json` to within 1e-12; the job `pypi` uploads those files, and the job `release` creates the GitHub release with the same files only after the upload succeeds. A tag whose upload fails now gets no release
+- Amended 2026-12-19: the package's tests had never run against the files uploaded to PyPI, and the sdist had never been installed. The job `build` now also runs the tests in `ope/tests` with pytest 9.2.0 against the installed wheel, and installs the sdist alone into a new environment and compares `push-lab-ope --example` from it with `ope/tests/example.json` to within 1e-12. The job `pypi` needs `build`, so a failure in either step stops the upload and the release
 - Released as 0.3.0
 
 ## D094 A warning when the effective sample size is below 50
 - Date: 2026-12-19
 - One round logged with a propensity of 1e-9 among 61 rounds of 61 users made IPS 16,393,443 with an effective sample size of 1.0, and `push-lab-ope` printed it without a warning, since the cluster warnings of D089 count clusters, not how the weight spreads over them. `evaluate` and `summarize` now add a `warning` that gives the effective sample size when it is below 50, in the JSON and on stderr, in the same line as the cluster warnings when those apply. The example, with an effective size of 305, prints no warning and `ope/tests/example.json` is unchanged; the smallest effective size in a committed result is 2,476, so no committed result would change
+- Amended 2026-12-19: with the current policy's columns, the effective sample size and the largest weight were computed for the target only, so one propensity of 1e-9 on a round the current policy chose made its IPS 1,000,000 and the difference -999,999.9 with no warning. `evaluate` and `summarize` now also give `current_effective_size` and `current_max_weight`, the effective sample size and the largest of the current policy's weights `current_prob / propensity`, and add the same warning when that effective size is below 50. The lab never passes a current policy and the example has none, so `ope/tests/example.json` and every committed result are unchanged
 - Released as 0.3.0
 
 ## D095 One draw of resamples for both policies
@@ -928,4 +931,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D096 The outcome model's columns are optional
 - Date: 2026-12-19
 - `push-lab-ope` required `q_logged` and `q_target`, so a team without an outcome model could not run it, and the example with both columns set to 0 gave a DM of 0, a DR equal to IPS and `inconclusive` true. The two columns are now optional together, and `estimators.Logged` takes `None` for both. Without them the output gives IPS and SNIPS alone, with the values and intervals they have with the model, and `inconclusive` compares those two; a current policy is then described by `current_prob` alone, and `q_current` is required exactly when the model's columns are given. The terms of DM and DR are NaN without a model, so `point` leaves them out and `bootstrap` gives NaN in their columns. With the model's columns the output is the same byte for byte, so `ope/tests/example.json` and every committed result are unchanged
+- Released as 0.3.0
+
+## D097 Malformed arrays, too few resamples and repeated columns are refused
+- Date: 2026-12-19
+- `estimators.Logged` took arrays with more than one dimension or another length than `reward`, values that are not finite numbers and weights below 0: a NaN reward stopped the bootstrap with a message about SNIPS, and a negative weight was used as it was. The command took `--samples 1`, which on the example gave IPS the interval [0.297, 0.297] around a point estimate of 0.288, and a header that names a column it reads twice, of which it read the first. `Logged` now stops with an error that names the field and the first bad value unless every array given has one dimension and the length of `reward`, every array but `cluster` holds finite numbers and the weights are 0 or more. The command stops with an error for `--samples` below 100, since the 2.5% and 97.5% percentiles of fewer resamples rest on a few resamples each, and for a header that names a column it reads more than once. No committed result changes: a value in the lab's inputs that is not finite would have made a point estimate NaN, and no committed result holds a NaN or an infinite value; the lab's weights are ratios of probabilities, so 0 or more; and the lab calls the estimators from Python, where `--samples` does not apply. The lab's tests pass, and its fixture runs give the same output as before
 - Released as 0.3.0
