@@ -32,13 +32,13 @@ README_SUMMARY = (
     "practice reminders followed within two hours by a completed session, against {dl_uniform} "
     "under uniform choice, for one notification given the logged histories. Duolingo's logs "
     "drew each template at random ({dl_test_rows} notifications over {dl_test_days} test days).\n"
-    "- **Tier C: in the simulator, whether a daily push pays turns on two parameters only, "
-    "annoyance and the base rate**, on a one-at-a-time grid; at the reference setting it "
-    "changes the daily active share by {ref_lift_fn} in relative terms against no pushes.\n"
+    "- **Tier C: in the simulator, moving one parameter at a time from the reference, only "
+    "annoyance and the base rate change whether a daily push pays**; at the reference setting "
+    "it changes the daily active share by {ref_lift_fn} in relative terms against no pushes.\n"
     "- **Tier C: the registered central claim, that an uplift gate under a volume budget keeps "
     "more users active, does not hold as stated.** At half volume the gate beats a daily push "
     "by {h3_average} active days per user on average, but in only {h3_wins} of {main_settings} "
-    "main settings, losing in {h3_losses}; per-setting verdicts understate fit noise.\n"
+    "main settings, losing in {h3_losses}.\n"
     "- **No Tier B result:** no off-policy estimator passed the registered check on the full "
     "Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing "
     "or gating, so these are compared only in the simulator."
@@ -340,9 +340,9 @@ README_FINDINGS = (
         "{hz_settings} settings",
     ),
     (
-        "In the simulator, on the one-at-a-time grid, whether a daily push pays turns on two "
-        "parameters only, annoyance and the base rate; at the reference setting it changes the "
-        "daily active share by {ref_lift_fn} against no pushes.",
+        "In the simulator, moving one parameter at a time from the reference, only annoyance "
+        "and the base rate change whether a daily push pays; at the reference setting it changes "
+        "the daily active share by {ref_lift_fn} against no pushes.",
         "Tier C: {main_settings} Latin hypercube settings, the same settings without annoyance, "
         "and a one-at-a-time grid",
     ),
@@ -362,7 +362,7 @@ README_FINDINGS_NOTE = (
     "claim, that an uplift gate under a volume budget keeps more users active, does not hold as "
     "stated in the simulator (Tier C): at half volume the gate beats a daily push by {h3_average} "
     "active days per user on average, yet in only {h3_wins} of {main_settings} main "
-    "settings, losing in {h3_losses}, and per-setting verdicts understate fit noise. The "
+    "settings, losing in {h3_losses}. The "
     "[report](" + REPORT_URL + ") "
     "gives each finding in full, with its sweep, post hoc analyses and limits, and the outcome "
     "of each item of the story."
