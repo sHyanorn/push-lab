@@ -58,7 +58,7 @@ def rounds() -> tuple[list[str], est.Logged]:
         q[fold == f] = rate[active[user[fold == f]]]
     rows = np.arange(len(user))
     q_logged, q_target = q[rows, a], q[rows, target]
-    lines = [",".join(logs.COLUMNS)] + [
+    lines = [",".join(logs.COLUMNS + logs.MODEL)] + [
         ",".join([f"user-{u:03d}", *map(repr, values)])
         for u, *values in zip(
             user.tolist(),

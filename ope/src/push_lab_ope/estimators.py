@@ -28,31 +28,46 @@ class Logged:
     """One target policy evaluated on logged rounds.
 
     ``weight`` is pi(a_i | x_i) / b(a_i | x_i); ``q_logged`` is q(x_i, a_i) and ``q_target``
-    is q(x_i, pi), both from a model that did not see round i; ``cluster`` groups rounds that
-    are resampled together (users, or one per round). ``current_weight`` and ``q_current``,
-    given together or not at all, are the weight and q(x_i, pi_0) of the current policy pi_0
-    that the target is compared with."""
+    is q(x_i, pi), both from a model that did not see round i, or both None without an outcome
+    model, which leaves DM and DR without a value; ``cluster`` groups rounds that are resampled
+    together (users, or one per round). ``current_weight`` is the weight of the current policy
+    pi_0 that the target is compared with, and ``q_current``, given with it exactly when
+    ``q_target`` is, q(x_i, pi_0)."""
 
     reward: FloatArray
     weight: FloatArray
-    q_logged: FloatArray
-    q_target: FloatArray
+    q_logged: FloatArray | None
+    q_target: FloatArray | None
     cluster: IntArray
     current_weight: FloatArray | None = None
     q_current: FloatArray | None = None
 
+    def __post_init__(self) -> None:
+        if (self.q_logged is None) != (self.q_target is None):
+            raise ValueError("q_logged, q_target: expected both or neither")
+        if (self.q_current is not None) != (
+            self.current_weight is not None and self.q_target is not None
+        ):
+            raise ValueError(
+                "q_current: expected it exactly when current_weight and q_target are given"
+            )
+
     def current(self) -> Logged | None:
         """The current policy on the same rounds, or None without one."""
-        if self.current_weight is None or self.q_current is None:
+        if self.current_weight is None:
             return None
         return Logged(self.reward, self.current_weight, self.q_logged, self.q_current, self.cluster)
 
     def terms(self) -> FloatArray:
         """Per round the terms that ``clusters`` adds up: [1, w r, w, q_target,
-        w (r - q_logged)] and, with a current policy, the same five for it and 1 where the two
-        policies' weights differ."""
+        w (r - q_logged)], the last two NaN without an outcome model, and, with a current
+        policy, the same five for it and 1 where the two policies' weights differ."""
         w, r = self.weight, self.reward
-        out = [np.ones_like(r), w * r, w, self.q_target, w * (r - self.q_logged)]
+        if self.q_logged is None or self.q_target is None:
+            q = correction = np.full_like(r, np.nan)
+        else:
+            q, correction = self.q_target, w * (r - self.q_logged)
+        out = [np.ones_like(r), w * r, w, q, correction]
         policy = self.current()
         if policy is not None:
             out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
@@ -117,12 +132,19 @@ def from_sums(totals: FloatArray) -> FloatArray:
 
 
 def point(logged: Logged) -> dict[str, float]:
+    """Each estimator's value; IPS and SNIPS alone without an outcome model."""
     return _point(logged.sums())
 
 
 def _point(sums: FloatArray) -> dict[str, float]:
-    values = from_sums(sums.sum(axis=0))
-    return dict(zip(ESTIMATORS, map(float, values), strict=True))
+    values = dict(zip(ESTIMATORS, map(float, from_sums(sums.sum(axis=0))), strict=True))
+    return {name: values[name] for name in _given(sums)}
+
+
+def _given(sums: FloatArray) -> tuple[str, ...]:
+    """The estimators that ``sums`` give: IPS and SNIPS alone without an outcome model, whose
+    terms are NaN in every cluster."""
+    return ("IPS", "SNIPS") if np.isnan(sums[:, 3]).all() else ESTIMATORS
 
 
 def effective_size(weight: FloatArray) -> float:
@@ -140,7 +162,8 @@ def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArr
     """Estimates [sample, estimator] over resamples of clusters with replacement; the outcome
     model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
     resample the same rounds. The resamples depend only on the clusters, ``samples`` and
-    ``seed``, so two policies on the same rounds get the same resamples."""
+    ``seed``, so two policies on the same rounds get the same resamples. Without an outcome
+    model DM and DR are NaN."""
     (boot,) = _resample([logged.sums()], samples, seed)
     return boot
 
@@ -166,8 +189,9 @@ def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatAr
 
 
 def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
-    """Every estimator with its 95% percentile interval, the number of clusters resampled, the
-    effective sample size and the largest weight, from the rounds or their sums per cluster.
+    """Every estimator with its 95% percentile interval, IPS and SNIPS alone without an outcome
+    model, the number of clusters resampled, the effective sample size and the largest weight,
+    from the rounds or their sums per cluster.
     With a current policy in ``logged``, each estimator also gives its value for that policy
     and the difference target minus current, with a 95% percentile interval over the same
     resamples, and the output gives that policy's effective sample size and largest weight."""
@@ -193,6 +217,10 @@ def summarize(
 
 
 def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> dict[str, object]:
+    names = _given(data.sums)
+    columns = [ESTIMATORS.index(name) for name in names]
+    boot = boot[:, columns]
+    current = None if current is None else current[:, columns]
     est = _point(data.sums)
     draws = boot if current is None else np.hstack([boot, current])
     undefined = int(np.isnan(draws).any(axis=1).sum())
@@ -204,7 +232,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     low, high = np.percentile(boot, [2.5, 97.5], axis=0)
     estimates: dict[str, dict[str, object]] = {
         name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
-        for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
+        for name, lo, hi in zip(names, low, high, strict=True)
     }
     clusters, size = len(data.sums), _effective_size(data)
     out: dict[str, object] = {
@@ -244,7 +272,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             )
         values = _point(data.current.sums)
         d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
-        for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
+        for name, lo, hi in zip(names, d_low, d_high, strict=True):
             estimates[name]["current"] = values[name]
             estimates[name]["difference"] = {
                 "value": est[name] - values[name],

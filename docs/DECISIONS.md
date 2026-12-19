@@ -96,6 +96,10 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D090 | The estimators as a package of their own | Active |
 | D091 | Large logs summed per cluster as they are read | Active |
 | D092 | push-lab-ope on PyPI | Active |
+| D093 | The GitHub release after the PyPI upload | Active |
+| D094 | A warning when the effective sample size is below 50 | Active |
+| D095 | One draw of resamples for both policies | Active |
+| D096 | The outcome model's columns are optional | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -919,4 +923,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D095 One draw of resamples for both policies
 - Date: 2026-12-19
 - With the current policy's columns, `evaluate` drew the resample counts of every cluster twice, once for each policy, with the same seed and so the same counts, and drawing them takes most of the time of the bootstrap. It now draws them once and multiplies the same counts by the sums of each policy. On 1,000,000 clusters with a current policy, `evaluate` with 1,000 resamples takes 22 to 25 seconds of processor time on one thread, down from 40 to 42, and the output is the same byte for byte, as it is for the example with two current-policy columns added and for every test; `bootstrap` of one policy is unchanged
+- Released as 0.3.0
+
+## D096 The outcome model's columns are optional
+- Date: 2026-12-19
+- `push-lab-ope` required `q_logged` and `q_target`, so a team without an outcome model could not run it, and the example with both columns set to 0 gave a DM of 0, a DR equal to IPS and `inconclusive` true. The two columns are now optional together, and `estimators.Logged` takes `None` for both. Without them the output gives IPS and SNIPS alone, with the values and intervals they have with the model, and `inconclusive` compares those two; a current policy is then described by `current_prob` alone, and `q_current` is required exactly when the model's columns are given. The terms of DM and DR are NaN without a model, so `point` leaves them out and `bootstrap` gives NaN in their columns. With the model's columns the output is the same byte for byte, so `ope/tests/example.json` and every committed result are unchanged
 - Released as 0.3.0

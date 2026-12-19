@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -50,6 +51,7 @@ def test_ips_and_dr_are_unbiased_and_cover() -> None:
 def test_dm_is_exact_with_the_true_model() -> None:
     logged, _ = _world(5_000, 1, exact_q=True)
     values = est.point(logged)
+    assert logged.q_target is not None
     expected = logged.q_target.mean()
     assert values["DM"] == pytest.approx(expected)
 
@@ -72,6 +74,42 @@ def test_snips_ignores_a_common_weight_scale() -> None:
     )
     assert est.point(scaled)["SNIPS"] == pytest.approx(est.point(logged)["SNIPS"])
     assert est.effective_size(scaled.weight) == pytest.approx(est.effective_size(logged.weight))
+
+
+def test_without_an_outcome_model_ips_and_snips_are_given_alone() -> None:
+    # The misspecified model pushes DM above the weighted estimators, so with it the estimate is
+    # inconclusive; without it IPS and SNIPS are as before, on the same resamples
+    logged, _ = _world(2_000, 4, exact_q=False)
+    without = replace(logged, q_logged=None, q_target=None)
+    full: Any = est.evaluate(logged, samples=200)
+    out: Any = est.evaluate(without, samples=200)
+    weighted = ("IPS", "SNIPS")
+    estimates = {name: full["estimates"][name] for name in weighted}
+    assert full["inconclusive"] is True
+    assert out == full | {"inconclusive": False, "estimates": estimates}
+    assert est.point(without) == {name: est.point(logged)[name] for name in weighted}
+    # With a current policy, its values and the differences are those of IPS and SNIPS alone
+    paired = _paired(500, 3, np.random.default_rng(0))
+    full = est.evaluate(paired, samples=200)
+    out = est.evaluate(replace(paired, q_logged=None, q_target=None, q_current=None), samples=200)
+    assert out["estimates"] == {name: full["estimates"][name] for name in weighted}
+
+
+def test_the_outcome_model_is_given_whole_or_not_at_all() -> None:
+    logged, _ = _world(100, 0, exact_q=False)
+    with pytest.raises(ValueError, match="q_logged, q_target: expected both or neither"):
+        replace(logged, q_target=None)
+    message = "q_current: expected it exactly when current_weight and q_target are given"
+    with pytest.raises(ValueError, match=message):
+        replace(logged, current_weight=logged.weight)
+    with pytest.raises(ValueError, match=message):
+        replace(
+            logged,
+            q_logged=None,
+            q_target=None,
+            current_weight=logged.weight,
+            q_current=logged.q_target,
+        )
 
 
 def test_cluster_bootstrap_resamples_whole_clusters() -> None:

@@ -1,15 +1,15 @@
 """The estimators of ``estimators`` on logs of your own, read from a CSV file (USAGE.md).
 
-``push-lab-ope logs.csv`` reads one row per logged round with the columns of ``COLUMNS``
-and prints ``estimators.evaluate`` as JSON: DM, IPS, SNIPS and DR with 95% percentile
+``push-lab-ope logs.csv`` reads one row per logged round with the columns of ``COLUMNS`` and
+``MODEL`` and prints ``estimators.evaluate`` as JSON: DM, IPS, SNIPS and DR with 95% percentile
 intervals over resamples of whole clusters, the inconclusive flag, the number of clusters, the
-effective sample size and the largest weight. With the columns of ``CURRENT`` it adds each
-estimator's value for the current policy and the difference target minus current with its
-interval, and that policy's effective sample size and largest weight. Logs with fewer than two
-clusters give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two
-policies' weights differ, or an effective sample size below 50 for either policy add a warning,
-also printed to stderr. The weight of a round is
-``target_prob / propensity``.
+effective sample size and the largest weight. Without the columns of ``MODEL`` it gives IPS and
+SNIPS alone. With the columns of ``CURRENT`` it adds each estimator's value for the current
+policy and the difference target minus current with its interval, and that policy's effective
+sample size and largest weight. Logs with fewer than two clusters give no intervals and stop
+with an error; fewer than 50, fewer than 50 in which the two policies' weights differ, or an
+effective sample size below 50 for either policy add a warning, also printed to stderr. The
+weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """
@@ -20,7 +20,6 @@ import json
 import math
 import sys
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import replace
 from importlib import resources
 from pathlib import Path
 
@@ -30,10 +29,13 @@ from push_lab_ope import __version__
 from push_lab_ope import estimators as est
 
 # cluster: the unit resampled as a whole (a user id, any text); propensity: b(a_i | x_i) of the
-# logged action; target_prob: pi(a_i | x_i); q_logged and q_target: q(x_i, a_i) and q(x_i, pi)
-# from an outcome model that did not see the round
-COLUMNS = ("cluster", "reward", "propensity", "target_prob", "q_logged", "q_target")
-# Optional, together: pi_0(a_i | x_i) and q(x_i, pi_0) of the current policy pi_0
+# logged action; target_prob: pi(a_i | x_i)
+COLUMNS = ("cluster", "reward", "propensity", "target_prob")
+# Optional, together, for DM and DR: q(x_i, a_i) and q(x_i, pi) from an outcome model that did
+# not see the round
+MODEL = ("q_logged", "q_target")
+# Optional: pi_0(a_i | x_i) of the current policy pi_0 and, with the columns of MODEL,
+# q(x_i, pi_0)
 CURRENT = ("current_prob", "q_current")
 EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
@@ -52,20 +54,27 @@ def _number(text: str, column: str, line: int) -> float:
 
 
 def read_logs(path: Path) -> est.Clusters:
-    """The rounds of a CSV file whose header names every column of ``COLUMNS``, and both or
-    neither of ``CURRENT``, summed per cluster as they are read, so memory grows with the
-    number of clusters, not of rounds; other columns and blank lines are ignored. The clusters
-    are in the sorted order of their ids."""
+    """The rounds of a CSV file whose header names every column of ``COLUMNS``, both or
+    neither of ``MODEL`` and, for a current policy, current_prob and with ``MODEL`` q_current,
+    summed per cluster as they are read, so memory grows with the number of clusters, not of
+    rounds; other columns and blank lines are ignored. The clusters are in the sorted order of
+    their ids."""
     ids: dict[str, int] = {}
     totals: est.FloatArray | None = None
     weights: est.FloatArray | None = None
-    for clusters, values in _rounds(path, ids):
-        reward, propensity, target, q_logged, q_target, *current = np.array(values).T
-        cluster = np.array(clusters, dtype=np.int64)
-        logged = est.Logged(reward, target / propensity, q_logged, q_target, cluster)
-        if current:
-            logged = replace(logged, current_weight=current[0] / propensity, q_current=current[1])
-        totals = _add(totals, len(ids), cluster, logged.terms())
+    for names, clusters, values in _rounds(path, ids):
+        col = dict(zip(names, np.array(values).T, strict=True))
+        propensity = col["propensity"]
+        logged = est.Logged(
+            col["reward"],
+            col["target_prob"] / propensity,
+            col.get("q_logged"),
+            col.get("q_target"),
+            np.array(clusters, dtype=np.int64),
+            current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
+            q_current=col.get("q_current"),
+        )
+        totals = _add(totals, len(ids), logged.cluster, logged.terms())
         w = logged.weights()
         if weights is not None:
             w[:, :2] += weights[:, :2]
@@ -77,10 +86,12 @@ def read_logs(path: Path) -> est.Clusters:
     return est.Clusters.of(totals[order], weights)
 
 
-def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[list[float]]]]:
-    """The rounds of ``path``, up to ``ROWS`` at a time: the number of each round's cluster,
-    entered in ``ids`` in the order the clusters first appear, and its values of ``COLUMNS``
-    and ``CURRENT``."""
+def _rounds(
+    path: Path, ids: dict[str, int]
+) -> Iterator[tuple[tuple[str, ...], list[int], list[list[float]]]]:
+    """The rounds of ``path``, up to ``ROWS`` at a time: the names of the columns read after
+    the cluster, the number of each round's cluster, entered in ``ids`` in the order the
+    clusters first appear, and its values of those columns."""
     clusters: list[int] = []
     values: list[list[float]] = []
     # utf-8-sig also reads a file that starts with a byte order mark, as spreadsheets write
@@ -93,12 +104,13 @@ def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[l
                 f"{path}: expected the columns {', '.join(COLUMNS)}; missing {missing} "
                 f"in the header {header}"
             )
-        absent = [c for c in CURRENT if c not in header]
-        if len(absent) == 1:
-            raise ValueError(
-                f"{path}: expected both or neither of {', '.join(CURRENT)}; missing {absent}"
-            )
-        names = COLUMNS if absent else COLUMNS + CURRENT
+        model = any(c in header for c in (*MODEL, "q_current"))
+        current = (CURRENT if model else CURRENT[:1]) if any(c in header for c in CURRENT) else ()
+        optional = (MODEL if model else ()) + current
+        absent = [c for c in optional if c not in header]
+        if absent:
+            raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
+        names = COLUMNS + optional
         index = [header.index(c) for c in names]
         for fields in reader:
             line = reader.line_num
@@ -118,10 +130,10 @@ def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[l
             clusters.append(ids.setdefault(cluster_id, len(ids)))
             values.append(row)
             if len(values) == ROWS:
-                yield clusters, values
+                yield names[1:], clusters, values
                 clusters, values = [], []
     if values:
-        yield clusters, values
+        yield names[1:], clusters, values
 
 
 def _utf8(lines: Iterable[str]) -> Iterator[str]:
@@ -171,8 +183,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "logs",
         type=Path,
         nargs="?",
-        help=f"CSV file with the columns {', '.join(COLUMNS)} and, to compare the target with "
-        f"the current policy, {' and '.join(CURRENT)}",
+        help=f"CSV file with the columns {', '.join(COLUMNS)}, for DM and DR the outcome model's "
+        f"{' and '.join(MODEL)} and, to compare the target with the current policy, "
+        f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(

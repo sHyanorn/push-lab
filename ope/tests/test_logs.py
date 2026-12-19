@@ -14,7 +14,7 @@ import push_lab_ope
 from push_lab_ope import estimators as est
 from push_lab_ope import logs
 
-HEADER = list(logs.COLUMNS)
+HEADER = [*logs.COLUMNS, *logs.MODEL]
 
 
 def _rounds(
@@ -127,6 +127,36 @@ def test_the_command_compares_with_the_current_policy(
     assert set(snips) == {"value", "ci_low", "ci_high", "current", "difference"}
 
 
+def test_the_command_runs_without_the_outcome_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The rounds of the current policy's test without q_logged, q_target and q_current
+    rows, expected = _rounds(current=True)
+    rows = [[*row[:4], row[6]] for row in rows]
+    path = _write(tmp_path / "logs.csv", [*logs.COLUMNS, "current_prob"], rows)
+    without = replace(expected, q_logged=None, q_target=None, q_current=None)
+    _assert_same(logs.read_logs(path), without)
+    assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+    assert out == json.dumps(est.evaluate(without, 200, 3), indent=1) + "\n"
+    assert set(json.loads(out)["estimates"]) == {"IPS", "SNIPS"}
+
+
+def test_the_example_without_its_q_columns_gives_ips_and_snips(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines, _ = example_logs.rounds()
+    assert lines[0].split(",")[4:] == list(logs.MODEL)
+    path = tmp_path / "logs.csv"
+    path.write_text("\n".join(",".join(line.split(",")[:4]) for line in lines) + "\n", "utf-8")
+    assert logs.main([str(path)]) == 0
+    out, err = capsys.readouterr()
+    found, expected = json.loads(out), json.loads(example_logs.EXPECTED.read_text("utf-8"))
+    assert err == "" and found["inconclusive"] is False
+    expected["estimates"] = {name: expected["estimates"][name] for name in ("IPS", "SNIPS")}
+    assert compare_example.close(found, expected)
+
+
 def test_the_command_warns_on_fewer_than_50_clusters(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -231,6 +261,12 @@ def test_read_logs_names_the_line_that_is_not_utf_8(tmp_path: Path) -> None:
 def test_read_logs_checks_the_current_columns(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"missing \['q_current'\]"):
         logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "current_prob"], [[*GOOD, "1"]]))
+    with pytest.raises(ValueError, match=r"missing \['current_prob'\]"):
+        logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "q_current"], [[*GOOD, "1"]]))
+    # q_current without the outcome model's other two columns
+    header, row = [*logs.COLUMNS, *logs.CURRENT], [*GOOD[:4], "1", "0.5"]
+    with pytest.raises(ValueError, match=r"together; missing \['q_logged', 'q_target'\]"):
+        logs.read_logs(_write(tmp_path / "two.csv", header, [row]))
     header = [*HEADER, *logs.CURRENT]
     for row, message in (
         ([*GOOD, "1.5", "0.5"], r"line 3, current_prob: expected \[0, 1\], found 1.5"),
@@ -341,7 +377,7 @@ def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture
         logs.main(["--help"])
     assert stop.value.code == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert all(c in out for c in (*logs.COLUMNS, *logs.CURRENT))
+    assert all(c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT))
     assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
 
 

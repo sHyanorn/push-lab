@@ -42,7 +42,7 @@ The command prints each estimate over several lines; here each is on one. On ano
 push-lab-ope logs.csv
 ```
 
-The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have these six columns, in any order; other columns are ignored.
+The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have the first four of these columns, and the last two together or not at all, in any order; other columns are ignored.
 
 | Column | Meaning |
 |---|---|
@@ -54,18 +54,18 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 | `q_target` | Its prediction for the target policy, $\hat q(x_i, \pi) = \sum_a \pi(a \mid x_i)\, \hat q(x_i, a)$ |
 
 - The weight of a round is `target_prob / propensity`. Write the propensities at full precision: a propensity of 1/3 rounded to 0.333333 gives weights of 3.000003.
-- `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
+- `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They give DM, the mean of the model's predictions for the target, and DR, which corrects IPS with them and stays unbiased if either the propensities or the model is right (METHODS 14.1). Without them the output gives IPS and SNIPS alone, and `inconclusive` compares only those two, so it no longer checks the weighted estimates against the model. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
-- A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or policy probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. A missing column also shows the header as read, so a file separated by semicolons shows its whole header as one column; a file that is not UTF-8 stops at the first line that is not, with a note to save the file as UTF-8. The assumptions above are not checked.
+- A missing column, one of `q_logged` and `q_target` without the other, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or policy probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. A missing column also shows the header as read, so a file separated by semicolons shows its whole header as one column; a file that is not UTF-8 stops at the first line that is not, with a note to save the file as UTF-8. The assumptions above are not checked.
 - `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0). `--help` lists the columns and links this page, and `--version` prints the version installed, also `push_lab_ope.__version__` in Python.
 - The command adds the rounds to sums per cluster as it reads them, so its memory grows with the number of clusters, not of rounds: a file of 10 million rounds of 1 million users peaks at 0.8 GB, most of it for the resamples.
 
-To compare the target with the policy you run now, the current policy, add two columns in the form of `target_prob` and `q_target`. A file with only one of them stops with an error.
+To compare the target with the policy you run now, the current policy, add `current_prob` in the form of `target_prob` and, in a file with `q_logged` and `q_target`, `q_current` in the form of `q_target`. A file with the outcome model's columns and only one of these two, or with `q_current` and without them, stops with an error.
 
 | Column | Meaning |
 |---|---|
 | `current_prob` | The probability $\pi_0(a_i \mid x_i)$ that the current policy chooses the logged action, in [0, 1] |
-| `q_current` | Your outcome model's prediction for the current policy, $\hat q(x_i, \pi_0) = \sum_a \pi_0(a \mid x_i)\, \hat q(x_i, a)$ |
+| `q_current` | With `q_logged` and `q_target` only: your outcome model's prediction for the current policy, $\hat q(x_i, \pi_0) = \sum_a \pi_0(a \mid x_i)\, \hat q(x_i, a)$ |
 
 The output then gives, for each estimator, the current policy's value and the difference target minus current with its 95% interval. Both policies are estimated on the same resamples of clusters. When the two choose the same action for many users, their separate intervals can overlap while the difference interval lies above 0, so the difference is what shows whether the target is better.
 
@@ -74,7 +74,7 @@ Logs with fewer than two clusters give no intervals: the command stops with an e
 ## Reading the output
 
 - `estimates`: each estimator's value with its 95% interval (`ci_low`, `ci_high`). The intervals hold the outcome model fixed, so they leave out its fitting noise and understate the uncertainty of DM and DR (METHODS 14.1). With the current policy's columns, each estimator also has `current`, the current policy's value, and `difference`, the target's value minus `current` with its 95% interval (`value`, `ci_low`, `ci_high`).
-- `inconclusive`: true when at least one pair of the four intervals does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
+- `inconclusive`: true when at least one pair of the intervals, four or without the outcome model's columns two, does not overlap, that is when the largest `ci_low` is above the smallest `ci_high`. The estimators then disagree beyond their intervals, and the lab reports the estimate as inconclusive ([SPEC Section 5](docs/SPEC.md)).
 - `effective_size`: $(\sum w)^2 / \sum w^2$ over the weights. When it is far below `rounds`, a small share of the rounds carries most of the weight; below 50, the output carries a warning, since a few rounds then decide IPS, SNIPS and DR. One round with a propensity of 1e-9 written by mistake among 61 gives an IPS of 16 million and an effective size of 1.
 - `rounds`: the number of rows. `clusters`: the number of distinct cluster ids, the independent units the intervals resample. `max_weight`: the largest weight.
 - `current_effective_size` and `current_max_weight`: with the current policy's columns, the effective size and the largest of its weights `current_prob / propensity`, with the same warning below 50. One propensity of 1e-9 written by mistake among 1,000 rounds, on a round where the current policy chose the logged action, makes its IPS about a million and its effective size 1, while the target's effective size stays as it was.
@@ -95,7 +95,7 @@ print(estimators.evaluate(logged, samples=1000, seed=0))
 
 Then run it with `python script.py` in the environment where the package is installed.
 
-`logs.read_logs` returns the rounds summed per cluster as an `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`. `estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays of rounds directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy, and `Logged.clusters()` gives its `Clusters`. The public interface of version 0.3.0 is:
+`logs.read_logs` returns the rounds summed per cluster as an `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`. `estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays of rounds directly, with integer cluster ids and `None` for both `q_logged` and `q_target` without an outcome model; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy, and `Logged.clusters()` gives its `Clusters`. The public interface of version 0.3.0 is:
 
 - `push_lab_ope.estimators`: `Logged`, `Clusters`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
 - `push_lab_ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
