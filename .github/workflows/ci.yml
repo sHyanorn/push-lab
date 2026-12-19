@@ -45,9 +45,10 @@ jobs:
       - run: uv run pytest
 
   # The install of USAGE.md: push-lab-ope alone from this commit, on the oldest Python with the
-  # lowest numpy it allows and on the newest with the highest. It checks the size of the
-  # environment, compares the example output with ope/tests/example.json at 1e-12 in an empty
-  # folder and runs the package's tests against the installed package
+  # lowest numpy it allows and on the newest with the highest, the latter on Linux, macOS and
+  # Windows. It checks the size of the environment, compares the example output with
+  # ope/tests/example.json at 1e-12 in an empty folder and runs the package's tests against the
+  # installed package
   ope:
     strategy:
       fail-fast: false
@@ -56,6 +57,7 @@ jobs:
           - {os: ubuntu-latest, python: "3.10", resolution: lowest}
           - {os: ubuntu-latest, python: "3.14", resolution: highest}
           - {os: windows-latest, python: "3.14", resolution: highest}
+          - {os: macos-latest, python: "3.14", resolution: highest}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:

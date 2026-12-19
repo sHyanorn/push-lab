@@ -34,7 +34,7 @@ The example is synthetic: 200 users with 5 rounds each, in which the logging pol
 }
 ```
 
-The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux and Windows, with the lowest and the highest NumPy allowed, against this file to within 1e-12.
+The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux, macOS and Windows, with the lowest and the highest NumPy allowed, against this file to within 1e-12.
 
 ## Your own logs
 
