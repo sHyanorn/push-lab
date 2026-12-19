@@ -343,8 +343,8 @@ README_FINDINGS = (
         "In the simulator, moving one parameter at a time from the reference, only annoyance "
         "and the base rate change whether a daily push pays; at the reference setting it changes "
         "the daily active share by {ref_lift_fn} against no pushes.",
-        "Tier C: {main_settings} Latin hypercube settings, the same settings without annoyance, "
-        "and a one-at-a-time grid",
+        "Tier C: a one-at-a-time grid of {grid_settings} settings over {grid_parameters} "
+        "parameters, the reference among them",
     ),
     (
         "On randomized real data, the fused fine ranker ranks random exposures worse than the "
@@ -358,11 +358,7 @@ README_FINDINGS = (
     ),
 )
 README_FINDINGS_NOTE = (
-    "The story registered in the [specification](docs/SPEC.md) holds only in part. Its central "
-    "claim, that an uplift gate under a volume budget keeps more users active, does not hold as "
-    "stated in the simulator (Tier C): at half volume the gate beats a daily push by {h3_average} "
-    "active days per user on average, yet in only {h3_wins} of {main_settings} main "
-    "settings, losing in {h3_losses}. The "
+    "The story registered in the [specification](docs/SPEC.md) holds only in part. The "
     "[report](" + REPORT_URL + ") "
     "gives each finding in full, with its sweep, post hoc analyses and limits, and the outcome "
     "of each item of the story."

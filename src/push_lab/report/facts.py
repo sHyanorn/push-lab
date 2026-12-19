@@ -438,6 +438,8 @@ def facts(results: dict[str, Any]) -> dict[str, str]:
             f"{num(truth[0]['value'], 4, True)} to {num(truth[-1]['value'], 4, True)}"
         ),
         "main_settings": str(n_main),
+        "grid_settings": str(sum(s["sweep"] == "grid" for s in policy["settings"])),
+        "grid_parameters": str(len(policy["flips"])),
         "h3_af_wins": "none" if c["H3-af"]["wins"] == 0 else str(c["H3-af"]["wins"]),
         "ref_lift_fn": pct_interval(reference["daily_lift_F_over_N"], 1),
         "fn_flip": interval(c["F-N"], 3),

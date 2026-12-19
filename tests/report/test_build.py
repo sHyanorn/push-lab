@@ -149,10 +149,15 @@ def test_readme_blocks_keep_their_form() -> None:
     assert [row.split(" | ")[2][:6] for row in rows] == ["Tier A", "Tier C", "Tier C", "Tier A"]
     values = facts.facts(results)
     assert findings[2 + len(rows) :] == ["", text.README_FINDINGS_NOTE.format(**values)]
-    note = findings[-1]
-    assert f"in only {values['h3_wins']} of {values['main_settings']} main settings" in note
-    assert values["h3_average"] in note and "Tier C" in note
-    summary = generated["summary"]
+    # Finding 3 reads the one-at-a-time grid, which holds the reference
+    evidence = rows[2].split(" | ")[2]
+    assert (values["grid_settings"], values["grid_parameters"]) == ("61", "13")
+    assert f"one-at-a-time grid of {values['grid_settings']} settings" in evidence
+    assert "Latin hypercube" not in evidence
+    # The note leaves the central claim to the summary's third bullet
+    note, summary = findings[-1], generated["summary"]
+    assert values["h3_average"] in summary.splitlines()[4]
+    assert values["h3_average"] not in note and "central claim" not in note
     assert "{" not in summary
     assert [line[:4] for line in summary.splitlines()[2:]] == ["- **"] * 4
     assert not any("{" in line for line in findings)
