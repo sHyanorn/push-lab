@@ -267,6 +267,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "clusters": clusters,
         "max_weight": float(data.max_weight),
     }
+    # The estimators that weight the rounds, as the warnings name them
+    weighted = "IPS, SNIPS and DR" if "DR" in names else "IPS and SNIPS"
     warnings: list[str] = []
     if clusters < FEW_CLUSTERS:
         warnings.append(
@@ -276,7 +278,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     if size < FEW_EFFECTIVE:
         warnings.append(
             f"effective sample size {size:.4g}: below {FEW_EFFECTIVE}, a few rounds with large "
-            "weights decide IPS, SNIPS and DR"
+            f"weights decide {weighted}"
         )
     if data.current is not None and current is not None:
         current_size = _effective_size(data.current)
@@ -285,8 +287,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         if current_size < FEW_EFFECTIVE:
             warnings.append(
                 f"effective sample size of the current policy {current_size:.4g}: below "
-                f"{FEW_EFFECTIVE}, a few rounds with large weights decide its IPS, SNIPS and DR "
-                "and the differences"
+                f"{FEW_EFFECTIVE}, a few rounds with large weights decide its {weighted} and the "
+                "differences"
             )
         if data.differ < FEW_CLUSTERS:
             warnings.append(

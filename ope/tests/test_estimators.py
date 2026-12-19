@@ -381,6 +381,12 @@ def test_an_effective_size_below_50_carries_a_warning() -> None:
         "effective sample size 1: below 50, a few rounds with large weights decide IPS, SNIPS "
         "and DR"
     )
+    # Without an outcome model the warning names the two estimators given
+    out = est.evaluate(est.Logged(reward, weight, None, None, np.arange(n)), samples=50)
+    assert set(out["estimates"]) == {"IPS", "SNIPS"}
+    assert out["warning"] == (
+        "effective sample size 1: below 50, a few rounds with large weights decide IPS and SNIPS"
+    )
     # Weights of 1 and 2 alternating over 61 rounds: an effective size of 54.9, no warning
     alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
     out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=50)
@@ -406,4 +412,12 @@ def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -
     assert out["warning"] == (
         "effective sample size of the current policy 1: below 50, a few rounds with large "
         "weights decide its IPS, SNIPS and DR and the differences"
+    )
+    # Without an outcome model the warning names the two estimators given
+    without = replace(logged, q_logged=None, q_target=None, q_current=None)
+    out = est.evaluate(without, samples=50)
+    assert set(out["estimates"]) == {"IPS", "SNIPS"}
+    assert out["warning"] == (
+        "effective sample size of the current policy 1: below 50, a few rounds with large "
+        "weights decide its IPS and SNIPS and the differences"
     )
