@@ -96,6 +96,15 @@ def test_without_an_outcome_model_ips_and_snips_are_given_alone() -> None:
     assert out["estimates"] == {name: full["estimates"][name] for name in weighted}
 
 
+def test_without_an_outcome_model_disjoint_ips_and_snips_are_inconclusive() -> None:
+    # Every weight 2: IPS is twice the reward rate and SNIPS the rate, about 0.6 and 0.3
+    n = 5_000
+    reward = (np.random.default_rng(0).random(n) < 0.3).astype(np.float64)
+    out: Any = est.evaluate(est.Logged(reward, np.full(n, 2.0), None, None, np.arange(n)))
+    assert out["estimates"]["SNIPS"]["ci_high"] < out["estimates"]["IPS"]["ci_low"]
+    assert out["inconclusive"] is True
+
+
 def test_the_outcome_model_is_given_whole_or_not_at_all() -> None:
     logged, _ = _world(100, 0, exact_q=False)
     with pytest.raises(ValueError, match="q_logged, q_target: expected both or neither"):
