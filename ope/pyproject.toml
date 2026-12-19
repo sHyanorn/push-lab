@@ -1,6 +1,6 @@
 [project]
 name = "push-lab-ope"
-version = "0.2.1"
+version = "0.3.0"
 description = "Off-policy estimates with cluster bootstrap intervals for logged notification rounds"
 license = "MIT"
 license-files = ["LICENSE"]

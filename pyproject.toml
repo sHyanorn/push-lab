@@ -1,6 +1,6 @@
 [project]
 name = "push-lab"
-version = "0.2.1"
+version = "0.3.0"
 description = "Offline lab for push notification recommendation with honest evaluation"
 readme = "README.md"
 license = "MIT"
