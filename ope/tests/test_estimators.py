@@ -385,6 +385,63 @@ def test_the_difference_interval_covers_the_true_difference() -> None:
         assert 0.93 <= hit / runs <= 0.97, (name, hit / runs)
 
 
+def _two_policies(users: int, gain: float) -> est.Logged:
+    """Five rounds per user with three actions logged uniformly: action 1 gives a visit with
+    probability 0.2 + ``gain``, the others with 0.2. The target always takes action 1 and the
+    current policy action 0; ``q`` is the true visit rate."""
+    rng = np.random.default_rng(0)
+    user = np.repeat(np.arange(users), 5)
+    a = rng.integers(0, 3, len(user))
+    rate = np.array([0.2, 0.2 + gain, 0.2])
+    reward = (rng.random(len(user)) < rate[a]).astype(float)
+    return est.Logged(
+        reward,
+        (a == 1) * 3.0,
+        rate[a],
+        np.full(len(user), rate[1]),
+        user,
+        current_weight=(a == 0) * 3.0,
+        q_current=np.full(len(user), rate[0]),
+    )
+
+
+def test_the_verdict_reads_the_differences_of_ips_and_dr() -> None:
+    for gain, verdict in ((0.1, "target_better"), (-0.1, "target_worse"), (0.0, "cannot_tell")):
+        logged = _two_policies(500, gain)
+        out: Any = est.evaluate(logged)
+        assert out["verdict"] == verdict, gain
+        assert out["inconclusive"] is False and "warning" not in out
+        differences = [out["estimates"][name]["difference"] for name in ("IPS", "DR")]
+        if verdict == "target_better":
+            assert all(d["ci_low"] > 0 for d in differences)
+        elif verdict == "target_worse":
+            assert all(d["ci_high"] < 0 for d in differences)
+        else:
+            assert all(d["ci_low"] < 0 < d["ci_high"] for d in differences)
+        # Without the outcome model it reads IPS alone
+        without = replace(logged, q_logged=None, q_target=None, q_current=None)
+        assert est.evaluate(without)["verdict"] == verdict
+    # Without a current policy there is no verdict
+    logged, _ = _world(500, 3, exact_q=False)
+    assert "verdict" not in est.evaluate(logged, samples=200)
+
+
+def test_the_verdict_is_unreadable_when_inconclusive_or_warned() -> None:
+    # Both differences lie above 0, but 40 users carry a warning
+    out: Any = est.evaluate(_two_policies(40, 0.3))
+    assert all(out["estimates"][name]["difference"]["ci_low"] > 0 for name in ("IPS", "DR"))
+    assert out["warning"].startswith("40 clusters: ") and out["inconclusive"] is False
+    assert out["verdict"] == "unreadable"
+    # Both differences lie above 0, but a model that predicts 0.2 too much for the target puts DM
+    # above IPS, so the estimate is inconclusive
+    logged = _two_policies(500, 0.1)
+    assert logged.q_target is not None
+    out = est.evaluate(replace(logged, q_target=logged.q_target + 0.2))
+    assert all(out["estimates"][name]["difference"]["ci_low"] > 0 for name in ("IPS", "DR"))
+    assert out["inconclusive"] is True and "warning" not in out
+    assert out["verdict"] == "unreadable"
+
+
 def test_fewer_than_50_clusters_carry_a_warning() -> None:
     for clusters in (49, 50):
         r = np.random.default_rng(clusters).random(2 * clusters)

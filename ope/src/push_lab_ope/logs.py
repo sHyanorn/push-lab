@@ -6,12 +6,12 @@ intervals over resamples of whole clusters, the inconclusive flag, the number of
 effective sample size and the largest weight. Without the columns of ``MODEL`` it gives IPS and
 SNIPS alone. With ``current_prob``, and ``q_current`` when the file has the columns of ``MODEL``,
 it adds each estimator's value for the current policy and the difference target minus current with
-its interval, and that policy's effective sample size and largest weight. Logs with fewer than two
-clusters give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two
-policies' weights differ, or an effective sample size below 50 for either policy add a warning,
-also printed to stderr. Resamples whose weights sum to 0 leave SNIPS without intervals and add a
-warning, and a policy whose weights are all 0 stops with an error. The weight of a round is
-``target_prob / propensity``.
+its interval, that policy's effective sample size and largest weight, and a ``verdict``, the answer
+of USAGE.md's reading rule. Logs with fewer than two clusters give no intervals and stop with an
+error; fewer than 50, fewer than 50 in which the two policies' weights differ, or an effective
+sample size below 50 for either policy add a warning, also printed to stderr. Resamples whose
+weights sum to 0 leave SNIPS without intervals and add a warning, and a policy whose weights are
+all 0 stops with an error. The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """

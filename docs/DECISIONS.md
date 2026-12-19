@@ -102,6 +102,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D096 | The outcome model's columns are optional | Active |
 | D097 | Malformed arrays, too few resamples and repeated columns are refused | Active |
 | D098 | SNIPS without an interval when resamples lack it | Active |
+| D099 | A verdict on the target against the current policy | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -943,4 +944,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D098 SNIPS without an interval when resamples lack it
 - Date: 2026-12-19
 - With few clusters whose rounds have a weight above 0, some resamples hold none of them and SNIPS has no value there, and since D081 `push-lab-ope` then stopped with an error and gave no estimate at all: with 20 templates logged uniformly, 30 users with five rounds each and a target that picks one template per user, 168 of 400 simulated logs stopped. `evaluate` and `summarize` now give SNIPS its value with `ci_low` and `ci_high` empty (`null` in the JSON), in its difference too, whenever a resample of either policy leaves it without a value, and add a warning that gives the number of such resamples; the other estimators keep their intervals, and `inconclusive` compares those. A target or current policy whose weights are all 0, which stopped with the same error counting every resample, now stops with an error that says the policy never chooses a logged action. All 400 simulated logs now give estimates, 168 of them with an empty SNIPS interval and the warning; `ope/tests/example.json` and every committed result are unchanged, since no committed run has a resample without SNIPS (D081)
+- Released as 0.3.0
+
+## D099 A verdict on the target against the current policy
+- Date: 2026-12-19
+- To learn from `push-lab-ope` whether the target beats the current policy, a reader had to apply a rule of 169 words in USAGE.md by hand: read the difference intervals of IPS and, with the outcome model, DR, and only when `inconclusive` is false and the output has no warning. With the current policy's columns, `evaluate`, `summarize` and the command now give the rule's answer first in the output as `verdict`: `unreadable` when the estimate is inconclusive or carries a warning, else `target_better` when every difference interval read lies above 0, `target_worse` when every one lies below 0 and `cannot_tell` otherwise. USAGE.md keeps the rule as the definition of the field. Every other field is the same byte for byte, on the example as it is and with two current-policy columns added, and output without the current policy's columns has no `verdict`, so `ope/tests/example.json` and every committed result are unchanged
 - Released as 0.3.0

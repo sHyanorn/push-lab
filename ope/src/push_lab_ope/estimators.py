@@ -217,7 +217,10 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     from the rounds or their sums per cluster.
     With a current policy in ``logged``, each estimator also gives its value for that policy
     and the difference target minus current, with a 95% percentile interval over the same
-    resamples, and the output gives that policy's effective sample size and largest weight."""
+    resamples, and the output gives that policy's effective sample size and largest weight and
+    a ``verdict``: "unreadable" when the estimate is inconclusive or carries a warning, else
+    "target_better" when the difference intervals of IPS and, with an outcome model, DR all lie
+    above 0, "target_worse" when they all lie below 0, and "cannot_tell" otherwise."""
     data = logged if isinstance(logged, Clusters) else logged.clusters()
     if data.current is None:
         (boot,) = _resample([data.sums], samples, seed)
@@ -276,6 +279,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     # The estimators that weight the rounds, as the warnings name them
     weighted = "IPS, SNIPS and DR" if "DR" in names else "IPS and SNIPS"
     warnings: list[str] = []
+    verdict = None
     if clusters < FEW_CLUSTERS:
         warnings.append(
             f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
@@ -309,6 +313,14 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
                 "value": est[name] - values[name],
                 **_interval(lo, hi, keep),
             }
+        # The primary estimators (METHODS 14.4): IPS and, with the outcome model, DR
+        read = [names.index(name) for name in ("IPS", "DR") if name in names]
+        if (d_low[read] > 0).all():
+            verdict = "target_better"
+        elif (d_high[read] < 0).all():
+            verdict = "target_worse"
+        else:
+            verdict = "cannot_tell"
     if undefined:
         which = "" if current is None else " of the target or the current policy"
         warnings.append(
@@ -317,6 +329,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         )
     if warnings:
         out["warning"] = "; ".join(warnings)
+    if verdict is not None:
+        unreadable = out["inconclusive"] or warnings
+        out = {"verdict": "unreadable" if unreadable else verdict, **out}
     return out
 
 
