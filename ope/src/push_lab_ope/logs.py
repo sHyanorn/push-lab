@@ -17,7 +17,7 @@ import csv
 import json
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from importlib import resources
 from pathlib import Path
@@ -33,6 +33,8 @@ COLUMNS = ("cluster", "reward", "propensity", "target_prob", "q_logged", "q_targ
 # Optional, together: pi_0(a_i | x_i) and q(x_i, pi_0) of the current policy pi_0
 CURRENT = ("current_prob", "q_current")
 EXAMPLE = ("example", "logs.csv")
+# Rounds read before they are added to the sums per cluster
+ROWS = 100_000
 
 
 def _number(text: str, column: str, line: int) -> float:
@@ -45,11 +47,35 @@ def _number(text: str, column: str, line: int) -> float:
     return value
 
 
-def read_logs(path: Path) -> est.Logged:
+def read_logs(path: Path) -> est.Clusters:
     """The rounds of a CSV file whose header names every column of ``COLUMNS``, and both or
-    neither of ``CURRENT``; other columns and blank lines are ignored. Clusters are numbered in
-    the sorted order of their ids."""
-    clusters: list[str] = []
+    neither of ``CURRENT``, summed per cluster as they are read, so memory grows with the
+    number of clusters, not of rounds; other columns and blank lines are ignored. The clusters
+    are in the sorted order of their ids."""
+    ids: dict[str, int] = {}
+    totals: est.FloatArray | None = None
+    weight_sum = square_sum = max_weight = 0.0
+    for clusters, values in _rounds(path, ids):
+        reward, propensity, target, q_logged, q_target, *current = np.array(values).T
+        cluster = np.array(clusters, dtype=np.int64)
+        logged = est.Logged(reward, target / propensity, q_logged, q_target, cluster)
+        if current:
+            logged = replace(logged, current_weight=current[0] / propensity, q_current=current[1])
+        totals = _add(totals, len(ids), cluster, logged.terms())
+        w = logged.weight
+        weight_sum, square_sum = weight_sum + w.sum(), square_sum + (w**2).sum()
+        max_weight = max(max_weight, w.max())
+    if totals is None:
+        raise ValueError(f"{path}: expected at least one round, found none")
+    order = [ids[c] for c in sorted(ids)]
+    return est.Clusters.of(totals[order], weight_sum, square_sum, max_weight)
+
+
+def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[list[float]]]]:
+    """The rounds of ``path``, up to ``ROWS`` at a time: the number of each round's cluster,
+    entered in ``ids`` in the order the clusters first appear, and its values of ``COLUMNS``
+    and ``CURRENT``."""
+    clusters: list[int] = []
     values: list[list[float]] = []
     # utf-8-sig also reads a file that starts with a byte order mark, as spreadsheets write
     with path.open(encoding="utf-8-sig", newline="") as f:
@@ -82,16 +108,32 @@ def read_logs(path: Path) -> est.Logged:
             for c, value in zip(names[1:], row, strict=True):
                 if c in ("target_prob", "current_prob") and not 0 <= value <= 1:
                     raise ValueError(f"line {line}, {c}: expected [0, 1], found {value!r}")
-            clusters.append(cluster_id)
+            clusters.append(ids.setdefault(cluster_id, len(ids)))
             values.append(row)
-    if not values:
-        raise ValueError(f"{path}: expected at least one round, found none")
-    reward, propensity, target, q_logged, q_target, *current = np.array(values).T
-    _, cluster = np.unique(np.array(clusters), return_inverse=True)
-    logged = est.Logged(reward, target / propensity, q_logged, q_target, cluster.astype(np.int64))
-    if current:
-        logged = replace(logged, current_weight=current[0] / propensity, q_current=current[1])
-    return logged
+            if len(values) == ROWS:
+                yield clusters, values
+                clusters, values = [], []
+    if values:
+        yield clusters, values
+
+
+def _add(
+    totals: est.FloatArray | None, k: int, cluster: est.IntArray, terms: est.FloatArray
+) -> est.FloatArray:
+    """``totals`` of ``k`` clusters with the ``terms`` of rounds in ``cluster`` added. Each
+    cluster's total comes first in its new sum, so the totals equal the sums over all rounds in
+    one pass to the last bit."""
+    grown = np.zeros((k, terms.shape[1]))
+    if totals is not None:
+        grown[: len(totals)] = totals
+    present, idx = np.unique(cluster, return_inverse=True)
+    keys = np.concatenate([np.arange(len(present)), idx])
+    sums = [
+        np.bincount(keys, weights=np.concatenate([before, t]))
+        for before, t in zip(grown[present].T, terms.T, strict=True)
+    ]
+    grown[present] = np.stack(sums, axis=1)
+    return grown
 
 
 def main(argv: Sequence[str] | None = None) -> int:

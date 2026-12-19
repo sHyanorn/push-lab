@@ -58,6 +58,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1).
 - A missing column, a row with the wrong number of fields, an empty cluster id, a value that is not a finite number, or a propensity or policy probability outside its range stops the command with a message that names the line or the missing column, and it exits with status 1. The assumptions above are not checked.
 - `--samples` sets the number of bootstrap resamples (default 1000) and `--seed` their seed (default 0).
+- The command adds the rounds to sums per cluster as it reads them, so its memory grows with the number of clusters, not of rounds: a file of 10 million rounds of 1 million users peaks at 0.8 GB, most of it for the resamples.
 
 To compare the target with the policy you run now, the current policy, add two columns in the form of `target_prob` and `q_target`. A file with only one of them stops with an error.
 
@@ -93,9 +94,9 @@ print(estimators.evaluate(logged, samples=1000, seed=0))
 
 Then run it with `python script.py` in the environment where the package is installed.
 
-`estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy. The public interface of version 0.3.0 is:
+`logs.read_logs` returns the rounds summed per cluster as an `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`. `estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays of rounds directly, with integer cluster ids; the keyword arguments `current_weight` (`current_prob / propensity`) and `q_current` add the current policy, and `Logged.clusters()` gives its `Clusters`. The public interface of version 0.3.0 is:
 
-- `push_lab_ope.estimators`: `Logged`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
+- `push_lab_ope.estimators`: `Logged`, `Clusters`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
 - `push_lab_ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
 
 The lab's own package, push-lab, imports its estimators from this package. Its other modules serve the lab's own studies and can change in any version.

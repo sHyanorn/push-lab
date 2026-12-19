@@ -45,18 +45,58 @@ class Logged:
             return None
         return Logged(self.reward, self.current_weight, self.q_logged, self.q_current, self.cluster)
 
-    def sums(self) -> FloatArray:
-        """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
+    def terms(self) -> FloatArray:
+        """Per round the terms that ``clusters`` adds up: [1, w r, w, q_target,
+        w (r - q_logged)] and, with a current policy, the same five for it and 1 where the two
+        policies' weights differ."""
+        w, r = self.weight, self.reward
+        out = [np.ones_like(r), w * r, w, self.q_target, w * (r - self.q_logged)]
+        policy = self.current()
+        if policy is not None:
+            out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
+        return np.stack(out, axis=1)
+
+    def clusters(self) -> Clusters:
+        """The rounds summed per cluster."""
         _, idx = np.unique(self.cluster, return_inverse=True)
         k = int(idx.max()) + 1
-        columns = (
-            np.ones_like(self.reward),
-            self.weight * self.reward,
-            self.weight,
-            self.q_target,
-            self.weight * (self.reward - self.q_logged),
-        )
-        return np.stack([np.bincount(idx, weights=c, minlength=k) for c in columns], axis=1)
+        totals = [np.bincount(idx, weights=t, minlength=k) for t in self.terms().T]
+        w = self.weight
+        return Clusters.of(np.stack(totals, axis=1), w.sum(), (w**2).sum(), w.max())
+
+    def sums(self) -> FloatArray:
+        """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
+        return self.clusters().sums
+
+
+@dataclass(frozen=True)
+class Clusters:
+    """Rounds summed per cluster, in the order of the cluster ids: all that ``evaluate`` reads,
+    so its size grows with the number of clusters, not of rounds. ``sums`` is ``Logged.sums``;
+    ``weight_sum``, ``square_sum`` and ``max_weight`` are the sum, the sum of squares and the
+    largest of the weights; with a current policy, ``current`` is ``Logged.sums`` of that
+    policy and ``differ`` the number of clusters in which the two policies' weights differ in
+    some round."""
+
+    sums: FloatArray
+    weight_sum: float
+    square_sum: float
+    max_weight: float
+    current: FloatArray | None = None
+    differ: int = 0
+
+    @classmethod
+    def of(
+        cls, totals: FloatArray, weight_sum: float, square_sum: float, max_weight: float
+    ) -> Clusters:
+        """From ``Logged.terms`` summed per cluster and the weights' sum, sum of squares and
+        largest value."""
+        sums = np.ascontiguousarray(totals[:, :5])
+        if totals.shape[1] == 5:
+            return cls(sums, weight_sum, square_sum, max_weight)
+        current = np.ascontiguousarray(totals[:, 5:10])
+        differ = int((totals[:, 10] > 0).sum())
+        return cls(sums, weight_sum, square_sum, max_weight, current, differ)
 
 
 def from_sums(totals: FloatArray) -> FloatArray:
@@ -70,7 +110,11 @@ def from_sums(totals: FloatArray) -> FloatArray:
 
 
 def point(logged: Logged) -> dict[str, float]:
-    values = from_sums(logged.sums().sum(axis=0))
+    return _point(logged.sums())
+
+
+def _point(sums: FloatArray) -> dict[str, float]:
+    values = from_sums(sums.sum(axis=0))
     return dict(zip(ESTIMATORS, map(float, values), strict=True))
 
 
@@ -79,12 +123,21 @@ def effective_size(weight: FloatArray) -> float:
     return float(weight.sum() ** 2 / (weight**2).sum()) if (weight**2).sum() > 0 else 0.0
 
 
+def _effective_size(data: Clusters) -> float:
+    """``effective_size`` from the sums of the weights and of their squares."""
+    squares = data.square_sum
+    return float(data.weight_sum**2 / squares) if squares > 0 else 0.0
+
+
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
     """Estimates [sample, estimator] over resamples of clusters with replacement; the outcome
     model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
     resample the same rounds. The resamples depend only on the clusters, ``samples`` and
     ``seed``, so two policies on the same rounds get the same resamples."""
-    sums = logged.sums()
+    return _resample(logged.sums(), samples, seed)
+
+
+def _resample(sums: FloatArray, samples: int, seed: int) -> FloatArray:
     k = len(sums)
     if k < 2:
         raise ValueError(
@@ -101,14 +154,16 @@ def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArr
     return out
 
 
-def evaluate(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
+def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
     """Every estimator with its 95% percentile interval, the number of clusters resampled, the
-    effective sample size and the largest weight. With a current policy in ``logged``, each
-    estimator also gives its value for that policy and the difference target minus current,
-    with a 95% percentile interval over the same resamples."""
-    current = logged.current()
-    boot = bootstrap(logged, samples, seed)
-    return summarize(logged, boot, None if current is None else bootstrap(current, samples, seed))
+    effective sample size and the largest weight, from the rounds or their sums per cluster.
+    With a current policy in ``logged``, each estimator also gives its value for that policy
+    and the difference target minus current, with a 95% percentile interval over the same
+    resamples."""
+    data = logged if isinstance(logged, Clusters) else logged.clusters()
+    boot = _resample(data.sums, samples, seed)
+    current = None if data.current is None else _resample(data.current, samples, seed)
+    return _summarize(data, boot, current)
 
 
 def summarize(
@@ -120,7 +175,11 @@ def summarize(
     none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, or with a
     current policy fewer than ``FEW_CLUSTERS`` clusters in which its weights differ from the
     target's in some round, add a one-line ``warning``."""
-    est = point(logged)
+    return _summarize(logged.clusters(), boot, current)
+
+
+def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> dict[str, object]:
+    est = _point(data.sums)
     draws = boot if current is None else np.hstack([boot, current])
     undefined = int(np.isnan(draws).any(axis=1).sum())
     if undefined:
@@ -134,21 +193,19 @@ def summarize(
         for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
     }
     warnings: list[str] = []
-    clusters = len(np.unique(logged.cluster))
+    clusters = len(data.sums)
     if clusters < FEW_CLUSTERS:
         warnings.append(
             f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
             "can be too narrow"
         )
-    policy = logged.current()
-    if policy is not None and current is not None:
-        differ = len(np.unique(logged.cluster[logged.weight != policy.weight]))
-        if differ < FEW_CLUSTERS:
+    if data.current is not None and current is not None:
+        if data.differ < FEW_CLUSTERS:
             warnings.append(
-                f"{differ} clusters with different weights: difference intervals over fewer "
-                f"than {FEW_CLUSTERS} such clusters can be too narrow"
+                f"{data.differ} clusters with different weights: difference intervals over "
+                f"fewer than {FEW_CLUSTERS} such clusters can be too narrow"
             )
-        values = point(policy)
+        values = _point(data.current)
         d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
         for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
             estimates[name]["current"] = values[name]
@@ -161,10 +218,10 @@ def summarize(
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
         "estimates": estimates,
-        "effective_size": effective_size(logged.weight),
-        "rounds": len(logged.weight),
+        "effective_size": _effective_size(data),
+        "rounds": int(data.sums[:, 0].sum()),
         "clusters": clusters,
-        "max_weight": float(logged.weight.max()),
+        "max_weight": float(data.max_weight),
     }
     if warnings:
         out["warning"] = "; ".join(warnings)

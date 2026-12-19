@@ -1,5 +1,6 @@
 import json
-from dataclasses import replace
+import tracemalloc
+from dataclasses import fields, replace
 from importlib import resources
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -16,13 +17,13 @@ HEADER = list(logs.COLUMNS)
 
 
 def _rounds(
-    n: int = 60, seed: int = 0, current: bool = False
+    n: int = 60, seed: int = 0, current: bool = False, users: int = 12
 ) -> tuple[list[list[str]], est.Logged]:
-    """Rounds of 12 users with a different logging probability in each round, as CSV rows and
-    as the ``Logged`` built from the same numbers; with ``current``, rows and ``Logged`` also
-    carry a current policy."""
+    """Rounds of ``users`` users with a different logging probability in each round, as CSV
+    rows and as the ``Logged`` built from the same numbers; with ``current``, rows and
+    ``Logged`` also carry a current policy."""
     rng = np.random.default_rng(seed)
-    user = rng.integers(0, 12, n)
+    user = rng.integers(0, users, n)
     reward = (rng.random(n) < 0.3).astype(np.float64)
     propensity = rng.uniform(0.05, 1.0, n)
     target = rng.uniform(0.0, 1.0, n)
@@ -34,7 +35,7 @@ def _rounds(
         columns += [current_prob, q_current]
         logged = replace(logged, current_weight=current_prob / propensity, q_current=q_current)
     rows = [
-        [f"user-{u:02d}", *map(repr, values)]
+        [f"user-{u:04d}", *map(repr, values)]
         for u, *values in zip(user.tolist(), *(a.tolist() for a in columns), strict=True)
     ]
     return rows, logged
@@ -47,11 +48,41 @@ def _write(path: Path, header: list[str], rows: list[list[str]]) -> Path:
     return path
 
 
-def test_read_logs_gives_the_rounds_and_weights(tmp_path: Path) -> None:
+def _assert_same(found: est.Clusters, expected: est.Logged) -> None:
+    """``found`` equals the rounds of ``expected`` summed per cluster, to the last bit."""
+    for field in fields(est.Clusters):
+        name = field.name
+        np.testing.assert_array_equal(getattr(found, name), getattr(expected.clusters(), name))
+
+
+def test_read_logs_sums_the_rounds_per_cluster(tmp_path: Path) -> None:
     rows, expected = _rounds()
-    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
-    for field in ("reward", "weight", "q_logged", "q_target", "cluster"):
-        np.testing.assert_array_equal(getattr(logged, field), getattr(expected, field))
+    _assert_same(logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows)), expected)
+
+
+def test_read_logs_holds_a_few_rounds_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 40,000 rounds of 500 users read 1,000 at a time: the memory taken is that of about 1,000
+    # rounds, and the sums are those of all rounds in one pass
+    monkeypatch.setattr(logs, "ROWS", 1_000, raising=False)
+    rows, expected = _rounds(40_000, current=True, users=500)
+    path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
+    tracemalloc.start()
+    try:
+        found = logs.read_logs(path)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 2_000_000
+    # The weights and their squares are summed 1,000 at a time, so only their sums can differ
+    # from one pass, in the last bits
+    clusters = expected.clusters()
+    np.testing.assert_allclose(found.weight_sum, clusters.weight_sum, rtol=1e-12)
+    np.testing.assert_allclose(found.square_sum, clusters.square_sum, rtol=1e-12)
+    _assert_same(
+        replace(found, weight_sum=clusters.weight_sum, square_sum=clusters.square_sum), expected
+    )
 
 
 def test_the_command_prints_evaluate_unchanged(
@@ -72,9 +103,7 @@ def test_the_command_compares_with_the_current_policy(
 ) -> None:
     rows, expected = _rounds(current=True)
     path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
-    logged = logs.read_logs(path)
-    for field in ("current_weight", "q_current"):
-        np.testing.assert_array_equal(getattr(logged, field), getattr(expected, field))
+    _assert_same(logs.read_logs(path), expected)
     assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
     out = capsys.readouterr().out
     assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
@@ -109,23 +138,21 @@ def test_columns_in_any_order_and_extra_columns(tmp_path: Path) -> None:
     order = [5, 0, 3, 1, 4, 2]
     header = [HEADER[i] for i in order] + ["note"]
     shuffled = [[row[i] for i in order] + ["x"] for row in rows]
-    logged = logs.read_logs(_write(tmp_path / "logs.csv", header, shuffled))
-    np.testing.assert_array_equal(logged.weight, expected.weight)
-    np.testing.assert_array_equal(logged.cluster, expected.cluster)
+    _assert_same(logs.read_logs(_write(tmp_path / "logs.csv", header, shuffled)), expected)
 
 
 def test_a_byte_order_mark_is_read(tmp_path: Path) -> None:
     rows, expected = _rounds()
     path = _write(tmp_path / "logs.csv", HEADER, rows)
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-    np.testing.assert_array_equal(logs.read_logs(path).weight, expected.weight)
+    _assert_same(logs.read_logs(path), expected)
 
 
-def test_clusters_are_numbered_in_the_sorted_order_of_their_ids(tmp_path: Path) -> None:
+def test_clusters_are_in_the_sorted_order_of_their_ids(tmp_path: Path) -> None:
     rows = [[c, "1", "0.5", "1", "0.5", "0.5"] for c in ("b", "a 1", "b", "10", "9")]
-    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    found = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
     # Sorted as text: "10" < "9" < "a 1" < "b"
-    np.testing.assert_array_equal(logged.cluster, [3, 2, 3, 0, 1])
+    np.testing.assert_array_equal(found.sums[:, 0], [1, 1, 1, 2])
 
 
 def test_blank_lines_are_skipped(tmp_path: Path) -> None:
@@ -134,13 +161,13 @@ def test_blank_lines_are_skipped(tmp_path: Path) -> None:
     # A blank line after the fourth round and one at the end of the file
     text = path.read_text("utf-8").split("\n")
     path.write_text("\n".join([*text[:5], "", *text[5:]]) + "\n", "utf-8", newline="\n")
-    np.testing.assert_array_equal(logs.read_logs(path).weight, expected.weight)
+    _assert_same(logs.read_logs(path), expected)
 
 
 def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
     rows = [["u", "0", "1", "0", "0", "0"], ["u", "1", "1e-9", "1", "1", "1"]]
-    logged = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
-    np.testing.assert_array_equal(logged.weight, [0 / 1, 1 / 1e-9])
+    found = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    assert found.sums[0, 2] == 0 / 1 + 1 / 1e-9 and found.max_weight == 1 / 1e-9
 
 
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
