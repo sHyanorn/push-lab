@@ -93,6 +93,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D087 | Version 0.2.0: the estimators on logs of your own | Active |
 | D088 | Off-policy intervals need two clusters | Active |
 | D089 | Off-policy difference from the current policy, and a warning under 50 clusters | Active |
+| D090 | The estimators as a package of their own | Active |
+| D091 | Large logs summed per cluster as they are read | Active |
+| D092 | push-lab-ope on PyPI | Active |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -896,4 +899,9 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D091 Large logs summed per cluster as they are read
 - Date: 2026-12-19
 - `push-lab-ope` held every round of a log in memory although the estimates and the cluster bootstrap use only five sums per cluster, so a file of 10 million rounds of 1 million users took a peak of 5.5 GB. `read_logs` now reads 100,000 rounds at a time and adds them to sums per cluster, entering each cluster's running sum before its new rounds so that the sums equal those of one pass to the last bit, and returns the new `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`; `Logged.clusters()` gives the same sums for rounds held in memory. On that file the peak falls to 0.8 GB, most of it for the resamples, the processor time stays at about 150 seconds and the output is the same byte for byte, as it is for 1 million rounds of 100,000 users (0.57 to 0.40 GB). Only the sum of the weights and the sum of their squares, which give `effective_size`, are added 100,000 rounds at a time, so on longer files `effective_size` can differ from one pass in the last bits, within a relative 1e-12; `ope/tests/example.json` and every committed result are unchanged, and the lab's own code, which passes `Logged`, gives the same numbers as before
+- Released as 0.3.0
+
+## D092 push-lab-ope on PyPI
+- Date: 2026-12-19
+- A team had to install `push-lab-ope` from a git URL, which needs Git and gives pip no released versions to choose from or pin. A version tag now also builds the sdist and wheel of `ope/` with uv 0.13.7, checks them with `twine check --strict` and attaches them to the GitHub release, and the job `pypi` of `release.yml` uploads the same files to PyPI through Trusted Publishing, in the environment `pypi` with the `id-token: write` permission only, so the repository holds no PyPI token. `pip install push-lab-ope` is now the install in USAGE.md and the README, and the git URL stays for the code on main. The lab itself, push-lab, stays off PyPI for the reason in D087
 - Released as 0.3.0

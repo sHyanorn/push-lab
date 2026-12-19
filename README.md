@@ -72,10 +72,11 @@ uv run python -m push_lab.data.prepare          # Parquet into data/processed
 uv run python -m push_lab.report.build          # report in site/ and the README numbers
 ```
 
-The off-policy estimators also run on logs of your own, without cloning: they are a package of their own, `push-lab-ope`, which needs Python 3.10 or later and NumPy only. [USAGE.md](USAGE.md) gives the install and the CSV format, and this runs them on a synthetic example:
+The off-policy estimators also run on logs of your own, without cloning: they are a package of their own on PyPI, `push-lab-ope`, which needs Python 3.10 or later and NumPy only. [USAGE.md](USAGE.md) gives the install and the CSV format, and this installs them and runs them on a synthetic example:
 
 ```bash
-uvx --from "git+https://github.com/sHyanorn/push-lab@v0.3.0#subdirectory=ope" push-lab-ope --example
+pip install push-lab-ope
+push-lab-ope --example
 ```
 
 [docs/PIPELINE.md](docs/PIPELINE.md) lists every step of the pipeline with what it reads and writes. The [demo notebook](notebooks/demo.ipynb) recomputes the main summaries from the committed results.

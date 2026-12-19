@@ -5,10 +5,10 @@
 ## Install
 
 ```bash
-pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab@v0.3.0#subdirectory=ope"
+pip install push-lab-ope
 ```
 
-pip calls [Git](https://git-scm.com/) to fetch the package from GitHub and installs it into the current environment, keeping a NumPy of version 1.21.2 or later that is already there. On Linux with Python 3.14 the environment then takes 53 MB, almost all of it NumPy. With [uv](https://docs.astral.sh/uv/), `uv pip install` takes the same argument, and `uvx --from "git+https://github.com/sHyanorn/push-lab@v0.3.0#subdirectory=ope" push-lab-ope` runs the command without installing it into an environment.
+pip installs the package from PyPI into the current environment, keeping a NumPy of version 1.21.2 or later that is already there. On Linux with Python 3.14 the environment then takes 53 MB, almost all of it NumPy. With [uv](https://docs.astral.sh/uv/), `uv pip install push-lab-ope` does the same, and `uvx push-lab-ope` runs the command without installing it into an environment. To install the code on main, which can be ahead of the last release, run `pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"`, which needs [Git](https://git-scm.com/).
 
 ## Run the example
 

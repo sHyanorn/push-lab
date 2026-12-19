@@ -1,7 +1,9 @@
 name: release
 # Creates the GitHub release of a version tag from docs/releases/<tag>.md, after checking that
 # the tag matches the versions in pyproject.toml and ope/pyproject.toml, that it points at a
-# commit of main and that every hash in the notes' pre-registration table matches the history
+# commit of main and that every hash in the notes' pre-registration table matches the history.
+# The release carries the sdist and wheel of push-lab-ope, and the pypi job uploads the same
+# files to PyPI with Trusted Publishing
 on:
   push:
     tags: ["v*"]
@@ -53,7 +55,33 @@ jobs:
             exit 1
           fi
           echo "$rows rows of $notes match the history"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - name: Build push-lab-ope
+        run: |
+          uv build ope --out-dir dist
+          uvx twine@7.0.0 check --strict dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "push-lab ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "push-lab ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
+
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
