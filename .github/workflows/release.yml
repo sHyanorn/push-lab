@@ -2,9 +2,10 @@ name: release
 # Releases a version tag: checks that the tag matches the versions in pyproject.toml and
 # ope/pyproject.toml, that it points at a commit of main and that every hash in the notes'
 # pre-registration table of docs/releases/<tag>.md matches the history; builds the sdist and
-# wheel of push-lab-ope once and runs the example from the installed wheel; uploads them to
-# PyPI with Trusted Publishing; and only then creates the GitHub release with the same files
-# and the notes, which say the package is on PyPI
+# wheel of push-lab-ope once, runs the example and then the package's tests from the installed
+# wheel and the example from the installed sdist; uploads them to PyPI with Trusted Publishing;
+# and only then creates the GitHub release with the same files and the notes, which say the
+# package is on PyPI
 on:
   push:
     tags: ["v*"]
@@ -62,13 +63,23 @@ jobs:
         run: |
           uv build ope --out-dir dist
           uvx twine@7.0.0 check --strict dist/*
-      - name: Run the example from the installed wheel
+      - name: Run the example and the tests from the installed wheel
         run: |
           uv venv --python 3.14 "$RUNNER_TEMP/wheel"
           uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl
           cd "$(mktemp -d)"
           uv run --no-project --python "$RUNNER_TEMP/wheel" push-lab-ope --example > output.json
           uv run --no-project --python "$RUNNER_TEMP/wheel" python "$GITHUB_WORKSPACE/ope/tests/compare_example.py" output.json "$GITHUB_WORKSPACE/ope/tests/example.json"
+          uv pip install --python "$RUNNER_TEMP/wheel" pytest==9.2.0
+          cd "$GITHUB_WORKSPACE/ope"
+          uv run --no-project --python "$RUNNER_TEMP/wheel" python -m pytest
+      - name: Run the example from the installed sdist
+        run: |
+          uv venv --python 3.14 "$RUNNER_TEMP/sdist"
+          uv pip install --python "$RUNNER_TEMP/sdist" dist/*.tar.gz
+          cd "$(mktemp -d)"
+          uv run --no-project --python "$RUNNER_TEMP/sdist" push-lab-ope --example > output.json
+          uv run --no-project --python "$RUNNER_TEMP/sdist" python "$GITHUB_WORKSPACE/ope/tests/compare_example.py" output.json "$GITHUB_WORKSPACE/ope/tests/example.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
