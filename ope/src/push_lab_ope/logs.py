@@ -5,9 +5,10 @@ and prints ``estimators.evaluate`` as JSON: DM, IPS, SNIPS and DR with 95% perce
 intervals over resamples of whole clusters, the inconclusive flag, the number of clusters, the
 effective sample size and the largest weight. With the columns of ``CURRENT`` it adds each
 estimator's value for the current policy and the difference target minus current with its
-interval. Logs with fewer than two clusters give no intervals and stop with an error; fewer
-than 50, fewer than 50 in which the two policies' weights differ, or an effective sample size
-below 50 add a warning, also printed to stderr. The weight of a round is
+interval, and that policy's effective sample size and largest weight. Logs with fewer than two
+clusters give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two
+policies' weights differ, or an effective sample size below 50 for either policy add a warning,
+also printed to stderr. The weight of a round is
 ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
@@ -57,7 +58,7 @@ def read_logs(path: Path) -> est.Clusters:
     are in the sorted order of their ids."""
     ids: dict[str, int] = {}
     totals: est.FloatArray | None = None
-    weight_sum = square_sum = max_weight = 0.0
+    weights: est.FloatArray | None = None
     for clusters, values in _rounds(path, ids):
         reward, propensity, target, q_logged, q_target, *current = np.array(values).T
         cluster = np.array(clusters, dtype=np.int64)
@@ -65,13 +66,15 @@ def read_logs(path: Path) -> est.Clusters:
         if current:
             logged = replace(logged, current_weight=current[0] / propensity, q_current=current[1])
         totals = _add(totals, len(ids), cluster, logged.terms())
-        w = logged.weight
-        weight_sum, square_sum = weight_sum + w.sum(), square_sum + (w**2).sum()
-        max_weight = max(max_weight, w.max())
-    if totals is None:
+        w = logged.weights()
+        if weights is not None:
+            w[:, :2] += weights[:, :2]
+            w[:, 2] = np.maximum(w[:, 2], weights[:, 2])
+        weights = w
+    if totals is None or weights is None:
         raise ValueError(f"{path}: expected at least one round, found none")
     order = [ids[c] for c in sorted(ids)]
-    return est.Clusters.of(totals[order], weight_sum, square_sum, max_weight)
+    return est.Clusters.of(totals[order], weights)
 
 
 def _rounds(path: Path, ids: dict[str, int]) -> Iterator[tuple[list[int], list[list[float]]]]:

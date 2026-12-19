@@ -136,6 +136,26 @@ def test_estimators_on_a_hand_example() -> None:
     assert est.point(logged) == pytest.approx({"DM": 0.5, "IPS": 1.0, "SNIPS": 0.8, "DR": 0.875})
 
 
+def test_the_current_policy_on_a_hand_example() -> None:
+    logged = est.Logged(
+        reward=np.array([1.0, 0.0]),
+        weight=np.array([2.0, 0.5]),
+        q_logged=np.array([0.5, 0.5]),
+        q_target=np.array([0.6, 0.4]),
+        cluster=np.arange(2),
+        current_weight=np.array([0.5, 1.0]),
+        q_current=np.array([0.2, 0.3]),
+    )
+    out: Any = est.evaluate(logged, samples=50)
+    # DM 0.25; IPS (0.5 + 0) / 2; SNIPS 0.5 / 1.5; DR 0.25 + (0.5 * 0.5 + 1 * -0.5) / 2
+    current = {name: e["current"] for name, e in out["estimates"].items()}
+    assert current == pytest.approx({"DM": 0.25, "IPS": 0.25, "SNIPS": 1 / 3, "DR": 0.125})
+    # Effective sizes 2.5^2 / (4 + 0.25) and 1.5^2 / (0.25 + 1)
+    assert out["effective_size"] == pytest.approx(6.25 / 4.25)
+    assert out["current_effective_size"] == pytest.approx(1.8)
+    assert out["max_weight"] == 2.0 and out["current_max_weight"] == 1.0
+
+
 HELPED = 0.3
 
 
@@ -253,3 +273,25 @@ def test_an_effective_size_below_50_carries_a_warning() -> None:
     alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
     out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=50)
     assert 50 < out["effective_size"] < 60 and "warning" not in out
+
+
+def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -> None:
+    # As above, but the round logged with propensity 1e-9 is one the current policy chose. The
+    # target's weights are all 2, so only the current policy's effective size is about 1, and the
+    # two policies' weights differ in all 61 clusters
+    n = 61
+    current = np.ones(n)
+    current[0] = 1 / 1e-9
+    reward = np.zeros(n)
+    reward[0] = 1.0
+    half = np.full(n, 0.5)
+    logged = est.Logged(
+        reward, np.full(n, 2.0), half, half, np.arange(n), current_weight=current, q_current=half
+    )
+    out: Any = est.evaluate(logged, samples=50)
+    assert out["effective_size"] == pytest.approx(61) and out["current_effective_size"] < 1.01
+    assert out["current_max_weight"] == 1 / 1e-9
+    assert out["warning"] == (
+        "effective sample size of the current policy 1: below 50, a few rounds with large "
+        "weights decide its IPS, SNIPS and DR and the differences"
+    )

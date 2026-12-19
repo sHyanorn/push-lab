@@ -49,11 +49,17 @@ def _write(path: Path, header: list[str], rows: list[list[str]]) -> Path:
     return path
 
 
-def _assert_same(found: est.Clusters, expected: est.Logged) -> None:
-    """``found`` equals the rounds of ``expected`` summed per cluster, to the last bit."""
+def _assert_same(found: est.Clusters, expected: est.Logged | est.Clusters) -> None:
+    """``found`` equals the rounds of ``expected`` summed per cluster, those of the current
+    policy included, to the last bit."""
+    if isinstance(expected, est.Logged):
+        expected = expected.clusters()
     for field in fields(est.Clusters):
-        name = field.name
-        np.testing.assert_array_equal(getattr(found, name), getattr(expected.clusters(), name))
+        a, b = getattr(found, field.name), getattr(expected, field.name)
+        if isinstance(b, est.Clusters):
+            _assert_same(a, b)
+        else:
+            np.testing.assert_array_equal(a, b)
 
 
 def test_read_logs_sums_the_rounds_per_cluster(tmp_path: Path) -> None:
@@ -77,13 +83,22 @@ def test_read_logs_holds_a_few_rounds_at_a_time(
         tracemalloc.stop()
     assert peak < 2_000_000
     # The weights and their squares are summed 1,000 at a time, so only their sums can differ
-    # from one pass, in the last bits
+    # from one pass, in the last bits, for both policies
     clusters = expected.clusters()
-    np.testing.assert_allclose(found.weight_sum, clusters.weight_sum, rtol=1e-12)
-    np.testing.assert_allclose(found.square_sum, clusters.square_sum, rtol=1e-12)
-    _assert_same(
-        replace(found, weight_sum=clusters.weight_sum, square_sum=clusters.square_sum), expected
+    assert found.current is not None and clusters.current is not None
+    for a, b in ((found, clusters), (found.current, clusters.current)):
+        np.testing.assert_allclose(a.weight_sum, b.weight_sum, rtol=1e-12)
+        np.testing.assert_allclose(a.square_sum, b.square_sum, rtol=1e-12)
+    current = clusters.current
+    found = replace(
+        found,
+        weight_sum=clusters.weight_sum,
+        square_sum=clusters.square_sum,
+        current=replace(
+            found.current, weight_sum=current.weight_sum, square_sum=current.square_sum
+        ),
     )
+    _assert_same(found, clusters)
 
 
 def test_the_command_prints_evaluate_unchanged(

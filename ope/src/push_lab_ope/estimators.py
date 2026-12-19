@@ -3,7 +3,7 @@ difference from a current policy on the same resamples (D089)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -58,13 +58,19 @@ class Logged:
             out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
         return np.stack(out, axis=1)
 
+    def weights(self) -> FloatArray:
+        """The sum, the sum of squares and the largest of the weights, a row for the target and,
+        with a current policy, one for it."""
+        policy = self.current()
+        rows = [self.weight] if policy is None else [self.weight, policy.weight]
+        return np.array([[w.sum(), (w**2).sum(), w.max()] for w in rows])
+
     def clusters(self) -> Clusters:
         """The rounds summed per cluster."""
         _, idx = np.unique(self.cluster, return_inverse=True)
         k = int(idx.max()) + 1
         totals = [np.bincount(idx, weights=t, minlength=k) for t in self.terms().T]
-        w = self.weight
-        return Clusters.of(np.stack(totals, axis=1), w.sum(), (w**2).sum(), w.max())
+        return Clusters.of(np.stack(totals, axis=1), self.weights())
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
@@ -76,7 +82,7 @@ class Clusters:
     """Rounds summed per cluster, in the order of the cluster ids: all that ``evaluate`` reads,
     so its size grows with the number of clusters, not of rounds. ``sums`` is ``Logged.sums``;
     ``weight_sum``, ``square_sum`` and ``max_weight`` are the sum, the sum of squares and the
-    largest of the weights; with a current policy, ``current`` is ``Logged.sums`` of that
+    largest of the weights; with a current policy, ``current`` is the ``Clusters`` of that
     policy and ``differ`` the number of clusters in which the two policies' weights differ in
     some round."""
 
@@ -84,21 +90,20 @@ class Clusters:
     weight_sum: float
     square_sum: float
     max_weight: float
-    current: FloatArray | None = None
+    current: Clusters | None = None
     differ: int = 0
 
     @classmethod
-    def of(
-        cls, totals: FloatArray, weight_sum: float, square_sum: float, max_weight: float
-    ) -> Clusters:
-        """From ``Logged.terms`` summed per cluster and the weights' sum, sum of squares and
-        largest value."""
-        sums = np.ascontiguousarray(totals[:, :5])
+    def of(cls, totals: FloatArray, weights: FloatArray) -> Clusters:
+        """From ``Logged.terms`` summed per cluster and ``Logged.weights``."""
+
+        def policy(i: int) -> Clusters:
+            total, squares, largest = map(float, weights[i])
+            return cls(np.ascontiguousarray(totals[:, 5 * i : 5 * i + 5]), total, squares, largest)
+
         if totals.shape[1] == 5:
-            return cls(sums, weight_sum, square_sum, max_weight)
-        current = np.ascontiguousarray(totals[:, 5:10])
-        differ = int((totals[:, 10] > 0).sum())
-        return cls(sums, weight_sum, square_sum, max_weight, current, differ)
+            return policy(0)
+        return replace(policy(0), current=policy(1), differ=int((totals[:, 10] > 0).sum()))
 
 
 def from_sums(totals: FloatArray) -> FloatArray:
@@ -165,12 +170,12 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     effective sample size and the largest weight, from the rounds or their sums per cluster.
     With a current policy in ``logged``, each estimator also gives its value for that policy
     and the difference target minus current, with a 95% percentile interval over the same
-    resamples."""
+    resamples, and the output gives that policy's effective sample size and largest weight."""
     data = logged if isinstance(logged, Clusters) else logged.clusters()
     if data.current is None:
         (boot,) = _resample([data.sums], samples, seed)
         return _summarize(data, boot, None)
-    boot, current = _resample([data.sums, data.current], samples, seed)
+    boot, current = _resample([data.sums, data.current.sums], samples, seed)
     return _summarize(data, boot, current)
 
 
@@ -181,9 +186,9 @@ def summarize(
     and, for a current policy, ``current`` from ``bootstrap`` of ``logged.current()`` with the
     same ``samples`` and ``seed``. Every resample must give every estimator a value; SNIPS has
     none where the resampled weights sum to 0. Fewer than ``FEW_CLUSTERS`` clusters, an
-    effective sample size below ``FEW_EFFECTIVE``, or with a current policy fewer than
-    ``FEW_CLUSTERS`` clusters in which its weights differ from the target's in some round, add
-    a one-line ``warning``."""
+    effective sample size below ``FEW_EFFECTIVE`` of the target or the current policy, or with
+    a current policy fewer than ``FEW_CLUSTERS`` clusters in which its weights differ from the
+    target's in some round, add a one-line ``warning``."""
     return _summarize(logged.clusters(), boot, current)
 
 
@@ -201,34 +206,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         name: {"value": est[name], "ci_low": float(lo), "ci_high": float(hi)}
         for name, lo, hi in zip(ESTIMATORS, low, high, strict=True)
     }
-    warnings: list[str] = []
-    clusters = len(data.sums)
-    if clusters < FEW_CLUSTERS:
-        warnings.append(
-            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
-            "can be too narrow"
-        )
-    size = _effective_size(data)
-    if size < FEW_EFFECTIVE:
-        warnings.append(
-            f"effective sample size {size:.4g}: below {FEW_EFFECTIVE}, a few rounds with large "
-            "weights decide IPS, SNIPS and DR"
-        )
-    if data.current is not None and current is not None:
-        if data.differ < FEW_CLUSTERS:
-            warnings.append(
-                f"{data.differ} clusters with different weights: difference intervals over "
-                f"fewer than {FEW_CLUSTERS} such clusters can be too narrow"
-            )
-        values = _point(data.current)
-        d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
-        for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
-            estimates[name]["current"] = values[name]
-            estimates[name]["difference"] = {
-                "value": est[name] - values[name],
-                "ci_low": float(lo),
-                "ci_high": float(hi),
-            }
+    clusters, size = len(data.sums), _effective_size(data)
     out: dict[str, object] = {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
         "inconclusive": bool(low.max() > high.min()),
@@ -238,6 +216,41 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "clusters": clusters,
         "max_weight": float(data.max_weight),
     }
+    warnings: list[str] = []
+    if clusters < FEW_CLUSTERS:
+        warnings.append(
+            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
+            "can be too narrow"
+        )
+    if size < FEW_EFFECTIVE:
+        warnings.append(
+            f"effective sample size {size:.4g}: below {FEW_EFFECTIVE}, a few rounds with large "
+            "weights decide IPS, SNIPS and DR"
+        )
+    if data.current is not None and current is not None:
+        current_size = _effective_size(data.current)
+        out["current_effective_size"] = current_size
+        out["current_max_weight"] = float(data.current.max_weight)
+        if current_size < FEW_EFFECTIVE:
+            warnings.append(
+                f"effective sample size of the current policy {current_size:.4g}: below "
+                f"{FEW_EFFECTIVE}, a few rounds with large weights decide its IPS, SNIPS and DR "
+                "and the differences"
+            )
+        if data.differ < FEW_CLUSTERS:
+            warnings.append(
+                f"{data.differ} clusters with different weights: difference intervals over "
+                f"fewer than {FEW_CLUSTERS} such clusters can be too narrow"
+            )
+        values = _point(data.current.sums)
+        d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
+        for name, lo, hi in zip(ESTIMATORS, d_low, d_high, strict=True):
+            estimates[name]["current"] = values[name]
+            estimates[name]["difference"] = {
+                "value": est[name] - values[name],
+                "ci_low": float(lo),
+                "ci_high": float(hi),
+            }
     if warnings:
         out["warning"] = "; ".join(warnings)
     return out
