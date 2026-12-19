@@ -174,6 +174,22 @@ def test_cluster_bootstrap_resamples_whole_clusters() -> None:
     assert est.evaluate(logged, samples=200)["clusters"] == 2
 
 
+def test_each_cluster_is_drawn_once_per_resample_on_average() -> None:
+    # Ten clusters of one round with weight 1: with the reward 1 in cluster j alone, ten times a
+    # resample's IPS is the number of times it drew cluster j
+    k, ips = 10, est.ESTIMATORS.index("IPS")
+    draws = np.stack(
+        [
+            k * est.bootstrap(est.Logged(row, np.ones(k), None, None, np.arange(k)))[:, ips]
+            for row in np.eye(k)
+        ],
+        axis=1,
+    )
+    np.testing.assert_allclose(draws.sum(axis=1), k)
+    # Each count is binomial(10, 0.1), so over 1,000 resamples its mean is 1 within about 0.03
+    assert np.abs(draws.mean(axis=0) - 1).max() < 0.15
+
+
 def test_one_cluster_gives_no_interval() -> None:
     # Two rounds of one user with rewards 0 and 1: every resample draws that user, so each
     # interval would be the point estimate
@@ -212,6 +228,12 @@ def test_a_resample_without_weight_stops_the_intervals() -> None:
     assert 0 < missing < 200
     with pytest.raises(ValueError, match=f"found {missing} of 200"):
         est.summarize(logged, boot)
+    # The same resamples stop the intervals when that weight is the current policy's and the
+    # target's weights are all 1
+    ones = np.ones(20)
+    paired = est.Logged(ones, ones, zeros, zeros, np.arange(20), weight, zeros)
+    with pytest.raises(ValueError, match=f"found {missing} of 200"):
+        est.evaluate(paired, samples=200, seed=0)
 
 
 def test_estimators_on_a_hand_example() -> None:
