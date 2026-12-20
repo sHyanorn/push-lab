@@ -197,6 +197,13 @@ def test_evaluate_needs_100_resamples() -> None:
     assert est.evaluate(logged, samples=100)["clusters"] == 100
 
 
+def test_evaluate_needs_a_seed_of_0_or_more() -> None:
+    # A seed of -1 stopped it with "expected non-negative integer", which named no argument
+    logged, _ = _world(100, 0, exact_q=False)
+    with pytest.raises(ValueError, match=r"^seed: expected 0 or more, found -1$"):
+        est.evaluate(logged, seed=-1)
+
+
 @pytest.mark.filterwarnings("error")
 def test_sums_too_large_for_finite_estimates_are_refused() -> None:
     # A reward of 1e308 with a weight of 3 gave an IPS of Infinity after a RuntimeWarning

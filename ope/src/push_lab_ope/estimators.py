@@ -236,6 +236,8 @@ def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatAr
         raise ValueError(
             f"the intervals resample whole clusters: expected at least 2 clusters, found {k}"
         )
+    if seed < 0:
+        raise ValueError(f"seed: expected 0 or more, found {seed}")
     rng = np.random.default_rng(seed)
     out = [np.empty((samples, len(ESTIMATORS) + 1)) for _ in tables]
     chunk = max(1, min(CHUNK, CELLS // k))
@@ -258,7 +260,7 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     weight and a ``verdict``: "unreadable" when the estimate is inconclusive or carries a
     warning, else "target_better" when the difference intervals of IPS and, with an outcome
     model, DR all lie above 0, "target_worse" when they all lie below 0, and "cannot_tell"
-    otherwise. ``samples`` below ``MIN_SAMPLES`` stops it with an error."""
+    otherwise. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()

@@ -28,7 +28,6 @@ ACTIONS = 3
 ACTIVE = 0.5
 VISIT = np.array([[0.10, 0.14, 0.12], [0.40, 0.42, 0.48]])
 TRUE_VALUE = float(ACTIVE * VISIT[1, 2] + (1 - ACTIVE) * VISIT[0, 1])
-CURRENT_VALUE = float(ACTIVE * VISIT[1, 1] + (1 - ACTIVE) * VISIT[0, 1])
 SEED = 20261213
 ROOT = Path(__file__).resolve().parents[1]
 CSV = ROOT / "src" / "push_lab_ope" / "example" / "logs.csv"
