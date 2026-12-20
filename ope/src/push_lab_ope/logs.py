@@ -102,8 +102,12 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
         totals = _add(totals, len(ids), logged.cluster, logged.terms())
         w = logged.weights()
         if weights is not None:
+            largest = np.maximum(w[:, 2], weights[:, 2])
+            # The sums of squares to the scale of the largest weight of both
+            for x in (w, weights):
+                x[:, 1] *= (est.scale(x[:, 2]) / est.scale(largest)) ** 2
             w[:, :2] += weights[:, :2]
-            w[:, 2] = np.maximum(w[:, 2], weights[:, 2])
+            w[:, 2] = largest
         weights = w
     if totals is None or weights is None:
         raise ValueError(f"{path}: expected at least one round, found none")

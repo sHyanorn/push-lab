@@ -100,11 +100,11 @@ class Logged:
         return np.array(out).T
 
     def weights(self) -> FloatArray:
-        """The sum, the sum of squares and the largest of the weights, a row for the target and,
-        with a current policy, one for it."""
+        """The sum of the weights, the sum of their squares in units of ``scale`` of the largest
+        squared, and the largest, a row for the target and, with a current policy, one for it."""
         policy = self.current()
         rows = [self.weight] if policy is None else [self.weight, policy.weight]
-        return np.array([[w.sum(), (w**2).sum(), w.max()] for w in rows])
+        return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
 
     def clusters(self) -> Clusters:
         """The rounds summed per cluster."""
@@ -129,10 +129,10 @@ def _refuse(name: str, values: FloatArray, bad: npt.NDArray[np.bool_], expected:
 class Clusters:
     """Rounds summed per cluster, in the order of the cluster ids: all that ``evaluate`` reads,
     so its size grows with the number of clusters, not of rounds. ``sums`` is ``Logged.sums``;
-    ``weight_sum``, ``square_sum`` and ``max_weight`` are the sum, the sum of squares and the
-    largest of the weights; with a current policy, ``current`` is the ``Clusters`` of that
-    policy and ``differ`` the number of clusters in which the two policies' weights differ in
-    some round."""
+    ``weight_sum``, ``square_sum`` and ``max_weight`` are the sum of the weights, the sum of
+    their squares in units of ``scale(max_weight)`` squared, which keeps it a finite number, and
+    the largest; with a current policy, ``current`` is the ``Clusters`` of that policy and
+    ``differ`` the number of clusters in which the two policies' weights differ in some round."""
 
     sums: FloatArray
     weight_sum: float
@@ -186,10 +186,16 @@ def effective_size(weight: FloatArray) -> float:
     return float(weight.sum() ** 2 / (weight**2).sum()) if (weight**2).sum() > 0 else 0.0
 
 
+def scale(largest: npt.ArrayLike) -> FloatArray:
+    """The power of 2 next above ``largest``: weights divided by that of the largest weight are
+    below 1, so their squares add up to a finite number, and the division is exact."""
+    return np.ldexp(1.0, np.frexp(largest)[1])
+
+
 def _effective_size(data: Clusters) -> float:
     """``effective_size`` from the sums of the weights and of their squares."""
-    squares = data.square_sum
-    return float(data.weight_sum**2 / squares) if squares > 0 else 0.0
+    squares, unit = data.square_sum, float(scale(data.max_weight))
+    return float((data.weight_sum / unit) ** 2 / squares) if squares > 0 else 0.0
 
 
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:

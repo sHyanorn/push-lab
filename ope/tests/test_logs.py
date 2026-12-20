@@ -412,6 +412,38 @@ def test_the_command_refuses_a_weight_whose_square_is_not_finite(
         assert err == f"push-lab-ope: line 32, propensity: {SQUARE}, found {propensity}\n"
 
 
+def _example(path: Path, **columns: str) -> Path:
+    """The example logs with ``columns`` set to these values on lines 32 and 33, two rounds of
+    one user."""
+    text = resources.files("push_lab_ope").joinpath(*logs.EXAMPLE).read_text("utf-8")
+    lines = text.splitlines()
+    header = lines[0].split(",")
+    for i in (31, 32):
+        fields = lines[i].split(",")
+        for name, value in columns.items():
+            fields[header.index(name)] = value
+        lines[i] = ",".join(fields)
+    path.write_text("\n".join(lines) + "\n", "utf-8")
+    return path
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("columns", "key"),
+    [
+        ({"target_prob": "1.0"}, "effective_size"),
+        ({"target_prob": "0.0", "current_prob": "1.0"}, "current_effective_size"),
+    ],
+)
+def test_the_command_gives_the_effective_size_of_weights_whose_squares_add_up_beyond_floats(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], columns: dict[str, str], key: str
+) -> None:
+    # Two propensities of 1e-154 give weights of 1e154, whose squares are finite but add up to
+    # more than the largest float: the command stopped with an OverflowError traceback
+    assert logs.main([str(_example(tmp_path / "logs.csv", propensity="1e-154", **columns))]) == 0
+    assert json.loads(capsys.readouterr().out)[key] == pytest.approx(2.0)
+
+
 def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
