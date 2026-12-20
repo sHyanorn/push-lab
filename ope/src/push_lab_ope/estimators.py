@@ -13,6 +13,9 @@ IntArray = npt.NDArray[np.int64]
 
 ESTIMATORS = ("DM", "IPS", "SNIPS", "DR")
 SAMPLES = 1_000
+# Fewest resamples ``evaluate`` takes: with fewer, the 2.5% and 97.5% percentiles rest on a few
+# resamples each, and one resample gave an interval of a single value
+MIN_SAMPLES = 100
 CHUNK = 100
 # Cap on resample counts held at once (rows x clusters)
 CELLS = 20_000_000
@@ -34,7 +37,9 @@ class Logged:
     pi_0 that the target is compared with, and ``q_current``, given with it exactly when
     ``q_target`` is, q(x_i, pi_0). Every array given has one dimension and the length of
     ``reward``, every one but ``cluster`` holds finite numbers, and the weights are 0 or more;
-    otherwise the constructor stops with an error that names the field."""
+    otherwise the constructor stops with an error that names the field. Arrays are read by
+    position, so a pandas Series is read in its order whatever its index; a list stops it with a
+    TypeError."""
 
     reward: FloatArray
     weight: FloatArray
@@ -57,6 +62,10 @@ class Logged:
             name, values = field.name, getattr(self, field.name)
             if values is None:
                 continue
+            if not hasattr(values, "__array__"):
+                raise TypeError(f"{name}: expected a NumPy array, found {type(values).__name__}")
+            values = np.asarray(values)
+            object.__setattr__(self, name, values)
             if np.ndim(values) != 1:
                 raise ValueError(f"{name}: expected one dimension, found {np.ndim(values)}")
             if len(values) != len(self.reward):
@@ -221,7 +230,10 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     resamples, and the output gives that policy's effective sample size and largest weight and
     a ``verdict``: "unreadable" when the estimate is inconclusive or carries a warning, else
     "target_better" when the difference intervals of IPS and, with an outcome model, DR all lie
-    above 0, "target_worse" when they all lie below 0, and "cannot_tell" otherwise."""
+    above 0, "target_worse" when they all lie below 0, and "cannot_tell" otherwise. ``samples``
+    below ``MIN_SAMPLES`` stops it with an error."""
+    if samples < MIN_SAMPLES:
+        raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
     if data.current is None:
         (boot,) = _resample([data.sums], samples, seed)

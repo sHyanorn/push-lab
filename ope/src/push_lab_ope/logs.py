@@ -49,9 +49,6 @@ ROWS = 100_000
 BLOCK = 10_000
 # Largest weight whose square is a finite number, as the effective sample size needs
 LARGEST = math.sqrt(sys.float_info.max)
-# Fewest resamples the command takes: with fewer, the 2.5% and 97.5% percentiles rest on a few
-# resamples each, and one resample gave an interval of a single value
-SAMPLES = 100
 
 
 def _number(text: str, column: str, line: int) -> float:
@@ -331,8 +328,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     args = parser.parse_args(argv)
-    if args.samples < SAMPLES:
-        parser.error(f"--samples: expected at least {SAMPLES}, found {args.samples}")
+    if args.samples < est.MIN_SAMPLES:
+        parser.error(f"--samples: expected at least {est.MIN_SAMPLES}, found {args.samples}")
+    if args.seed < 0:
+        parser.error(f"--seed: expected 0 or more, found {args.seed}")
     try:
         if args.example:
             with resources.as_file(resources.files("push_lab_ope").joinpath(*EXAMPLE)) as path:

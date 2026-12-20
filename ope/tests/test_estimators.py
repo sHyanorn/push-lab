@@ -164,6 +164,38 @@ def test_logged_refuses_arrays_it_cannot_evaluate(
         est.Logged(**good | {field: value})
 
 
+def test_logged_reads_a_series_by_position() -> None:
+    pd = pytest.importorskip("pandas")
+    # The error read a Series by label, so the weight -1.0 at position 3 was reported as the 2.0
+    # labelled 3; and a reward and a weight whose labels run in opposite orders were multiplied
+    # label by label, which gave an IPS of 0.285 in place of 0.408
+    weight = pd.Series([2.0, 1.0, 1.0, -1.0], index=[3, 2, 1, 0])
+    with pytest.raises(ValueError, match=r"^weight: expected 0 or more, found -1.0 at index 3$"):
+        est.Logged(np.ones(4), weight, None, None, np.arange(4))
+    logged, _ = _world(100, 0, exact_q=False)
+    series = replace(
+        logged,
+        reward=pd.Series(logged.reward, index=np.arange(100)[::-1]),
+        weight=pd.Series(logged.weight),
+    )
+    assert est.point(series) == est.point(logged)
+
+
+def test_logged_refuses_a_list() -> None:
+    # A list stopped it with "'<' not supported between instances of 'list' and 'int'"
+    with pytest.raises(TypeError, match=r"^weight: expected a NumPy array, found list$"):
+        weight = [1.0, 1.0, 1.0, 1.0]
+        est.Logged(np.ones(4), weight, None, None, np.arange(4))  # type: ignore[arg-type]
+
+
+def test_evaluate_needs_100_resamples() -> None:
+    # The command refused --samples 99, while evaluate gave intervals from any number
+    logged, _ = _world(100, 0, exact_q=False)
+    with pytest.raises(ValueError, match=r"^samples: expected at least 100, found 99$"):
+        est.evaluate(logged, samples=99)
+    assert est.evaluate(logged, samples=100)["clusters"] == 100
+
+
 def test_cluster_bootstrap_resamples_whole_clusters() -> None:
     # Two clusters with constant rewards 0 and 1: every resample mean is 0, 0.5 or 1
     r = np.array([0.0, 0.0, 1.0, 1.0])
@@ -203,7 +235,7 @@ def test_one_cluster_gives_no_interval() -> None:
 
 def test_report_fields() -> None:
     logged, _ = _world(500, 3, exact_q=False)
-    out: Any = est.evaluate(logged, samples=50)
+    out: Any = est.evaluate(logged, samples=100)
     assert set(out["estimates"]) == set(est.ESTIMATORS)
     assert out["rounds"] == 500
     assert out["clusters"] == 500
@@ -290,7 +322,7 @@ def test_the_current_policy_on_a_hand_example() -> None:
         current_weight=np.array([0.5, 1.0]),
         q_current=np.array([0.2, 0.3]),
     )
-    out: Any = est.evaluate(logged, samples=50)
+    out: Any = est.evaluate(logged, samples=100)
     # DM 0.25; IPS (0.5 + 0) / 2; SNIPS 0.5 / 1.5; DR 0.25 + (0.5 * 0.5 + 1 * -0.5) / 2
     current = {name: e["current"] for name, e in out["estimates"].items()}
     assert current == pytest.approx({"DM": 0.25, "IPS": 0.25, "SNIPS": 1 / 3, "DR": 0.125})
@@ -477,7 +509,7 @@ def test_fewer_than_50_clusters_carry_a_warning() -> None:
         r = np.random.default_rng(clusters).random(2 * clusters)
         half = np.full(2 * clusters, 0.5)
         logged = est.Logged(r, np.ones(2 * clusters), half, half, np.arange(2 * clusters) // 2)
-        out: Any = est.evaluate(logged, samples=50)
+        out: Any = est.evaluate(logged, samples=100)
         assert out["clusters"] == clusters
         if clusters < 50:
             assert out["warning"].startswith("49 clusters: ")
@@ -510,21 +542,21 @@ def test_an_effective_size_below_50_carries_a_warning() -> None:
     reward = np.zeros(n)
     reward[0] = 1.0
     half = np.full(n, 0.5)
-    out: Any = est.evaluate(est.Logged(reward, weight, half, half, np.arange(n)), samples=50)
+    out: Any = est.evaluate(est.Logged(reward, weight, half, half, np.arange(n)), samples=100)
     assert out["effective_size"] < 1.01 and "clusters" not in out["warning"]
     assert out["warning"] == (
         "effective sample size 1: below 50, a few rounds with large weights decide IPS, SNIPS "
         "and DR"
     )
     # Without an outcome model the warning names the two estimators given
-    out = est.evaluate(est.Logged(reward, weight, None, None, np.arange(n)), samples=50)
+    out = est.evaluate(est.Logged(reward, weight, None, None, np.arange(n)), samples=100)
     assert set(out["estimates"]) == {"IPS", "SNIPS"}
     assert out["warning"] == (
         "effective sample size 1: below 50, a few rounds with large weights decide IPS and SNIPS"
     )
     # Weights of 1 and 2 alternating over 61 rounds: an effective size of 54.9, no warning
     alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
-    out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=50)
+    out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=100)
     assert 50 < out["effective_size"] < 60 and "warning" not in out
     # 40 weights of 2.5 among 100 rounds: an effective size of 100^2 / (40 * 2.5^2) = 40
     weight = np.where(np.arange(100) < 40, 2.5, 0.0)
@@ -558,7 +590,7 @@ def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -
     logged = est.Logged(
         reward, np.full(n, 2.0), half, half, np.arange(n), current_weight=current, q_current=half
     )
-    out: Any = est.evaluate(logged, samples=50)
+    out: Any = est.evaluate(logged, samples=100)
     assert out["effective_size"] == pytest.approx(61) and out["current_effective_size"] < 1.01
     assert out["current_max_weight"] == 1 / 1e-9
     assert out["warning"] == (
@@ -567,7 +599,7 @@ def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -
     )
     # Without an outcome model the warning names the two estimators given
     without = replace(logged, q_logged=None, q_target=None, q_current=None)
-    out = est.evaluate(without, samples=50)
+    out = est.evaluate(without, samples=100)
     assert set(out["estimates"]) == {"IPS", "SNIPS"}
     assert out["warning"] == (
         "effective sample size of the current policy 1: below 50, a few rounds with large "

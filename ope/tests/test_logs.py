@@ -469,6 +469,18 @@ def test_the_command_needs_100_resamples(
     assert logs.main([str(path), "--samples", "100"]) == 0
 
 
+def test_the_command_needs_a_seed_of_0_or_more(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A seed of -1 stopped it with "expected non-negative integer", which named no option
+    path = _write(tmp_path / "logs.csv", HEADER, _rounds()[0])
+    with pytest.raises(SystemExit) as stop:
+        logs.main([str(path), "--seed", "-1"])
+    assert stop.value.code == 2
+    assert "--seed: expected 0 or more, found -1" in capsys.readouterr().err
+    assert logs.main([str(path), "--seed", "0"]) == 0
+
+
 def test_the_package_installs_the_command() -> None:
     (script,) = entry_points(group="console_scripts", name="push-lab-ope")
     assert script.value == "push_lab_ope.logs:main"
