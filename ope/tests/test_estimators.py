@@ -78,6 +78,16 @@ def test_snips_ignores_a_common_weight_scale() -> None:
     assert est.effective_size(scaled.weight) == pytest.approx(est.effective_size(logged.weight))
 
 
+def test_the_effective_size_of_weights_whose_squares_are_not_finite() -> None:
+    # Two weights of 1e200 gave NaN after a RuntimeWarning, since their squares overflow, and two
+    # of 1e-200 gave 0, since theirs underflow
+    for weight in (1e200, 1e-200):
+        assert est.effective_size(np.full(2, weight)) == 2
+    # It is the effective size that evaluate gives for the same rounds
+    logged, _ = _world(500, 0, exact_q=False)
+    assert est.effective_size(logged.weight) == est.evaluate(logged, samples=100)["effective_size"]
+
+
 def test_without_an_outcome_model_ips_and_snips_are_given_alone() -> None:
     # The misspecified model pushes DM above the weighted estimators, so with it the estimate is
     # inconclusive; without it IPS and SNIPS are as before, on the same resamples
@@ -509,6 +519,19 @@ def test_the_verdict_reads_the_differences_of_ips_and_dr() -> None:
     # Without a current policy there is no verdict
     logged, _ = _world(500, 3, exact_q=False)
     assert "verdict" not in est.evaluate(logged, samples=200)
+
+
+def test_summarize_refuses_resamples_without_the_mean_weight() -> None:
+    # Four columns, as bootstrap gave them before the mean weight, made the mean weight's interval
+    # that of DR, with no error
+    logged = _two_policies(500, 0.0)
+    boot = est.bootstrap(logged, 200, 0)
+    with pytest.raises(ValueError, match=r"^boot: expected 5 columns as bootstrap gives them, "):
+        est.summarize(logged, boot[:, :-1])
+    current = logged.current()
+    assert current is not None
+    with pytest.raises(ValueError, match=r"^current: expected 5 columns .*, found 4$"):
+        est.summarize(logged, boot, est.bootstrap(current, 200, 0)[:, :-1])
 
 
 def _verdict(ips: est.FloatArray, dr: est.FloatArray) -> object:

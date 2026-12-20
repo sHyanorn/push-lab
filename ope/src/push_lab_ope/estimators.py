@@ -202,8 +202,11 @@ def _given(sums: FloatArray) -> tuple[str, ...]:
 
 
 def effective_size(weight: FloatArray) -> float:
-    """Kish's effective sample size (sum w)^2 / sum w^2."""
-    return float(weight.sum() ** 2 / (weight**2).sum()) if (weight**2).sum() > 0 else 0.0
+    """Kish's effective sample size (sum w)^2 / sum w^2, in units of ``scale`` of the largest
+    weight as ``evaluate`` computes it, so that the squares neither overflow nor vanish."""
+    unit = scale(weight.max(initial=0.0))
+    squares = ((weight / unit) ** 2).sum()
+    return float((weight.sum() / unit) ** 2 / squares) if squares > 0 else 0.0
 
 
 def scale(largest: npt.ArrayLike) -> FloatArray:
@@ -282,7 +285,14 @@ def summarize(
     ``FEW_CLUSTERS`` clusters, an effective sample size below ``FEW_EFFECTIVE`` of the target or
     the current policy, with a current policy fewer than ``FEW_CLUSTERS`` clusters in which its
     weights differ from the target's in some round, or resamples without SNIPS add a one-line
-    ``warning``."""
+    ``warning``. ``boot`` or ``current`` with another number of columns than ``bootstrap``
+    gives, one per estimator and the mean weight, stops it with an error that names it."""
+    for name, draws in (("boot", boot), ("current", current)):
+        if draws is not None and draws.shape[1] != len(ESTIMATORS) + 1:
+            raise ValueError(
+                f"{name}: expected {len(ESTIMATORS) + 1} columns as bootstrap gives them, the "
+                f"estimators and the mean weight, found {draws.shape[1]}"
+            )
     return _summarize(logged.clusters(), boot, current)
 
 
