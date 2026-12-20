@@ -50,6 +50,8 @@ ROWS = 100_000
 BLOCK = 10_000
 # Largest weight whose square is a finite number, as the effective sample size needs
 LARGEST = math.sqrt(sys.float_info.max)
+# Largest absolute value read, so that differences of values and of estimates are finite
+HUGE = sys.float_info.max / 4
 
 
 def _number(text: str, column: str, line: int) -> float:
@@ -59,6 +61,11 @@ def _number(text: str, column: str, line: int) -> float:
         raise ValueError(f"line {line}, {column}: expected a number, found {text!r}") from None
     if not math.isfinite(value):
         raise ValueError(f"line {line}, {column}: expected a finite number, found {text!r}")
+    if abs(value) > HUGE:
+        raise ValueError(
+            f"line {line}, {column}: expected a number of at most {HUGE:.3g} in absolute value, "
+            f"found {text!r}"
+        )
     return value
 
 
@@ -223,7 +230,7 @@ def _convert(
         values[j] = np.fromiter(map(float, fields[i::stride]), np.float64, rows)
     propensity, chances = values[1], values[probabilities]
     if not (
-        np.isfinite(values).all()
+        (np.abs(values) <= HUGE).all()
         and ((propensity > 0) & (propensity <= 1)).all()
         and ((chances >= 0) & (chances <= 1)).all()
         and (chances <= propensity * LARGEST).all()

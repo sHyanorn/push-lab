@@ -197,6 +197,15 @@ def test_evaluate_needs_100_resamples() -> None:
     assert est.evaluate(logged, samples=100)["clusters"] == 100
 
 
+@pytest.mark.filterwarnings("error")
+def test_sums_too_large_for_finite_estimates_are_refused() -> None:
+    # A reward of 1e308 with a weight of 3 gave an IPS of Infinity after a RuntimeWarning
+    reward = np.array([0.0, 1e308, 1.0, 0.0])
+    logged = est.Logged(reward, np.full(4, 3.0), None, None, np.arange(4))
+    with pytest.raises(ValueError, match=r"^reward: expected sums per cluster of at most 1.12e"):
+        est.evaluate(logged)
+
+
 def test_cluster_bootstrap_resamples_whole_clusters() -> None:
     # Two clusters with constant rewards 0 and 1: every resample mean is 0, 0.5 or 1
     r = np.array([0.0, 0.0, 1.0, 1.0])

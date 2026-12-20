@@ -412,6 +412,9 @@ def test_the_command_refuses_a_weight_whose_square_is_not_finite(
         assert err == f"push-lab-ope: line 32, propensity: {SQUARE}, found {propensity}\n"
 
 
+LARGE = "expected a number of at most 4.49e+307 in absolute value"
+
+
 def _example(path: Path, **columns: str) -> Path:
     """The example logs with ``columns`` set to these values on lines 32 and 33, two rounds of
     one user."""
@@ -442,6 +445,30 @@ def test_the_command_gives_the_effective_size_of_weights_whose_squares_add_up_be
     # more than the largest float: the command stopped with an OverflowError traceback
     assert logs.main([str(_example(tmp_path / "logs.csv", propensity="1e-154", **columns))]) == 0
     assert json.loads(capsys.readouterr().out)[key] == pytest.approx(2.0)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize(
+    ("columns", "message"),
+    [
+        ({"reward": "1e308"}, f"line 32, reward: {LARGE}, found '1e308'"),
+        ({"q_target": "1e308"}, f"line 32, q_target: {LARGE}, found '1e308'"),
+        (
+            {"q_target": "3e307"},
+            "q_target: expected sums per cluster of at most 2.25e+305 in absolute value, so that "
+            "the estimates are finite numbers; found 6e+307",
+        ),
+    ],
+)
+def test_the_command_refuses_values_too_large_for_finite_estimates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], columns: dict[str, str], message: str
+) -> None:
+    # A reward of 1e308 in two rounds gave Infinity and NaN in the output, which is not JSON,
+    # and a warning that put them down to resamples whose weights sum to 0; a q_target of 1e308
+    # gave a DM of Infinity
+    assert logs.main([str(_example(tmp_path / "logs.csv", **columns))]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err == f"push-lab-ope: {message}\n"
 
 
 def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(

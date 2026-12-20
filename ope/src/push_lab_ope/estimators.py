@@ -3,6 +3,7 @@ difference from a current policy on the same resamples (D089)."""
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, fields, replace
 
 import numpy as np
@@ -24,6 +25,9 @@ CELLS = 20_000_000
 FEW_CLUSTERS = 50
 # Below this effective sample size a few rounds with large weights decide IPS, SNIPS and DR
 FEW_EFFECTIVE = 50
+# The columns of ``Logged.terms`` as errors name them, for the target and the current policy
+TERMS = ("rounds", "reward", "weight", "q_target", "q_logged")
+CURRENT_TERMS = ("rounds", "reward", "current_weight", "q_current", "q_logged", "rounds")
 
 
 @dataclass(frozen=True)
@@ -88,11 +92,13 @@ class Logged:
         w (r - q_logged)], the last two NaN without an outcome model, and, with a current
         policy, the same five for it and 1 where the two policies' weights differ."""
         w, r = self.weight, self.reward
-        if self.q_logged is None or self.q_target is None:
-            q = correction = np.full_like(r, np.nan)
-        else:
-            q, correction = self.q_target, w * (r - self.q_logged)
-        out = [np.ones_like(r), w * r, w, q, correction]
+        # Products too large for a float are refused by ``Clusters.of``
+        with np.errstate(over="ignore", invalid="ignore"):
+            if self.q_logged is None or self.q_target is None:
+                q = correction = np.full_like(r, np.nan)
+            else:
+                q, correction = self.q_target, w * (r - self.q_logged)
+            out = [np.ones_like(r), w * r, w, q, correction]
         policy = self.current()
         if policy is not None:
             out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
@@ -143,7 +149,21 @@ class Clusters:
 
     @classmethod
     def of(cls, totals: FloatArray, weights: FloatArray) -> Clusters:
-        """From ``Logged.terms`` summed per cluster and ``Logged.weights``."""
+        """From ``Logged.terms`` summed per cluster and ``Logged.weights``. A sum per cluster
+        too large for the estimates to be finite numbers stops it with an error that names the
+        column."""
+        # A resample adds up at most len(totals) sums of a column; a quarter of the largest
+        # float leaves room for the estimates, their differences and their intervals
+        limit = sys.float_info.max / (4 * len(totals))
+        names = TERMS if totals.shape[1] == 5 else TERMS + CURRENT_TERMS
+        for name, column in zip(names, totals.T, strict=True):
+            # Without an outcome model its columns are NaN in every cluster
+            found = float(np.abs(column).max())
+            if not found <= limit and not np.isnan(column).all():
+                raise ValueError(
+                    f"{name}: expected sums per cluster of at most {limit:.3g} in absolute value, "
+                    f"so that the estimates are finite numbers; found {found:.3g}"
+                )
 
         def policy(i: int) -> Clusters:
             total, squares, largest = map(float, weights[i])
