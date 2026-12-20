@@ -1,6 +1,6 @@
 # push-lab-ope
 
-`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the off-policy estimators IPS and SNIPS, and DM and DR when the file has an outcome model's predictions. Given the policy you run now, it also estimates the difference between the two. Each estimate has a 95% percentile interval over bootstrap resamples of whole clusters, such as users. It needs Python 3.10 or later and NumPy 1.21.2 or later.
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the off-policy estimators IPS and SNIPS, and DM and DR when the file has an outcome model's predictions. Given the policy you run now, it also estimates the difference between the two. The output then starts with `verdict`: `target_better` or `target_worse` when the difference intervals of IPS and, with the outcome model's predictions, DR all lie above or all below 0, `cannot_tell` when they do not, and `unreadable` when the estimators disagree beyond their intervals or the output carries a warning. Each estimate has a 95% percentile interval over bootstrap resamples of whole clusters, such as users. It needs Python 3.10 or later and NumPy 1.21.2 or later.
 
 ```bash
 pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"

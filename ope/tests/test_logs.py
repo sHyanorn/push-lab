@@ -219,10 +219,12 @@ def test_the_command_runs_without_the_outcome_model(
 def test_the_example_without_its_q_columns_gives_ips_and_snips(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # The columns of COLUMNS and current_prob
     lines, _ = example_logs.rounds()
-    assert lines[0].split(",")[4:] == list(logs.MODEL)
+    assert lines[0].split(",")[4:] == [*logs.MODEL, *logs.CURRENT]
+    rows = [line.split(",") for line in lines]
     path = tmp_path / "logs.csv"
-    path.write_text("\n".join(",".join(line.split(",")[:4]) for line in lines) + "\n", "utf-8")
+    path.write_text("\n".join(",".join([*row[:4], row[6]]) for row in rows) + "\n", "utf-8")
     assert logs.main([str(path)]) == 0
     out, err = capsys.readouterr()
     found, expected = json.loads(out), json.loads(example_logs.EXPECTED.read_text("utf-8"))
@@ -496,9 +498,13 @@ def test_the_example_output_matches_the_committed_file(
     found = json.loads(capsys.readouterr().out)
     expected = json.loads(example_logs.EXPECTED.read_text("utf-8"))
     assert compare_example.close(found, expected)
-    # Every estimator's interval covers the true value of the target policy
+    # Every estimator's interval covers the true value of the target policy, and the example
+    # compares it with the current policy: each estimator gives the difference, and the output
+    # starts with the verdict
     for e in expected["estimates"].values():
         assert e["ci_low"] <= example_logs.TRUE_VALUE <= e["ci_high"]
+        assert set(e["difference"]) == {"value", "ci_low", "ci_high"}
+    assert next(iter(found)) == "verdict"
 
 
 def test_the_comparison_allows_1e_12(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

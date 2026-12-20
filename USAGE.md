@@ -16,25 +16,36 @@ The package is not on PyPI yet, so this installs main, which needs [Git](https:/
 push-lab-ope --example
 ```
 
-The example is synthetic: 200 users with 5 rounds each, in which the logging policy picks no notification, template A or template B with probability 1/3 each. The target policy sends B to active users and A to the others; its true value is 0.31. [`ope/tests/example_logs.py`](ope/tests/example_logs.py) writes the file and states how it is built. The output, from [`ope/tests/example.json`](ope/tests/example.json):
+The example is synthetic: 200 users with 5 rounds each, in which the logging policy picks no notification, template A or template B with probability 1/3 each. The target policy sends B to active users and A to the others; its true value is 0.31. The current policy, to which the target is compared, sends A to everyone; its true value is 0.28. On these 1,000 rounds the difference intervals of IPS and DR both contain 0, so `verdict` is `cannot_tell`: the logs leave open which policy is better. [`ope/tests/example_logs.py`](ope/tests/example_logs.py) writes the file and states how it is built. The output, from [`ope/tests/example.json`](ope/tests/example.json):
 
 ```json
 {
+ "verdict": "cannot_tell",
  "inconclusive": false,
  "estimates": {
-  "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707},
-  "IPS": {"value": 0.288, "ci_low": 0.237, "ci_high": 0.342},
-  "SNIPS": {"value": 0.31475409836065577, "ci_low": 0.2614721536991355, "ci_high": 0.3716314223780094},
-  "DR": {"value": 0.3123285465784491, "ci_low": 0.2636259123101297, "ci_high": 0.3630469162809723}
+  "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707,
+   "current": 0.2640792838874683,
+   "difference": {"value": 0.046895695145241, "ci_low": 0.03982590548131103, "ci_high": 0.05366900945905477}},
+  "IPS": {"value": 0.288, "ci_low": 0.237, "ci_high": 0.342,
+   "current": 0.276,
+   "difference": {"value": 0.011999999999999955, "ci_low": -0.05700000000000005, "ci_high": 0.07800000000000001}},
+  "SNIPS": {"value": 0.31475409836065577, "ci_low": 0.2614721536991355, "ci_high": 0.3716314223780094,
+   "current": 0.2804878048780488,
+   "difference": {"value": 0.03426629348260696, "ci_low": -0.024135244171607246, "ci_high": 0.08960730431063856}},
+  "DR": {"value": 0.3123285465784491, "ci_low": 0.2636259123101297, "ci_high": 0.3630469162809723,
+   "current": 0.266805399261154,
+   "difference": {"value": 0.04552314731729512, "ci_low": -0.009212971719360578, "ci_high": 0.09614095092474165}}
  },
  "effective_size": 305.0,
  "rounds": 1000,
  "clusters": 200,
- "max_weight": 3.0
+ "max_weight": 3.0,
+ "current_effective_size": 328.0,
+ "current_max_weight": 3.0
 }
 ```
 
-The command prints each estimate over several lines; here each is on one. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux, macOS and Windows, with the lowest and the highest NumPy allowed, against this file to within 1e-12.
+The command prints each number on a line of its own; here each estimate takes three lines. On another machine the last digits can differ, since a matrix product can round differently; CI checks the output on Linux, macOS and Windows, with the lowest and the highest NumPy allowed, against this file to within 1e-12.
 
 ## Your own logs
 

@@ -8,9 +8,10 @@ uniformly at random (propensity 1/3): 0 no notification, 1 template A, 2 templat
 is active with probability ``ACTIVE`` = 0.5; 111 of the 200 drawn are. The reward is a visit,
 with probability ``VISIT[active, action]``. The target policy sends B to active users and A to
 the others, so its true value over users drawn this way is 0.5 * 0.48 + 0.5 * 0.14 = 0.31; on
-the 200 drawn it is 0.329. ``q`` is the visit rate of the same action and activity among the
-users of the other fold, with users split into two folds, so no round is scored by a model that
-saw it.
+the 200 drawn it is 0.329. The current policy sends A to everyone: its true value is
+0.5 * 0.42 + 0.5 * 0.14 = 0.28, 0.03 below the target's, and on the 200 drawn it is 0.295.
+``q`` is the visit rate of the same action and activity among the users of the other fold, with
+users split into two folds, so no round is scored by a model that saw it.
 """
 
 import json
@@ -27,6 +28,7 @@ ACTIONS = 3
 ACTIVE = 0.5
 VISIT = np.array([[0.10, 0.14, 0.12], [0.40, 0.42, 0.48]])
 TRUE_VALUE = float(ACTIVE * VISIT[1, 2] + (1 - ACTIVE) * VISIT[0, 1])
+CURRENT_VALUE = float(ACTIVE * VISIT[1, 1] + (1 - ACTIVE) * VISIT[0, 1])
 SEED = 20261213
 ROOT = Path(__file__).resolve().parents[1]
 CSV = ROOT / "src" / "push_lab_ope" / "example" / "logs.csv"
@@ -44,6 +46,7 @@ def rounds() -> tuple[list[str], est.Logged]:
     propensity = np.full(len(user), 1 / ACTIONS)
     target = np.where(active[user] == 1, 2, 1)
     target_prob = (a == target).astype(np.float64)
+    current_prob = (a == 1).astype(np.float64)
     # q from the other fold: the visit rate per activity and action
     fold = user % 2
     q = np.empty((len(user), ACTIONS))
@@ -57,16 +60,21 @@ def rounds() -> tuple[list[str], est.Logged]:
         )
         q[fold == f] = rate[active[user[fold == f]]]
     rows = np.arange(len(user))
-    q_logged, q_target = q[rows, a], q[rows, target]
-    lines = [",".join(logs.COLUMNS + logs.MODEL)] + [
+    q_logged, q_target, q_current = q[rows, a], q[rows, target], q[:, 1]
+    columns = (reward, propensity, target_prob, q_logged, q_target, current_prob, q_current)
+    lines = [",".join(logs.COLUMNS + logs.MODEL + logs.CURRENT)] + [
         ",".join([f"user-{u:03d}", *map(repr, values)])
-        for u, *values in zip(
-            user.tolist(),
-            *(x.tolist() for x in (reward, propensity, target_prob, q_logged, q_target)),
-            strict=True,
-        )
+        for u, *values in zip(user.tolist(), *(x.tolist() for x in columns), strict=True)
     ]
-    return lines, est.Logged(reward, target_prob / propensity, q_logged, q_target, user)
+    return lines, est.Logged(
+        reward,
+        target_prob / propensity,
+        q_logged,
+        q_target,
+        user,
+        current_weight=current_prob / propensity,
+        q_current=q_current,
+    )
 
 
 def main() -> None:
