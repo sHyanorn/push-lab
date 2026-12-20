@@ -252,8 +252,15 @@ def test_one_cluster_gives_no_interval() -> None:
 
 def test_each_policy_has_a_mean_weight_with_an_interval() -> None:
     # Weights of 3 or 0 for three actions logged uniformly: the mean weight is near 1, and its
-    # interval comes from the resamples of the estimates, the last column of bootstrap
-    logged = _two_policies(500, 0.1)
+    # interval comes from the resamples of the estimates, the last column of bootstrap. The first
+    # 250 users are clusters of 5 rounds and the others are paired into clusters of 10, so the
+    # mean weight of the rounds is not the mean of the clusters' mean weights
+    users = _two_policies(500, 0.1)
+    logged = replace(
+        users, cluster=np.where(users.cluster < 250, users.cluster, (users.cluster + 250) // 2)
+    )
+    sums = logged.sums()
+    assert np.mean(sums[:, 2] / sums[:, 0]) != pytest.approx(logged.weight.mean())
     current = logged.current()
     assert logged.current_weight is not None and current is not None
     out: Any = est.evaluate(logged, samples=200, seed=3)
