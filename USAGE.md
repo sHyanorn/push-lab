@@ -55,6 +55,14 @@ The command prints each number on a line of its own; here each estimate takes th
 push-lab-ope logs.csv
 ```
 
+The first three lines of the example's file, [`logs.csv`](ope/src/push_lab_ope/example/logs.csv), show the format; the tables below describe each column:
+
+```csv
+cluster,reward,propensity,target_prob,q_logged,q_target,current_prob,q_current
+user-000,0.0,0.3333333333333333,0.0,0.0392156862745098,0.09259259259259259,0.0,0.09259259259259259
+user-000,0.0,0.3333333333333333,1.0,0.09259259259259259,0.09259259259259259,1.0,0.09259259259259259
+```
+
 The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have the first four of these columns, and the last two together or not at all, in any order; other columns are ignored.
 
 | Column | Meaning |
