@@ -291,6 +291,7 @@ def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
 
 
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
+SQUARE = "expected a weight target_prob / propensity whose square is a finite number"
 
 
 @pytest.mark.parametrize(
@@ -307,6 +308,8 @@ GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
         (HEADER, ["u", "1", "1.5", *GOOD[3:]], r"propensity: expected \(0, 1\], found 1.5"),
         (HEADER, [*GOOD[:3], "-0.1", *GOOD[4:]], r"target_prob: expected \[0, 1\], found -0.1"),
         (HEADER, [*GOOD[:3], "1.2", *GOOD[4:]], r"target_prob: expected \[0, 1\], found 1.2"),
+        (HEADER, ["u", "1", "1e-200", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-200$"),
+        (HEADER, ["u", "1", "1e-320", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-320$"),
     ],
 )
 def test_read_logs_refuses_a_bad_file(
@@ -355,6 +358,10 @@ def test_read_logs_checks_the_current_columns(tmp_path: Path) -> None:
     for row, message in (
         ([*GOOD, "1.5", "0.5"], r"line 3, current_prob: expected \[0, 1\], found 1.5"),
         ([*GOOD, "1", "nan"], "line 3, q_current: expected a finite number"),
+        (
+            ["u", "1", "1e-200", "0", *GOOD[4:], "1", "0.5"],
+            "line 3, propensity: expected a weight current_prob / propensity whose square is ",
+        ),
     ):
         with pytest.raises(ValueError, match=message):
             logs.read_logs(_write(tmp_path / "logs.csv", header, [[*GOOD, "1", "0.5"], row]))
@@ -385,6 +392,22 @@ def test_the_command_reports_an_error_without_output(
         "push-lab-ope: the target policy never chooses a logged action: expected a weight above "
         "0, found 0 in all 20 rounds\n"
     )
+
+
+@pytest.mark.filterwarnings("error")
+def test_the_command_refuses_a_weight_whose_square_is_not_finite(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A propensity of 1e-200 in the 31st round of 60 stopped the command with a traceback from
+    # the effective size, and one of 1e-320, whose weight is infinite, with an error that named
+    # neither the line nor the column, after a RuntimeWarning
+    for propensity in ("1e-200", "1e-320"):
+        rows = [[f"u{i:02d}", *GOOD[1:]] for i in range(60)]
+        rows[30][2] = propensity
+        assert logs.main([str(_write(tmp_path / "logs.csv", HEADER, rows))]) == 1
+        out, err = capsys.readouterr()
+        assert out == ""
+        assert err == f"push-lab-ope: line 32, propensity: {SQUARE}, found {propensity}\n"
 
 
 def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(

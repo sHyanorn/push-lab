@@ -47,6 +47,8 @@ USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 ROWS = 100_000
 # Lines read at a time on the way to ROWS rounds, at most ROWS
 BLOCK = 10_000
+# Largest weight whose square is a finite number, as the effective sample size needs
+LARGEST = math.sqrt(sys.float_info.max)
 # Fewest resamples the command takes: with fewer, the 2.5% and 97.5% percentiles rest on a few
 # resamples each, and one resample gave an interval of a single value
 SAMPLES = 100
@@ -222,6 +224,7 @@ def _convert(
         np.isfinite(values).all()
         and ((propensity > 0) & (propensity <= 1)).all()
         and ((chances >= 0) & (chances <= 1)).all()
+        and (chances <= propensity * LARGEST).all()
     ):
         raise ValueError("a value that is not a finite number or outside its range")
     return numbers, values
@@ -251,8 +254,15 @@ def _rounds(path: Path, ids: dict[str, int]) -> Chunks:
             if not 0 < row[1] <= 1:
                 raise ValueError(f"line {line}, propensity: expected (0, 1], found {row[1]!r}")
             for c, value in zip(names[1:], row, strict=True):
-                if c in ("target_prob", "current_prob") and not 0 <= value <= 1:
+                if c not in ("target_prob", "current_prob"):
+                    continue
+                if not 0 <= value <= 1:
                     raise ValueError(f"line {line}, {c}: expected [0, 1], found {value!r}")
+                if value > row[1] * LARGEST:
+                    raise ValueError(
+                        f"line {line}, propensity: expected a weight {c} / propensity whose "
+                        f"square is a finite number, found {row[1]!r}"
+                    )
             clusters.append(ids.setdefault(cluster_id, len(ids)))
             values.append(row)
             if len(values) == ROWS:

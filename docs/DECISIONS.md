@@ -100,7 +100,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D094 | A warning when the effective sample size is below 50 | Active; amended 2026-12-19 |
 | D095 | One draw of resamples for both policies | Active |
 | D096 | The outcome model's columns are optional | Active |
-| D097 | Malformed arrays, too few resamples and repeated columns are refused | Active |
+| D097 | Malformed arrays, too few resamples and repeated columns are refused | Active; amended 2026-12-20 |
 | D098 | SNIPS without an interval when resamples lack it | Active |
 | D099 | A verdict on the target against the current policy | Active |
 
@@ -939,6 +939,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D097 Malformed arrays, too few resamples and repeated columns are refused
 - Date: 2026-12-19
 - `estimators.Logged` took arrays with more than one dimension or another length than `reward`, values that are not finite numbers and weights below 0: a NaN reward stopped the bootstrap with a message about SNIPS, and a negative weight was used as it was. The command took `--samples 1`, which on the example gave IPS the interval [0.297, 0.297] around a point estimate of 0.288, and a header that names a column it reads twice, of which it read the first. `Logged` now stops with an error that names the field and the first bad value unless every array given has one dimension and the length of `reward`, every array but `cluster` holds finite numbers and the weights are 0 or more. The command stops with an error for `--samples` below 100, since the 2.5% and 97.5% percentiles of fewer resamples rest on a few resamples each, and for a header that names a column it reads more than once. No committed result changes: a value in the lab's inputs that is not finite would have made a point estimate NaN, and no committed result holds a NaN or an infinite value; the lab's weights are ratios of probabilities, so 0 or more; and the lab calls the estimators from Python, where `--samples` does not apply. The lab's tests pass, and its fixture runs give the same output as before
+- Amended 2026-12-20: a propensity so small that the square of a weight is not a finite number passed the checks of the command. With a target probability of 1, a propensity of 1e-200 stopped it with a Python traceback from the effective sample size, and one of 1e-320, whose weight is infinite, with an error that named neither the line nor the column. The command now stops with an error that names the line and `propensity`, exit status 1, before any weight is computed. The lab passes its rounds to the estimators from Python, not through the command, so no committed result changes
 - Released as 0.3.0
 
 ## D098 SNIPS without an interval when resamples lack it
