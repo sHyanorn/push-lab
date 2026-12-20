@@ -1,4 +1,5 @@
 import json
+import os
 import tracemalloc
 from dataclasses import fields, replace
 from importlib import resources
@@ -397,6 +398,28 @@ def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(
     assert result["estimates"]["SNIPS"] == {"value": 1.0, "ci_low": None, "ci_high": None}
     assert '"ci_low": null' in out and "SNIPS has no value in " in result["warning"]
     assert err == f"push-lab-ope: warning: {result['warning']}\n"
+
+
+@pytest.mark.skipif(not Path("/dev/fd").is_dir(), reason="pipes are named in /dev/fd")
+def test_the_command_reads_a_file_through_a_pipe_as_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A pipe gives its rows to one read only, as in `cat logs.csv | push-lab-ope /dev/stdin`, so
+    # the line of a bad row has to be found in that read
+    rows, _ = _rounds()
+    good = _write(tmp_path / "good.csv", HEADER, rows)
+    rows[2].pop()
+    bad = _write(tmp_path / "bad.csv", HEADER, rows)
+    for path in (good, bad):
+        expected = logs.main([str(path)]), capsys.readouterr()
+        read, write = os.pipe()
+        try:
+            os.write(write, path.read_bytes())
+            os.close(write)
+            assert (logs.main([f"/dev/fd/{read}"]), capsys.readouterr()) == expected
+        finally:
+            os.close(read)
+    assert expected == (1, ("", "push-lab-ope: line 4: expected 6 fields, found 5\n"))
 
 
 def test_the_command_reports_an_oversized_field(

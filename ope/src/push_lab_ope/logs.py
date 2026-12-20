@@ -67,8 +67,12 @@ def read_logs(path: Path) -> est.Clusters:
     neither of ``MODEL`` and, for a current policy, current_prob and with ``MODEL`` q_current,
     summed per cluster as they are read, so memory grows with the number of clusters, not of
     rounds; other columns and blank lines are ignored. The clusters are in the sorted order of
-    their ids. ``ROWS`` rounds at a time are checked and converted by column; a file with a bad
-    round is read again row by row, which stops at the first bad line and names it."""
+    their ids. Blocks of ``BLOCK`` lines are checked and converted by column and added to the
+    sums ``ROWS`` rounds at a time; a file with a bad round is read again row by row, which stops
+    at the first bad line and names it. A path that is not a regular file, such as a pipe, cannot
+    be read twice and is read row by row from the start."""
+    if not path.is_file():
+        return _sums(path, _rounds)
     try:
         return _sums(path, _chunks)
     except (ValueError, csv.Error):
