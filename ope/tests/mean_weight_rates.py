@@ -9,10 +9,13 @@ B: 20 templates logged with probability 1/20 each, 30 users with 5 rounds; the t
 user one template drawn for that user, the current policy template 0 to everyone. Run r of setup
 s draws its logs with ``default_rng([20261220, s, r])`` and its 1,000 resamples with seed r.
 
-``python ope/tests/mean_weight_rates.py probe`` counts the same in the 200 runs of the
-nominal-propensity probe: the example's world with 2,000 users, no notification, A and B drawn
-with probability 0.4, 0.3 and 0.3 but written as 1/3, the target as in A and the current policy
-no notification; run s draws its logs with ``default_rng(s)`` and 500 resamples with seed s.
+``python ope/tests/mean_weight_rates.py probe`` runs the 200 logs of the probe: the example's
+world with 2,000 users, its rewards and its outcome model, no notification, A and B drawn with
+probability 0.4, 0.3 and 0.3, the target as in A and a current policy that sends no
+notification. Run s draws its logs with ``default_rng(s)`` and 500 resamples with seed s. It
+prints the verdicts with the propensities right and written as 1/3, and with the latter the
+range of each policy's mean weight, the runs in which each policy's 95% interval excludes 1 and,
+as ``rates`` counts them, the runs in which either policy's interval excludes 1 at each level.
 
 The IPS of a reward of 1 in every round is the mean weight, and the resamples depend only on the
 clusters, the number of resamples and the seed, so ``bootstrap`` of such rounds gives the mean
@@ -20,10 +23,13 @@ weight of each resample that ``evaluate`` draws for the same rounds.
 """
 
 import sys
+from collections import Counter
 from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
+import example_logs
 from push_lab_ope import estimators as est
 
 LEVELS = (95.0, 99.0, 99.9)
@@ -47,13 +53,33 @@ def sparse_world(rng: np.random.Generator) -> tuple[est.IntArray, list[est.Float
     return user, [(a == chosen[user]) * 20.0, (a == 0) * 20.0]
 
 
-def nominal_world(rng: np.random.Generator) -> tuple[est.IntArray, list[est.FloatArray]]:
-    """The probe, as ``example_world``, with the draws of the comparison's script."""
+# The logging policy's probabilities in the probe, and the propensities as two files give them
+DRAWN = np.array([0.4, 0.3, 0.3])
+WRITTEN = ("right", "written as 1/3")
+
+
+def nominal_logs(seed: int) -> dict[str, est.Logged]:
+    """Run ``seed`` of the probe, with the propensities of each of ``WRITTEN``."""
+    rng = np.random.default_rng(seed)
     active = (rng.random(2_000) < 0.5).astype(np.int64)
     user = np.repeat(np.arange(2_000), 5)
-    a = rng.choice(3, len(user), p=[0.4, 0.3, 0.3])
+    a = rng.choice(3, len(user), p=DRAWN)
+    reward = (rng.random(len(user)) < example_logs.VISIT[active[user], a]).astype(np.float64)
     target = np.where(active[user] == 1, 2, 1)
-    return user, [(a == target) * 3.0, (a == 0) * 3.0]
+    q = example_logs.outcome_model(active, user, a, reward)
+    rows = np.arange(len(user))
+    return {
+        name: est.Logged(
+            reward,
+            (a == target) / p,
+            q[rows, a],
+            q[rows, target],
+            user,
+            current_weight=(a == 0) / p,
+            q_current=q[rows, 0],
+        )
+        for name, p in zip(WRITTEN, (DRAWN[a], np.full(len(user), 1 / 3)), strict=True)
+    }
 
 
 def excluded(
@@ -69,6 +95,34 @@ def excluded(
             low, high = np.percentile(draws, [(100 - level) / 2, (100 + level) / 2])
             out[i] |= low > 1 or high < 1
     return out.tolist()
+
+
+def probe(runs: int = 200) -> None:
+    """Prints what the module docstring says of ``probe``."""
+    verdicts: dict[str, Counter[str]] = {name: Counter() for name in WRITTEN}
+    means, outside = [], np.zeros(2, dtype=int)
+    totals = np.zeros(len(LEVELS), dtype=int)
+    for s in range(runs):
+        for name, logged in nominal_logs(s).items():
+            out: Any = est.evaluate(logged, 500, s)
+            verdicts[name][out["verdict"] + (" with a warning" if "warning" in out else "")] += 1
+        # The logs with the propensities written as 1/3
+        weights = [out["mean_weight"], out["current_mean_weight"]]
+        means.append([w["value"] for w in weights])
+        outside += [w["ci_low"] > 1 or w["ci_high"] < 1 for w in weights]
+        assert logged.current_weight is not None
+        totals += excluded(logged.cluster, [logged.weight, logged.current_weight], 500, s)
+    for name, tally in verdicts.items():
+        print(f"probe, propensities {name}: verdicts {dict(tally)}")
+    target, current = np.array(means).T
+    print(
+        f"probe, propensities {WRITTEN[1]}: mean weight of the target {target.min():.3f} to "
+        f"{target.max():.3f}, {target.mean():.3f} on average, of the current policy "
+        f"{current.min():.3f} to {current.max():.3f}; runs whose 95% interval excludes 1: "
+        f"target {outside[0]}, current policy {outside[1]} of {runs}"
+    )
+    rates = ", ".join(f"{level}%: {t} of {runs}" for level, t in zip(LEVELS, totals, strict=True))
+    print(f"probe: runs whose interval excludes 1 at {rates}")
 
 
 def count(world: Draw, seeds: list[list[int]], samples: int) -> str:
@@ -88,8 +142,7 @@ def main() -> None:
             rates = count(world, [[20261220, s, r] for r in range(1_000)], 1_000)
             print(f"setup {name}: runs whose interval excludes 1 at {rates}")
     elif sys.argv[1:] == ["probe"]:
-        rates = count(nominal_world, [[s] for s in range(200)], 500)
-        print(f"probe: runs whose interval excludes 1 at {rates}")
+        probe()
     else:
         sys.exit("usage: mean_weight_rates.py rates|probe")
 

@@ -46,18 +46,7 @@ def rounds() -> tuple[list[str], est.Logged]:
     target = np.where(active[user] == 1, 2, 1)
     target_prob = (a == target).astype(np.float64)
     current_prob = (a == 1).astype(np.float64)
-    # q from the other fold: the visit rate per activity and action
-    fold = user % 2
-    q = np.empty((len(user), ACTIONS))
-    for f in (0, 1):
-        other = fold != f
-        rate = np.array(
-            [
-                [reward[other & (active[user] == g) & (a == k)].mean() for k in range(ACTIONS)]
-                for g in (0, 1)
-            ]
-        )
-        q[fold == f] = rate[active[user[fold == f]]]
+    q = outcome_model(active, user, a, reward)
     rows = np.arange(len(user))
     q_logged, q_target, q_current = q[rows, a], q[rows, target], q[:, 1]
     columns = (reward, propensity, target_prob, q_logged, q_target, current_prob, q_current)
@@ -74,6 +63,25 @@ def rounds() -> tuple[list[str], est.Logged]:
         current_weight=current_prob / propensity,
         q_current=q_current,
     )
+
+
+def outcome_model(
+    active: est.IntArray, user: est.IntArray, a: est.IntArray, reward: est.FloatArray
+) -> est.FloatArray:
+    """q of each round for each action: the visit rate of the action among the users of the
+    other fold with the same activity."""
+    fold = user % 2
+    q = np.empty((len(user), ACTIONS))
+    for f in (0, 1):
+        other = fold != f
+        rate = np.array(
+            [
+                [reward[other & (active[user] == g) & (a == k)].mean() for k in range(ACTIONS)]
+                for g in (0, 1)
+            ]
+        )
+        q[fold == f] = rate[active[user[fold == f]]]
+    return q
 
 
 def main() -> None:

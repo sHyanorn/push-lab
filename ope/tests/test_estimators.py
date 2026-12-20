@@ -269,9 +269,7 @@ def test_each_policy_has_a_mean_weight_with_an_interval() -> None:
 def test_the_mean_weight_shows_wrong_propensities() -> None:
     # Actions drawn with probabilities 0.4, 0.3 and 0.3 but written as 1/3 (D100): the target's
     # weights average about 0.9 and the current policy's 1.2, and both intervals exclude 1
-    user, (target, current) = mean_weight_rates.nominal_world(np.random.default_rng(0))
-    ones = np.ones(len(user))
-    out: Any = est.evaluate(est.Logged(ones, target, None, None, user, current_weight=current))
+    out: Any = est.evaluate(mean_weight_rates.nominal_logs(0)["written as 1/3"])
     assert out["mean_weight"]["ci_high"] < 1 < out["current_mean_weight"]["ci_low"]
 
 
