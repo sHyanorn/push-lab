@@ -5,6 +5,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+import mean_weight_rates
 from push_lab_ope import estimators as est
 
 ACTIONS = 3
@@ -231,6 +232,31 @@ def test_one_cluster_gives_no_interval() -> None:
     logged = est.Logged(np.array([0.0, 1.0]), np.ones(2), half, half, np.zeros(2, np.int64))
     with pytest.raises(ValueError, match="expected at least 2 clusters, found 1"):
         est.evaluate(logged)
+
+
+def test_each_policy_has_a_mean_weight_with_an_interval() -> None:
+    # Weights of 3 or 0 for three actions logged uniformly: the mean weight is near 1, and its
+    # interval comes from the resamples of the estimates, the last column of bootstrap
+    logged = _two_policies(500, 0.1)
+    current = logged.current()
+    assert logged.current_weight is not None and current is not None
+    out: Any = est.evaluate(logged, samples=200, seed=3)
+    for key, weight, policy in (
+        ("mean_weight", logged.weight, logged),
+        ("current_mean_weight", logged.current_weight, current),
+    ):
+        low, high = np.percentile(est.bootstrap(policy, 200, 3)[:, -1], [2.5, 97.5])
+        assert out[key] == {"value": pytest.approx(weight.mean()), "ci_low": low, "ci_high": high}
+        assert low < 1 < high
+
+
+def test_the_mean_weight_shows_wrong_propensities() -> None:
+    # Actions drawn with probabilities 0.4, 0.3 and 0.3 but written as 1/3 (D100): the target's
+    # weights average about 0.9 and the current policy's 1.2, and both intervals exclude 1
+    user, (target, current) = mean_weight_rates.nominal_world(np.random.default_rng(0))
+    ones = np.ones(len(user))
+    out: Any = est.evaluate(est.Logged(ones, target, None, None, user, current_weight=current))
+    assert out["mean_weight"]["ci_high"] < 1 < out["current_mean_weight"]["ci_low"]
 
 
 def test_report_fields() -> None:
@@ -465,9 +491,9 @@ def test_the_verdict_reads_the_differences_of_ips_and_dr() -> None:
 
 
 def _verdict(ips: est.FloatArray, dr: est.FloatArray) -> object:
-    """The verdict of resamples in which every estimate of the target is 0.5 and the differences
-    of IPS and DR are ``ips`` and ``dr``, on logs that carry no warning."""
-    boot = np.full((len(ips), len(est.ESTIMATORS)), 0.5)
+    """The verdict of resamples in which every estimate of the target and its mean weight are 0.5
+    and the differences of IPS and DR are ``ips`` and ``dr``, on logs that carry no warning."""
+    boot = np.full((len(ips), len(est.ESTIMATORS) + 1), 0.5)
     current = boot.copy()
     current[:, est.ESTIMATORS.index("IPS")] -= ips
     current[:, est.ESTIMATORS.index("DR")] -= dr

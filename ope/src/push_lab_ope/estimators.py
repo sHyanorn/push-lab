@@ -155,12 +155,13 @@ class Clusters:
 
 
 def from_sums(totals: FloatArray) -> FloatArray:
-    """Estimates in the order of ``ESTIMATORS`` from summed columns [..., 5]."""
+    """Estimates in the order of ``ESTIMATORS`` and then the mean weight, from summed columns
+    [..., 5]."""
     n, wr, w, qt, correction = (totals[..., i] for i in range(5))
     dm = qt / n
     with np.errstate(divide="ignore", invalid="ignore"):
         snips = np.where(w > 0, wr / w, np.nan)
-    out: FloatArray = np.stack([dm, wr / n, snips, dm + correction / n], axis=-1)
+    out: FloatArray = np.stack([dm, wr / n, snips, dm + correction / n, w / n], axis=-1)
     return out
 
 
@@ -170,7 +171,7 @@ def point(logged: Logged) -> dict[str, float]:
 
 
 def _point(sums: FloatArray) -> dict[str, float]:
-    values = dict(zip(ESTIMATORS, map(float, from_sums(sums.sum(axis=0))), strict=True))
+    values = dict(zip(ESTIMATORS, map(float, from_sums(sums.sum(axis=0))[:-1]), strict=True))
     return {name: values[name] for name in _given(sums)}
 
 
@@ -192,11 +193,11 @@ def _effective_size(data: Clusters) -> float:
 
 
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
-    """Estimates [sample, estimator] over resamples of clusters with replacement; the outcome
-    model is held fixed. Fewer than two clusters raise an error, since one cluster gives every
-    resample the same rounds. The resamples depend only on the clusters, ``samples`` and
-    ``seed``, so two policies on the same rounds get the same resamples. Without an outcome
-    model DM and DR are NaN."""
+    """Estimates [sample, estimator] over resamples of clusters with replacement, with the mean
+    weight in a last column; the outcome model is held fixed. Fewer than two clusters raise an
+    error, since one cluster gives every resample the same rounds. The resamples depend only on
+    the clusters, ``samples`` and ``seed``, so two policies on the same rounds get the same
+    resamples. Without an outcome model DM and DR are NaN."""
     (boot,) = _resample([logged.sums()], samples, seed)
     return boot
 
@@ -210,7 +211,7 @@ def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatAr
             f"the intervals resample whole clusters: expected at least 2 clusters, found {k}"
         )
     rng = np.random.default_rng(seed)
-    out = [np.empty((samples, len(ESTIMATORS))) for _ in tables]
+    out = [np.empty((samples, len(ESTIMATORS) + 1)) for _ in tables]
     chunk = max(1, min(CHUNK, CELLS // k))
     for start in range(0, samples, chunk):
         rows = min(chunk, samples - start)
@@ -223,15 +224,15 @@ def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatAr
 
 def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
     """Every estimator with its 95% percentile interval, IPS and SNIPS alone without an outcome
-    model, the number of clusters resampled, the effective sample size and the largest weight,
-    from the rounds or their sums per cluster.
+    model, the number of clusters resampled, the effective sample size, the largest weight and
+    the mean weight with its 95% percentile interval, from the rounds or their sums per cluster.
     With a current policy in ``logged``, each estimator also gives its value for that policy
     and the difference target minus current, with a 95% percentile interval over the same
-    resamples, and the output gives that policy's effective sample size and largest weight and
-    a ``verdict``: "unreadable" when the estimate is inconclusive or carries a warning, else
-    "target_better" when the difference intervals of IPS and, with an outcome model, DR all lie
-    above 0, "target_worse" when they all lie below 0, and "cannot_tell" otherwise. ``samples``
-    below ``MIN_SAMPLES`` stops it with an error."""
+    resamples, and the output gives that policy's effective sample size, largest weight and mean
+    weight and a ``verdict``: "unreadable" when the estimate is inconclusive or carries a
+    warning, else "target_better" when the difference intervals of IPS and, with an outcome
+    model, DR all lie above 0, "target_worse" when they all lie below 0, and "cannot_tell"
+    otherwise. ``samples`` below ``MIN_SAMPLES`` stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
@@ -267,6 +268,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             )
     names = _given(data.sums)
     columns = [ESTIMATORS.index(name) for name in names]
+    # Each resample's mean weight, in the last column, of the target and the current policy
+    means = [draws[:, -1] for draws in (boot, current) if draws is not None]
     boot = boot[:, columns]
     current = None if current is None else current[:, columns]
     est = _point(data.sums)
@@ -288,6 +291,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "rounds": rounds,
         "clusters": clusters,
         "max_weight": float(data.max_weight),
+        "mean_weight": _mean_weight(data.sums, means[0]),
     }
     # The estimators that weight the rounds, as the warnings name them
     weighted = "IPS, SNIPS and DR" if "DR" in names else "IPS and SNIPS"
@@ -307,6 +311,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         current_size = _effective_size(data.current)
         out["current_effective_size"] = current_size
         out["current_max_weight"] = float(data.current.max_weight)
+        out["current_mean_weight"] = _mean_weight(data.current.sums, means[1])
         if current_size < FEW_EFFECTIVE:
             warnings.append(
                 f"effective sample size of the current policy {current_size:.4g}: below "
@@ -346,6 +351,14 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         unreadable = out["inconclusive"] or warnings
         out = {"verdict": "unreadable" if unreadable else verdict, **out}
     return out
+
+
+def _mean_weight(sums: FloatArray, draws: FloatArray) -> dict[str, float]:
+    """The mean weight of the rounds summed in ``sums`` with its 95% percentile interval over
+    the mean weights ``draws`` of the resamples."""
+    low, high = np.percentile(draws, [2.5, 97.5])
+    value = float(from_sums(sums.sum(axis=0))[-1])
+    return {"value": value, "ci_low": float(low), "ci_high": float(high)}
 
 
 def _interval(low: float, high: float, keep: bool) -> dict[str, float | None]:
