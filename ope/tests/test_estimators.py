@@ -248,6 +248,10 @@ def test_a_resample_without_weight_leaves_snips_without_an_interval() -> None:
         f"; SNIPS has no value in {missing} of 200 resamples, in which the weights of the target "
         "or the current policy sum to 0, so its intervals are empty"
     )
+    # A resample in which both policies lack SNIPS counts once
+    both = est.Logged(ones, weight, zeros, half, np.arange(20), weight, half)
+    out = est.evaluate(both, samples=200, seed=0)
+    assert f"; SNIPS has no value in {missing} of 200 resamples, in " in out["warning"]
 
 
 def test_a_policy_without_weight_stops_with_an_error() -> None:
@@ -424,6 +428,30 @@ def test_the_verdict_reads_the_differences_of_ips_and_dr() -> None:
     # Without a current policy there is no verdict
     logged, _ = _world(500, 3, exact_q=False)
     assert "verdict" not in est.evaluate(logged, samples=200)
+
+
+def _verdict(ips: est.FloatArray, dr: est.FloatArray) -> object:
+    """The verdict of resamples in which every estimate of the target is 0.5 and the differences
+    of IPS and DR are ``ips`` and ``dr``, on logs that carry no warning."""
+    boot = np.full((len(ips), len(est.ESTIMATORS)), 0.5)
+    current = boot.copy()
+    current[:, est.ESTIMATORS.index("IPS")] -= ips
+    current[:, est.ESTIMATORS.index("DR")] -= dr
+    out: Any = est.summarize(_two_policies(500, 0.0), boot, current)
+    assert out["inconclusive"] is False and "warning" not in out
+    return out["verdict"]
+
+
+def test_the_verdict_needs_every_difference_read_on_one_side_of_0() -> None:
+    above, across = np.linspace(0.05, 0.15, 200), np.linspace(-0.05, 0.05, 200)
+    assert (_verdict(above, above), _verdict(-above, -above)) == ("target_better", "target_worse")
+    # IPS on one side and DR across 0, or the reverse, leave the question open
+    for ips, dr in ((above, across), (across, above), (-above, across), (across, -above)):
+        assert _verdict(ips, dr) == "cannot_tell"
+    # An interval that reaches 0 does not lie above or below it: 20 of 200 differences are 0
+    touching = np.where(np.arange(200) < 20, 0.0, 0.1)
+    assert _verdict(touching, above) == "cannot_tell"
+    assert _verdict(-touching, -above) == "cannot_tell"
 
 
 def test_the_verdict_is_unreadable_when_inconclusive_or_warned() -> None:
