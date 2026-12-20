@@ -186,6 +186,8 @@ def test_each_cluster_is_drawn_once_per_resample_on_average() -> None:
         axis=1,
     )
     np.testing.assert_allclose(draws.sum(axis=1), k)
+    # A resample draws k clusters, so ten times each IPS is a whole number of draws
+    np.testing.assert_allclose(draws, np.round(draws), rtol=0, atol=1e-9)
     # Each count is binomial(10, 0.1), so over 1,000 resamples its mean is 1 within about 0.03
     assert np.abs(draws.mean(axis=0) - 1).max() < 0.15
 
@@ -524,6 +526,23 @@ def test_an_effective_size_below_50_carries_a_warning() -> None:
     alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
     out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=50)
     assert 50 < out["effective_size"] < 60 and "warning" not in out
+    # 40 weights of 2.5 among 100 rounds: an effective size of 100^2 / (40 * 2.5^2) = 40
+    weight = np.where(np.arange(100) < 40, 2.5, 0.0)
+    half = np.full(100, 0.5)
+    logged = est.Logged(np.zeros(100), weight, half, half, np.arange(100))
+    out = est.evaluate(logged, samples=100)
+    assert out["warning"] == (
+        "effective sample size 40: below 50, a few rounds with large weights decide IPS, SNIPS "
+        "and DR"
+    )
+
+
+def test_the_effective_size_counts_rounds_not_clusters() -> None:
+    # 60 users with 5 rounds each and every weight 1: the effective size is the 300 rounds, where
+    # the weights summed per user would give 60
+    user, ones = np.repeat(np.arange(60), 5), np.ones(300)
+    out: Any = est.evaluate(est.Logged(ones, ones, None, None, user, current_weight=ones))
+    assert out["effective_size"] == out["current_effective_size"] == 300
 
 
 def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -> None:
