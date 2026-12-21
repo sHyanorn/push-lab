@@ -63,9 +63,16 @@ def _assert_same(found: est.Clusters, expected: est.Logged | est.Clusters) -> No
             np.testing.assert_array_equal(a, b)
 
 
+def _one(path: Path) -> est.Clusters:
+    """``read_logs`` of a file with one target."""
+    found = logs.read_logs(path)
+    assert isinstance(found, est.Clusters)
+    return found
+
+
 def test_read_logs_sums_the_rounds_per_cluster(tmp_path: Path) -> None:
     rows, expected = _rounds()
-    _assert_same(logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows)), expected)
+    _assert_same(_one(_write(tmp_path / "logs.csv", HEADER, rows)), expected)
 
 
 def test_read_logs_holds_a_few_rounds_at_a_time(
@@ -78,7 +85,7 @@ def test_read_logs_holds_a_few_rounds_at_a_time(
     path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
     tracemalloc.start()
     try:
-        found = logs.read_logs(path)
+        found = _one(path)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -114,7 +121,7 @@ def test_a_good_file_is_not_read_row_by_row(
         raise AssertionError("read row by row")
 
     monkeypatch.setattr(logs, "_rounds", refuse)
-    _assert_same(logs.read_logs(path), expected)
+    _assert_same(_one(path), expected)
 
 
 def test_reading_by_chunk_gives_the_sums_of_reading_row_by_row(
@@ -126,9 +133,9 @@ def test_reading_by_chunk_gives_the_sums_of_reading_row_by_row(
     lines = [",".join(row) for row in rows]
     lines = [line + "\n" * (i % 5 == 4) for i, line in enumerate(lines)]
     path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], [[line] for line in lines])
-    found = logs.read_logs(path)
+    found = _one(path)
     monkeypatch.setattr(logs, "_chunks", logs._rounds)
-    _assert_same(found, logs.read_logs(path))
+    _assert_same(found, _one(path))
 
 
 def test_quotes_and_crlf_are_read_by_chunk_as_row_by_row(
@@ -143,8 +150,9 @@ def test_quotes_and_crlf_are_read_by_chunk_as_row_by_row(
     path = tmp_path / "logs.csv"
     path.write_bytes("\r\n".join([*lines[:9], "", *lines[9:]]).encode())
     expected = logs._sums(path, logs._rounds)
+    assert isinstance(expected, est.Clusters)
     monkeypatch.setattr(logs, "_rounds", None)
-    _assert_same(logs.read_logs(path), expected)
+    _assert_same(_one(path), expected)
 
 
 def test_a_row_with_a_field_too_many_next_to_one_with_a_field_too_few_is_named(
@@ -193,7 +201,7 @@ def test_the_command_compares_with_the_current_policy(
 ) -> None:
     rows, expected = _rounds(current=True)
     path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
-    _assert_same(logs.read_logs(path), expected)
+    _assert_same(_one(path), expected)
     assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
     out = capsys.readouterr().out
     assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
@@ -209,7 +217,7 @@ def test_the_command_runs_without_the_outcome_model(
     rows = [[*row[:4], row[6]] for row in rows]
     path = _write(tmp_path / "logs.csv", [*logs.COLUMNS, "current_prob"], rows)
     without = replace(expected, q_logged=None, q_target=None, q_current=None)
-    _assert_same(logs.read_logs(path), without)
+    _assert_same(_one(path), without)
     assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
     out = capsys.readouterr().out
     assert out == json.dumps(est.evaluate(without, 200, 3), indent=1) + "\n"
@@ -260,19 +268,19 @@ def test_columns_in_any_order_and_extra_columns(tmp_path: Path) -> None:
     order = [5, 0, 3, 1, 4, 2]
     header = [HEADER[i] for i in order] + ["note"]
     shuffled = [[row[i] for i in order] + ["x"] for row in rows]
-    _assert_same(logs.read_logs(_write(tmp_path / "logs.csv", header, shuffled)), expected)
+    _assert_same(_one(_write(tmp_path / "logs.csv", header, shuffled)), expected)
 
 
 def test_a_byte_order_mark_is_read(tmp_path: Path) -> None:
     rows, expected = _rounds()
     path = _write(tmp_path / "logs.csv", HEADER, rows)
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-    _assert_same(logs.read_logs(path), expected)
+    _assert_same(_one(path), expected)
 
 
 def test_clusters_are_in_the_sorted_order_of_their_ids(tmp_path: Path) -> None:
     rows = [[c, "1", "0.5", "1", "0.5", "0.5"] for c in ("b", "a 1", "b", "10", "9")]
-    found = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    found = _one(_write(tmp_path / "logs.csv", HEADER, rows))
     # Sorted as text: "10" < "9" < "a 1" < "b"
     np.testing.assert_array_equal(found.sums[:, 0], [1, 1, 1, 2])
 
@@ -283,12 +291,12 @@ def test_blank_lines_are_skipped(tmp_path: Path) -> None:
     # A blank line after the fourth round and one at the end of the file
     text = path.read_text("utf-8").split("\n")
     path.write_text("\n".join([*text[:5], "", *text[5:]]) + "\n", "utf-8", newline="\n")
-    _assert_same(logs.read_logs(path), expected)
+    _assert_same(_one(path), expected)
 
 
 def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
     rows = [["u", "0", "1", "0", "0", "0"], ["u", "1", "1e-9", "1", "1", "1"]]
-    found = logs.read_logs(_write(tmp_path / "logs.csv", HEADER, rows))
+    found = _one(_write(tmp_path / "logs.csv", HEADER, rows))
     assert found.sums[0, 2] == 0 / 1 + 1 / 1e-9 and found.max_weight == 1 / 1e-9
 
 
@@ -615,3 +623,132 @@ def test_the_version_is_that_of_the_package(capsys: pytest.CaptureFixture[str]) 
         logs.main(["--version"])
     assert stop.value.code == 0
     assert capsys.readouterr().out == f"push-lab-ope {push_lab_ope.__version__}\n"
+
+
+def _targets(names: str, n: int = 600, users: int = 60) -> tuple[list[str], list[list[str]]]:
+    """A header and rows of ``n`` rounds of ``users`` users with a target_prob_<name> and a
+    q_target_<name> for each letter of ``names`` and a current policy."""
+    rng = np.random.default_rng(1)
+    user = rng.integers(0, users, n)
+    columns = [(rng.random(n) < 0.3).astype(np.float64), rng.uniform(0.05, 1.0, n)]
+    columns += [rng.uniform(0.0, 1.0, n) for _ in names]
+    columns += [rng.uniform(0.1, 0.5, n) for _ in range(len(names) + 1)]
+    columns += [rng.uniform(0.0, 1.0, n), rng.uniform(0.1, 0.5, n)]
+    header = [*logs.COLUMNS[:3], *(f"target_prob_{name}" for name in names), "q_logged"]
+    header += [*(f"q_target_{name}" for name in names), *logs.CURRENT]
+    rows = [
+        [f"user-{u:04d}", *map(repr, values)]
+        for u, *values in zip(user.tolist(), *(a.tolist() for a in columns), strict=True)
+    ]
+    return header, rows
+
+
+def _expected(header: list[str], rows: list[list[str]]) -> dict[str, est.Logged]:
+    """The ``Logged`` of each target of ``_targets`` from the same numbers."""
+    col = {c: np.array([float(r[i]) for r in rows]) for i, c in enumerate(header) if i}
+    user = np.array([int(r[0].removeprefix("user-")) for r in rows])
+    propensity = col["propensity"]
+    names = [c.removeprefix("target_prob_") for c in header if c.startswith("target_prob_")]
+    return {
+        name: est.Logged(
+            col["reward"],
+            col[f"target_prob_{name}"] / propensity,
+            col["q_logged"],
+            col[f"q_target_{name}"],
+            user,
+            current_weight=col["current_prob"] / propensity,
+            q_current=col["q_current"],
+        )
+        for name in names
+    }
+
+
+def test_the_command_compares_several_targets(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    header, rows = _targets("ABC")
+    expected = _expected(header, rows)
+    path = _write(tmp_path / "logs.csv", header, rows)
+    found = logs.read_logs(path)
+    assert isinstance(found, dict) and list(found) == ["A", "B", "C"]
+    for name, logged in expected.items():
+        _assert_same(found[name], logged)
+    assert logs.main([str(path), "--samples", "200", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+    assert out == json.dumps(est.evaluate(expected, 200, 3), indent=1) + "\n"
+    assert list(json.loads(out)["targets"]) == ["A", "B", "C"]
+    # Read row by row, the sums are the same
+    by_row = logs._sums(path, logs._rounds)
+    assert isinstance(by_row, dict)
+    for name, clusters in by_row.items():
+        _assert_same(clusters, found[name])
+
+
+def test_one_named_target_gives_the_output_of_target_prob(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = resources.files("push_lab_ope").joinpath(*logs.EXAMPLE).read_text("utf-8")
+    header, rest = text.split("\n", 1)
+    header = header.replace("target_prob", "target_prob_A").replace("q_target", "q_target_A")
+    path = tmp_path / "logs.csv"
+    path.write_text(f"{header}\n{rest}", "utf-8")
+    assert logs.main([str(path)]) == 0
+    named = capsys.readouterr()
+    assert logs.main(["--example"]) == 0
+    assert named == capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    ("names", "change", "message"),
+    [
+        ("AB", ["target_prob"], r"expected target_prob or target_prob_<name> columns, not both; "),
+        ("AB", ["q_target_B"], r"missing \['q_target_B'\]"),
+        ("AB", ["current_prob", "q_current"], "expected current_prob to compare the 2 targets "),
+        ("ABCDEFGHIJK", [], r"expected at most 10 target_prob_<name> columns, found 11$"),
+        ("A-", [], r"a name of letters, digits and underscores; found \['target_prob_-'\]$"),
+        ("AA", [], r"expected each column once; found \['target_prob_A', 'q_target_A'\] twice"),
+    ],
+)
+def test_several_targets_are_checked(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    names: str,
+    change: list[str],
+    message: str,
+) -> None:
+    # Each column of change is added if absent and removed if present
+    header, rows = _targets(names, n=20)
+    for column in change:
+        if column in header:
+            i = header.index(column)
+            header, rows = header[:i] + header[i + 1 :], [r[:i] + r[i + 1 :] for r in rows]
+        else:
+            header, rows = [*header, column], [[*r, "0.5"] for r in rows]
+    path = _write(tmp_path / "logs.csv", header, rows)
+    with pytest.raises(ValueError, match=message):
+        logs.read_logs(path)
+    assert logs.main([str(path)]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("push-lab-ope: ")
+
+
+def test_the_help_names_the_columns_of_several_targets(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        logs.main(["--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "target_prob_<name>" in out and "q_target_<name>" in out
+    assert "letters, digits and underscores" in out and "10" in out
+
+
+def test_each_target_prob_is_checked(tmp_path: Path) -> None:
+    header, rows = _targets("AB", n=20)
+    i = header.index("target_prob_B")
+    for value, message in (
+        ("1.5", r"^line 4, target_prob_B: expected \[0, 1\], found 1.5$"),
+        ("-0.5", r"^line 4, target_prob_B: expected \[0, 1\], found -0.5$"),
+    ):
+        bad = [r if line != 2 else [*r[:i], value, *r[i + 1 :]] for line, r in enumerate(rows)]
+        with pytest.raises(ValueError, match=message):
+            logs.read_logs(_write(tmp_path / "logs.csv", header, bad))

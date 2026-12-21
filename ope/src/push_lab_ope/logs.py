@@ -12,7 +12,9 @@ than two clusters give no intervals and stop with an error; fewer than 50, fewer
 the two policies' weights differ, or an effective sample size below 50 for either policy add a
 warning, also printed to stderr. Resamples whose weights sum to 0 leave SNIPS without intervals
 and add a warning, and a policy whose weights are all 0 stops with an error. The weight of a round
-is ``target_prob / propensity``.
+is ``target_prob / propensity``. With two to ``TARGETS`` columns target_prob_<name> in place of
+target_prob, each with q_target_<name> in place of q_target, and current_prob, it compares every
+target with the current policy under joint intervals and gives that output per target (D102).
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """
@@ -23,6 +25,7 @@ import json
 import math
 import sys
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import replace
 from importlib import resources
 from itertools import chain, islice
 from pathlib import Path
@@ -42,6 +45,8 @@ MODEL = ("q_logged", "q_target")
 # Optional: pi_0(a_i | x_i) of the current policy pi_0 and, with the columns of MODEL,
 # q(x_i, pi_0)
 CURRENT = ("current_prob", "q_current")
+# For several targets, target_prob_<name> and q_target_<name> in place of target_prob and q_target
+TARGET = "target_prob_"
 EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
@@ -69,11 +74,14 @@ def _number(text: str, column: str, line: int) -> float:
     return value
 
 
-def read_logs(path: Path) -> est.Clusters:
+def read_logs(path: Path) -> est.Clusters | dict[str, est.Clusters]:
     """The rounds of a CSV file whose header names every column of ``COLUMNS``, both or
     neither of ``MODEL`` and, for a current policy, current_prob and with ``MODEL`` q_current,
     summed per cluster as they are read, so memory grows with the number of clusters, not of
-    rounds; other columns and blank lines are ignored. The clusters are in the sorted order of
+    rounds; other columns and blank lines are ignored. Columns target_prob_<name>, with
+    q_target_<name> for each where ``MODEL`` is given, take the place of target_prob and
+    q_target, and two to ``TARGETS`` of them, which need current_prob, give the sums of each
+    target by name, all with the same current policy. The clusters are in the sorted order of
     their ids. Blocks of ``BLOCK`` lines are checked and converted by column and added to the
     sums ``ROWS`` rounds at a time; a file with a bad round is read again row by row, which stops
     at the first bad line and names it. A path that is not a regular file, such as a pipe, cannot
@@ -89,37 +97,70 @@ def read_logs(path: Path) -> est.Clusters:
 Chunks = Iterator[tuple[tuple[str, ...], est.IntArray, est.FloatArray]]
 
 
-def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.Clusters:
+def _sums(
+    path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]
+) -> est.Clusters | dict[str, est.Clusters]:
     """``read_logs`` from the ``chunks`` of ``path``."""
     ids: dict[str, int] = _Ids()
     totals: est.FloatArray | None = None
-    weights: est.FloatArray | None = None
+    weights: list[est.FloatArray] = []
+    names: tuple[str, ...] = ()
     for names, clusters, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
-        logged = est.Logged(
-            col["reward"],
-            col["target_prob"] / propensity,
-            col.get("q_logged"),
-            col.get("q_target"),
-            clusters,
-            current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
-            q_current=col.get("q_current"),
-        )
-        totals = _add(totals, len(ids), logged.cluster, logged.terms())
-        w = logged.weights()
-        if weights is not None:
-            largest = np.maximum(w[:, 2], weights[:, 2])
-            # The sums of squares to the scale of the largest weight of both
-            for x in (w, weights):
-                x[:, 1] *= (est.scale(x[:, 2]) / est.scale(largest)) ** 2
-            w[:, :2] += weights[:, :2]
-            w[:, 2] = largest
-        weights = w
-    if totals is None or weights is None:
+        logged = [
+            est.Logged(
+                col["reward"],
+                col[f"target_prob{suffix}"] / propensity,
+                col.get("q_logged"),
+                col.get(f"q_target{suffix}"),
+                clusters,
+                current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
+                q_current=col.get("q_current"),
+            )
+            for suffix in _suffixes(names)
+        ]
+        # The terms of the first target and the current policy, then of each other target its
+        # own five and whether its weights differ from the current policy's
+        terms = [logged[0].terms(), *(t.terms()[:, [0, 1, 2, 3, 4, 10]] for t in logged[1:])]
+        totals = _add(totals, len(ids), clusters, np.hstack(terms))
+        found = [t.weights() for t in logged]
+        if weights:
+            for w, before in zip(found, weights, strict=True):
+                largest = np.maximum(w[:, 2], before[:, 2])
+                # The sums of squares to the scale of the largest weight of both
+                for x in (w, before):
+                    x[:, 1] *= (est.scale(x[:, 2]) / est.scale(largest)) ** 2
+                w[:, :2] += before[:, :2]
+                w[:, 2] = largest
+        weights = found
+    if totals is None:
         raise ValueError(f"{path}: expected at least one round, found none")
     order = [ids[c] for c in sorted(ids)]
-    return est.Clusters.of(totals.T[order], weights)
+    table = totals.T[order]
+    first = est.Clusters.of(table[:, :11] if len(weights) > 1 else table, weights[0])
+    if len(weights) == 1:
+        return first
+    out = {_suffixes(names)[0][1:]: first}
+    for j, suffix in enumerate(_suffixes(names)[1:]):
+        own = table[:, 11 + 6 * j : 17 + 6 * j]
+        out[suffix[1:]] = replace(
+            est.Clusters.of(own[:, :5], weights[j + 1][:1]),
+            current=first.current,
+            differ=int((own[:, 5] > 0).sum()),
+        )
+    return out
+
+
+def _probability(column: str) -> bool:
+    """Whether a column read is a policy's probability of the logged action."""
+    return column == "current_prob" or column.startswith("target_prob")
+
+
+def _suffixes(names: Sequence[str]) -> list[str]:
+    """What follows target_prob in the names of the target columns of ``names``: "" for
+    target_prob, "_<name>" for target_prob_<name>."""
+    return [c.removeprefix("target_prob") for c in names if c.startswith("target_prob")]
 
 
 class _Ids(dict[str, int]):
@@ -133,19 +174,44 @@ class _Ids(dict[str, int]):
 def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]:
     """The names of the columns read from a file with ``header``, the cluster first, and their
     positions in it."""
-    missing = [c for c in COLUMNS if c not in header]
+    targets = tuple(dict.fromkeys(c for c in header if c.startswith(TARGET)))
+    if targets and "target_prob" in header:
+        raise ValueError(
+            f"{path}: expected target_prob or target_prob_<name> columns, not both; found "
+            f"{['target_prob', *targets]}"
+        )
+    bad = [c for c in targets if not est.NAME.fullmatch(c.removeprefix(TARGET))]
+    if bad:
+        raise ValueError(
+            f"{path}: expected target_prob_<name> columns with a name of letters, digits and "
+            f"underscores; found {bad}"
+        )
+    if len(targets) > est.TARGETS:
+        raise ValueError(
+            f"{path}: expected at most {est.TARGETS} target_prob_<name> columns, "
+            f"found {len(targets)}"
+        )
+    required = COLUMNS[:-1] + targets if targets else COLUMNS
+    missing = [c for c in required if c not in header]
     if missing:
         raise ValueError(
             f"{path}: expected the columns {', '.join(COLUMNS)}; missing {missing} "
             f"in the header {header}"
         )
-    model = any(c in header for c in (*MODEL, "q_current"))
+    if len(targets) > 1 and "current_prob" not in header:
+        raise ValueError(
+            f"{path}: expected current_prob to compare the {len(targets)} targets with"
+        )
+    model_columns = (
+        ("q_logged", *(f"q_target_{c.removeprefix(TARGET)}" for c in targets)) if targets else MODEL
+    )
+    model = any(c in header for c in (*model_columns, "q_current"))
     current = (CURRENT if model else CURRENT[:1]) if any(c in header for c in CURRENT) else ()
-    optional = (MODEL if model else ()) + current
+    optional = (model_columns if model else ()) + current
     absent = [c for c in optional if c not in header]
     if absent:
         raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
-    names = COLUMNS + optional
+    names = required + optional
     repeated = [c for c in names if header.count(c) > 1]
     if repeated:
         raise ValueError(
@@ -162,7 +228,7 @@ def _chunks(path: Path, ids: dict[str, int]) -> Chunks:
     with path.open(encoding="utf-8-sig", newline="") as f:
         header = next(csv.reader(f), [])
         names, index = _columns(path, header)
-        probabilities = [i for i, c in enumerate(names[1:]) if c in ("target_prob", "current_prob")]
+        probabilities = [i for i, c in enumerate(names[1:]) if _probability(c)]
         clusters: list[est.IntArray] = []
         values: list[est.FloatArray] = []
         held = 0
@@ -263,7 +329,7 @@ def _rounds(path: Path, ids: dict[str, int]) -> Chunks:
             if not 0 < row[1] <= 1:
                 raise ValueError(f"line {line}, propensity: expected (0, 1], found {row[1]!r}")
             for c, value in zip(names[1:], row, strict=True):
-                if c not in ("target_prob", "current_prob"):
+                if not _probability(c):
                     continue
                 if not 0 <= value <= 1:
                     raise ValueError(f"line {line}, {c}: expected [0, 1], found {value!r}")
@@ -329,7 +395,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="?",
         help=f"CSV file with the columns {', '.join(COLUMNS)}, for DM and DR the outcome model's "
         f"{' and '.join(MODEL)} and, to compare the target with the current policy, "
-        f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}",
+        f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}; to compare 2 to "
+        f"{est.TARGETS} targets at once, target_prob_<name> and q_target_<name> for each in place "
+        "of target_prob and q_target, with a name of letters, digits and underscores, and "
+        f"{CURRENT[0]}",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(
