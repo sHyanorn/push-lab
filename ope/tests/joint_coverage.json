@@ -1,0 +1,767 @@
+{
+ "commit": "9e7289edf2a0fb481c356ce439d6f1d456651ce6",
+ "seconds": 633,
+ "true_difference": {
+  "I": -0.025476483195636168,
+  "S": -0.015737732313052394
+ },
+ "criterion_met": false,
+ "cells": [
+  {
+   "design": "I",
+   "targets": 2,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1866,
+    "DR": 1874,
+    "SNIPS": 1880
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1866,
+    "DR": 1874
+   },
+   "single_covered": {
+    "IPS": 1807,
+    "DR": 1814
+   },
+   "bonferroni_covered": {
+    "IPS": 1880,
+    "DR": 1893
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0375461280732556,
+    "DR": 1.0367505875917513
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1014051729404155,
+    "DR": 1.1015843102902303
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 2,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1893,
+    "DR": 1896,
+    "SNIPS": 1896
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1893,
+    "DR": 1896
+   },
+   "single_covered": {
+    "IPS": 1830,
+    "DR": 1830
+   },
+   "bonferroni_covered": {
+    "IPS": 1911,
+    "DR": 1914
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0349826451271587,
+    "DR": 1.0342070285586908
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1029902581484299,
+    "DR": 1.1031001576642656
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 2,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1880,
+    "DR": 1891,
+    "SNIPS": 1891
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1880,
+    "DR": 1891
+   },
+   "single_covered": {
+    "IPS": 1829,
+    "DR": 1837
+   },
+   "bonferroni_covered": {
+    "IPS": 1891,
+    "DR": 1908
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0335847247916476,
+    "DR": 1.0332120251185979
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1035704201663579,
+    "DR": 1.1041410862154917
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 5,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1858,
+    "DR": 1866,
+    "SNIPS": 1880
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1858,
+    "DR": 1866
+   },
+   "single_covered": {
+    "IPS": 1653,
+    "DR": 1647
+   },
+   "bonferroni_covered": {
+    "IPS": 1888,
+    "DR": 1906
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0707435342211804,
+    "DR": 1.0696045009832358
+   },
+   "mean_joint_factor": {
+    "IPS": 1.2201307173921632,
+    "DR": 1.219480317823126
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 5,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1895,
+    "DR": 1913,
+    "SNIPS": 1912
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1895,
+    "DR": 1913
+   },
+   "single_covered": {
+    "IPS": 1740,
+    "DR": 1709
+   },
+   "bonferroni_covered": {
+    "IPS": 1923,
+    "DR": 1942
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0655815732322913,
+    "DR": 1.0656744785684777
+   },
+   "mean_joint_factor": {
+    "IPS": 1.2232976364852925,
+    "DR": 1.2225625182526938
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 5,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1904,
+    "DR": 1892,
+    "SNIPS": 1887
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1904,
+    "DR": 1892
+   },
+   "single_covered": {
+    "IPS": 1724,
+    "DR": 1730
+   },
+   "bonferroni_covered": {
+    "IPS": 1932,
+    "DR": 1928
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0642216404124982,
+    "DR": 1.0634381713013068
+   },
+   "mean_joint_factor": {
+    "IPS": 1.2234940371862473,
+    "DR": 1.2246398393886069
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 10,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1834,
+    "DR": 1830,
+    "SNIPS": 1840
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1834,
+    "DR": 1830
+   },
+   "single_covered": {
+    "IPS": 1517,
+    "DR": 1529
+   },
+   "bonferroni_covered": {
+    "IPS": 1876,
+    "DR": 1876
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0885057630394563,
+    "DR": 1.0892450968443617
+   },
+   "mean_joint_factor": {
+    "IPS": 1.299135286257739,
+    "DR": 1.295857460066607
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 10,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1875,
+    "DR": 1869,
+    "SNIPS": 1875
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1875,
+    "DR": 1869
+   },
+   "single_covered": {
+    "IPS": 1604,
+    "DR": 1589
+   },
+   "bonferroni_covered": {
+    "IPS": 1902,
+    "DR": 1921
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.081246476643184,
+    "DR": 1.0811265134545993
+   },
+   "mean_joint_factor": {
+    "IPS": 1.3036128982214048,
+    "DR": 1.3044139006296824
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "I",
+   "targets": 10,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1889,
+    "DR": 1902,
+    "SNIPS": 1910
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1889,
+    "DR": 1902
+   },
+   "single_covered": {
+    "IPS": 1592,
+    "DR": 1597
+   },
+   "bonferroni_covered": {
+    "IPS": 1919,
+    "DR": 1945
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0795022007755102,
+    "DR": 1.077986239090099
+   },
+   "mean_joint_factor": {
+    "IPS": 1.3052911301793562,
+    "DR": 1.3065026508729543
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 2,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1868,
+    "DR": 1863,
+    "SNIPS": 1864
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1868,
+    "DR": 1863
+   },
+   "single_covered": {
+    "IPS": 1813,
+    "DR": 1818
+   },
+   "bonferroni_covered": {
+    "IPS": 1912,
+    "DR": 1909
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.070880869882105,
+    "DR": 1.0720525465269397
+   },
+   "mean_joint_factor": {
+    "IPS": 1.0686694280974867,
+    "DR": 1.065632626878672
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 2,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1895,
+    "DR": 1894,
+    "SNIPS": 1894
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1895,
+    "DR": 1894
+   },
+   "single_covered": {
+    "IPS": 1852,
+    "DR": 1858
+   },
+   "bonferroni_covered": {
+    "IPS": 1917,
+    "DR": 1912
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.0696539192705594,
+    "DR": 1.0683648961098602
+   },
+   "mean_joint_factor": {
+    "IPS": 1.0679025118226455,
+    "DR": 1.0680054937786208
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 2,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1885,
+    "DR": 1904,
+    "SNIPS": 1903
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1885,
+    "DR": 1904
+   },
+   "single_covered": {
+    "IPS": 1844,
+    "DR": 1856
+   },
+   "bonferroni_covered": {
+    "IPS": 1915,
+    "DR": 1922
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.067029463047722,
+    "DR": 1.0664685468288222
+   },
+   "mean_joint_factor": {
+    "IPS": 1.0690270658873655,
+    "DR": 1.0697980766735715
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 5,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1868,
+    "DR": 1877,
+    "SNIPS": 1878
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1868,
+    "DR": 1877
+   },
+   "single_covered": {
+    "IPS": 1766,
+    "DR": 1770
+   },
+   "bonferroni_covered": {
+    "IPS": 1935,
+    "DR": 1936
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.146206708449797,
+    "DR": 1.143133066145896
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1403653916220475,
+    "DR": 1.1415468622243374
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 5,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1874,
+    "DR": 1884,
+    "SNIPS": 1892
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1874,
+    "DR": 1884
+   },
+   "single_covered": {
+    "IPS": 1774,
+    "DR": 1789
+   },
+   "bonferroni_covered": {
+    "IPS": 1936,
+    "DR": 1937
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.1366922585739558,
+    "DR": 1.1356690911694627
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1462788772144954,
+    "DR": 1.1469143775873367
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 5,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1891,
+    "DR": 1888,
+    "SNIPS": 1886
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1891,
+    "DR": 1888
+   },
+   "single_covered": {
+    "IPS": 1799,
+    "DR": 1805
+   },
+   "bonferroni_covered": {
+    "IPS": 1943,
+    "DR": 1938
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.1349887142547739,
+    "DR": 1.1344499337904768
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1473790538671234,
+    "DR": 1.1485534507731299
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 10,
+   "users": 60,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1862,
+    "DR": 1864,
+    "SNIPS": 1873
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1862,
+    "DR": 1864
+   },
+   "single_covered": {
+    "IPS": 1717,
+    "DR": 1716
+   },
+   "bonferroni_covered": {
+    "IPS": 1940,
+    "DR": 1938
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.1806083125595697,
+    "DR": 1.1813389291949918
+   },
+   "mean_joint_factor": {
+    "IPS": 1.1968909248515551,
+    "DR": 1.1947830470901064
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 10,
+   "users": 200,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1875,
+    "DR": 1869,
+    "SNIPS": 1869
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1875,
+    "DR": 1869
+   },
+   "single_covered": {
+    "IPS": 1718,
+    "DR": 1734
+   },
+   "bonferroni_covered": {
+    "IPS": 1941,
+    "DR": 1949
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.1760452253361482,
+    "DR": 1.175245986451032
+   },
+   "mean_joint_factor": {
+    "IPS": 1.199176669510322,
+    "DR": 1.1996048224194682
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  },
+  {
+   "design": "S",
+   "targets": 10,
+   "users": 1000,
+   "data_sets": 2000,
+   "covered": {
+    "IPS": 1895,
+    "DR": 1877,
+    "SNIPS": 1870
+   },
+   "warned": 0,
+   "raised": 0,
+   "not_finite": {
+    "IPS": 0,
+    "DR": 0
+   },
+   "warning_free": 2000,
+   "covered_warning_free": {
+    "IPS": 1895,
+    "DR": 1877
+   },
+   "single_covered": {
+    "IPS": 1767,
+    "DR": 1747
+   },
+   "bonferroni_covered": {
+    "IPS": 1949,
+    "DR": 1951
+   },
+   "bonferroni_width_ratio": {
+    "IPS": 1.1727626003283775,
+    "DR": 1.1721002279434
+   },
+   "mean_joint_factor": {
+    "IPS": 1.2009138159921942,
+    "DR": 1.2012463550946382
+   },
+   "zero_width": {
+    "IPS": 0,
+    "DR": 0
+   }
+  }
+ ]
+}
