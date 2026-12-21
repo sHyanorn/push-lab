@@ -1,10 +1,14 @@
-"""Off-policy estimators DM, IPS, SNIPS and DR with a cluster bootstrap (METHODS 14.1), and the
-difference from a current policy on the same resamples (D089)."""
+"""Off-policy estimators DM, IPS, SNIPS and DR with a cluster bootstrap (METHODS 14.1), the
+difference from a current policy on the same resamples (D089), and joint intervals of the
+differences of several targets (D102)."""
 
 from __future__ import annotations
 
+import re
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -28,6 +32,9 @@ FEW_EFFECTIVE = 50
 # The columns of ``Logged.terms`` as errors name them, for the target and the current policy
 TERMS = ("rounds", "reward", "weight", "q_target", "q_logged")
 CURRENT_TERMS = ("rounds", "reward", "current_weight", "q_current", "q_logged", "rounds")
+# Most targets ``evaluate`` compares at once, and the names it takes for them
+TARGETS = 10
+NAME = re.compile(r"[A-Za-z0-9_]+")
 
 
 @dataclass(frozen=True)
@@ -253,7 +260,11 @@ def _resample(tables: list[FloatArray], samples: int, seed: int) -> list[FloatAr
     return out
 
 
-def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -> dict[str, object]:
+def evaluate(
+    logged: Logged | Clusters | Mapping[str, Logged | Clusters],
+    samples: int = SAMPLES,
+    seed: int = 0,
+) -> dict[str, object]:
     """Every estimator with its 95% percentile interval, IPS and SNIPS alone without an outcome
     model, the number of clusters resampled, the effective sample size, the largest weight and
     the mean weight with its 95% percentile interval, from the rounds or their sums per cluster.
@@ -263,9 +274,36 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     weight and a ``verdict``: "unreadable" when the estimate is inconclusive or carries a
     warning, else "target_better" when the difference intervals of IPS and, with an outcome
     model, DR all lie above 0, "target_worse" when they all lie below 0, and "cannot_tell"
-    otherwise. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
+    otherwise. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error.
+
+    A mapping of one name gives the output of its target. A mapping of 2 to ``TARGETS`` names,
+    each of letters, digits and underscores, gives that output per target under ``targets``,
+    with every difference also in a joint interval, ``joint_low`` and ``joint_high``, that holds
+    for all targets at once with 95% probability (METHODS 14.1), and ``excludes_0`` when it lies
+    on one side of 0; ``joint_factor`` gives per estimator the factor that widens the single
+    intervals into the joint ones. Each target's verdict reads its joint intervals, and any
+    warning makes every verdict "unreadable". Every target needs the clusters and the current
+    policy of the first; the values its output shares with it, ``rounds``, ``clusters`` and
+    the current policy's, appear once. Another number of names, another name, a target without
+    a current policy or with other clusters or another current policy than the first stops it
+    with an error that names it."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
+    if isinstance(logged, Mapping):
+        if not 1 <= len(logged) <= TARGETS:
+            raise ValueError(f"targets: expected 1 to {TARGETS}, found {len(logged)}")
+        for name in logged:
+            if not NAME.fullmatch(name):
+                raise ValueError(
+                    f"target name {name!r}: expected letters, digits and underscores only"
+                )
+        targets = {
+            name: data if isinstance(data, Clusters) else data.clusters()
+            for name, data in logged.items()
+        }
+        if len(targets) > 1:
+            return _several(targets, samples, seed)
+        (logged,) = targets.values()
     data = logged if isinstance(logged, Clusters) else logged.clusters()
     if data.current is None:
         (boot,) = _resample([data.sums], samples, seed)
@@ -296,7 +334,11 @@ def summarize(
     return _summarize(logged.clusters(), boot, current)
 
 
-def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> dict[str, object]:
+def _summarize(
+    data: Clusters, boot: FloatArray, current: FloatArray | None, undefined: int | None = None
+) -> dict[str, object]:
+    """``summarize`` of the sums per cluster; ``undefined``, if given, replaces the number of
+    resamples in which SNIPS has no value."""
     rounds = int(data.sums[:, 0].sum())
     for policy, sums in (("target", data), ("current", data.current)):
         if sums is not None and sums.weight_sum == 0:
@@ -312,8 +354,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     current = None if current is None else current[:, columns]
     est = _point(data.sums)
     # Only SNIPS can lack a value, in a resample whose weights sum to 0; it then has no interval
-    draws = boot if current is None else np.hstack([boot, current])
-    undefined = int(np.isnan(draws).any(axis=1).sum())
+    if undefined is None:
+        draws = boot if current is None else np.hstack([boot, current])
+        undefined = int(np.isnan(draws).any(axis=1).sum())
     shown = np.array([name != "SNIPS" or not undefined for name in names])
     low, high = np.percentile(boot, [2.5, 97.5], axis=0)
     estimates: dict[str, dict[str, object]] = {
@@ -388,6 +431,121 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     if verdict is not None:
         unreadable = out["inconclusive"] or warnings
         out = {"verdict": "unreadable" if unreadable else verdict, **out}
+    return out
+
+
+def _several(targets: dict[str, Clusters], samples: int, seed: int) -> dict[str, object]:
+    """``evaluate`` of two or more targets on the same clusters and current policy."""
+    first, data = next(iter(targets.items()))
+    base = data.current
+    for name, data in targets.items():
+        if data.current is None:
+            raise ValueError(f"{name}: expected a current policy to compare the targets with")
+        if base is None or not np.array_equal(data.current.sums, base.sums, equal_nan=True):
+            raise ValueError(f"{name}: expected the clusters and the current policy of {first}")
+        if data.weight_sum == 0:
+            raise ValueError(
+                f"the target policy {name} never chooses a logged action: expected a weight "
+                f"above 0, found 0 in all {int(data.sums[:, 0].sum())} rounds"
+            )
+    assert base is not None
+    *boots, current = _resample(
+        [data.sums for data in targets.values()] + [base.sums], samples, seed
+    )
+    names = _given(base.sums)
+    # A resample in which SNIPS has no value for any policy leaves it without intervals
+    undefined = int(np.isnan(np.hstack([*boots, current])).any(axis=1).sum())
+    single: dict[str, Any] = {
+        name: _summarize(data, boot, current, undefined)
+        for (name, data), boot in zip(targets.items(), boots, strict=True)
+    }
+    # The ceil(0.95 B)-th smallest of the largest scaled distances over the targets
+    rank = -(-95 * samples // 100) - 1
+    factors: dict[str, float | None] = {}
+    for estimator in names:
+        column = ESTIMATORS.index(estimator)
+        d = np.stack([boot[:, column] - current[:, column] for boot in boots], axis=1)
+        low, middle, high = np.percentile(d, [2.5, 50, 97.5], axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            s = np.where(d > middle, (d - middle) / (high - middle), (middle - d) / (middle - low))
+        s[d == middle] = 0
+        factor = max(1.0, float(np.partition(s.max(axis=1), rank)[rank]))
+        if estimator == "SNIPS" and undefined:
+            factor = np.nan
+        joint_low = low - (factor - 1) * (middle - low)
+        joint_high = high + (factor - 1) * (high - middle)
+        factors[estimator] = factor if np.isfinite(factor) else None
+        for found, lo, hi in zip(single.values(), joint_low, joint_high, strict=True):
+            ends = [float(end) if np.isfinite(end) else None for end in (lo, hi)]
+            found["estimates"][estimator]["difference"] |= {
+                "joint_low": ends[0],
+                "joint_high": ends[1],
+                "excludes_0": None if None in ends else bool(lo > 0 or hi < 0),
+            }
+    some = next(iter(single.values()))
+    clusters = some["clusters"]
+    weighted = "IPS, SNIPS and DR" if "DR" in names else "IPS and SNIPS"
+    warnings: list[str] = []
+    if clusters < FEW_CLUSTERS:
+        warnings.append(
+            f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
+            "can be too narrow"
+        )
+    for name, found in single.items():
+        if found["effective_size"] < FEW_EFFECTIVE:
+            warnings.append(
+                f"effective sample size of the target {name} {found['effective_size']:.4g}: below "
+                f"{FEW_EFFECTIVE}, a few rounds with large weights decide its {weighted} and its "
+                "differences"
+            )
+    if some["current_effective_size"] < FEW_EFFECTIVE:
+        warnings.append(
+            f"effective sample size of the current policy {some['current_effective_size']:.4g}: "
+            f"below {FEW_EFFECTIVE}, a few rounds with large weights decide its {weighted} and "
+            "the differences"
+        )
+    for name, data in targets.items():
+        if data.differ < FEW_CLUSTERS:
+            warnings.append(
+                f"{data.differ} clusters with different weights for the target {name}: "
+                f"difference intervals over fewer than {FEW_CLUSTERS} such clusters can be too "
+                "narrow"
+            )
+    if undefined:
+        warnings.append(
+            f"SNIPS has no value in {undefined} of {samples} resamples, in which the weights of "
+            "a target or the current policy sum to 0, so its intervals are empty"
+        )
+    # The primary estimators (METHODS 14.4): IPS and, with the outcome model, DR
+    read = [name for name in ("IPS", "DR") if name in names]
+    per_target: dict[str, object] = {}
+    for name, found in single.items():
+        joint = [found["estimates"][estimator]["difference"] for estimator in read]
+        if all(d["joint_low"] is not None and d["joint_low"] > 0 for d in joint):
+            verdict = "target_better"
+        elif all(d["joint_high"] is not None and d["joint_high"] < 0 for d in joint):
+            verdict = "target_worse"
+        else:
+            verdict = "cannot_tell"
+        keys = ("inconclusive", "estimates", "effective_size", "max_weight", "mean_weight")
+        per_target[name] = {
+            "verdict": "unreadable" if found["inconclusive"] or warnings else verdict,
+            **{key: found[key] for key in keys},
+        }
+    shared = (
+        "rounds",
+        "clusters",
+        "current_effective_size",
+        "current_max_weight",
+        "current_mean_weight",
+    )
+    out: dict[str, object] = {
+        "targets": per_target,
+        "joint_factor": factors,
+        **{key: some[key] for key in shared},
+    }
+    if warnings:
+        out["warning"] = "; ".join(warnings)
     return out
 
 
