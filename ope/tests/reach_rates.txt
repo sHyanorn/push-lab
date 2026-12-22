@@ -1,40 +1,48 @@
-counts: target_better / target_worse / cannot_tell / unreadable; warns: too few users got the target's action
-(i) right, explore, kept, 60 users, 2000 logs, 2 stopped: package 164 / 842 / 754 / 238; D106 164 / 842 / 754 / 238; D105 164 / 783 / 753 / 298; warns 0 | warns <= 4: met
-(i) right, explore, kept, 200 users, 2000 logs, 1 stopped: package 49 / 947 / 459 / 544; D106 49 / 947 / 459 / 544; D105 49 / 912 / 458 / 580; warns 0 | warns <= 4: met
-(i) right, explore, kept, 1000 users, 2000 logs, 0 stopped: package 17 / 737 / 591 / 655; D106 17 / 737 / 591 / 655; D105 17 / 737 / 591 / 655; warns 0 | warns <= 4: met
-(i) right, explore, kept, 5000 users, 2000 logs, 0 stopped: package 71 / 619 / 1033 / 277; D106 71 / 619 / 1033 / 277; D105 71 / 619 / 1033 / 277; warns 0 | warns <= 4: met
-(i) right, explore, kept, 20000 users, 500 logs, 0 stopped: package 55 / 133 / 287 / 25; D106 55 / 133 / 287 / 25; D105 55 / 133 / 287 / 25; warns 0 | warns <= 1: met
-(i) right, small, kept, 60 users, 2000 logs, 0 stopped: package 0 / 968 / 3 / 1029; D106 0 / 968 / 3 / 1029; D105 0 / 621 / 3 / 1376; warns 0 | warns <= 4: met
-(i) right, small, kept, 200 users, 2000 logs, 0 stopped: package 0 / 85 / 0 / 1915; D106 0 / 85 / 0 / 1915; D105 0 / 76 / 0 / 1924; warns 0 | warns <= 4: met
-(i) right, small, kept, 1000 users, 2000 logs, 0 stopped: package 3 / 1148 / 419 / 430; D106 3 / 1148 / 419 / 430; D105 3 / 1148 / 419 / 430; warns 0 | warns <= 4: met
-(i) right, small, kept, 5000 users, 2000 logs, 0 stopped: package 3 / 1391 / 606 / 0; D106 3 / 1391 / 606 / 0; D105 3 / 1391 / 606 / 0; warns 0 | warns <= 4: met
-(i) right, small, kept, 20000 users, 500 logs, 0 stopped: package 1 / 260 / 239 / 0; D106 1 / 260 / 239 / 0; D105 1 / 260 / 239 / 0; warns 0 | warns <= 1: met
-(i) right, many, kept, 60 users, 2000 logs, 0 stopped: package 516 / 55 / 1412 / 17; D106 516 / 55 / 1412 / 17; D105 516 / 55 / 1412 / 17; warns 0 | warns <= 4: met
-(i) right, many, kept, 200 users, 2000 logs, 0 stopped: package 90 / 315 / 1569 / 26; D106 90 / 315 / 1569 / 26; D105 90 / 315 / 1569 / 26; warns 0 | warns <= 4: met
-(i) right, many, kept, 1000 users, 2000 logs, 0 stopped: package 6 / 1136 / 843 / 15; D106 6 / 1136 / 843 / 15; D105 6 / 1136 / 843 / 15; warns 0 | warns <= 4: met
-(i) right, many, kept, 5000 users, 2000 logs, 0 stopped: package 4 / 1438 / 558 / 0; D106 4 / 1438 / 558 / 0; D105 4 / 1438 / 558 / 0; warns 0 | warns <= 4: met
-(i) right, many, kept, 20000 users, 500 logs, 0 stopped: package 14 / 225 / 259 / 2; D106 14 / 225 / 259 / 2; D105 14 / 225 / 259 / 2; warns 0 | warns <= 1: met
-(i) right, heavy, kept, 60 users, 2000 logs, 6 stopped: package 73 / 650 / 692 / 579; D106 73 / 650 / 692 / 579; D105 14 / 645 / 692 / 643; warns 0 | warns <= 4: met
-(i) right, heavy, kept, 200 users, 2000 logs, 0 stopped: package 18 / 636 / 591 / 755; D106 18 / 636 / 591 / 755; D105 15 / 630 / 591 / 764; warns 0 | warns <= 4: met
-(i) right, heavy, kept, 1000 users, 2000 logs, 0 stopped: package 31 / 668 / 677 / 624; D106 31 / 668 / 677 / 624; D105 31 / 668 / 677 / 624; warns 0 | warns <= 4: met
-(i) right, heavy, kept, 5000 users, 2000 logs, 0 stopped: package 31 / 644 / 1007 / 318; D106 31 / 644 / 1007 / 318; D105 31 / 644 / 1008 / 317; warns 0 | warns <= 4: met
-(i) right, heavy, kept, 20000 users, 500 logs, 0 stopped: package 33 / 166 / 264 / 37; D106 33 / 166 / 264 / 37; D105 34 / 166 / 264 / 36; warns 0 | warns <= 1: met
-never sent, one account with 21% of the pushes, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 83 / 0 / 17; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, one account with 21% of the pushes, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 83 / 0 / 17; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, one account with 21% of the pushes, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 27 / 16 / 57; D106 0 / 69 / 31 / 0; D105 0 / 0 / 0 / 100; warns 57 | reported
-never sent, one account with 21% of the pushes, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 85 / 0 / 15; D105 0 / 0 / 0 / 100; warns 100 | reported
-never sent, four accounts with 10% each, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 85 / 1 / 14; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, four accounts with 10% each, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 85 / 1 / 14; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, four accounts with 10% each, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 67 / 30 / 3; D106 0 / 70 / 30 / 0; D105 0 / 0 / 0 / 100; warns 3 | reported
-never sent, four accounts with 10% each, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 86 / 1 / 13; D105 0 / 0 / 0 / 100; warns 100 | reported
-never sent, uneven push counts, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 59 / 14 / 27; D105 0 / 4 / 12 / 84; warns 100 | unreadable >= 99: met
-never sent, uneven push counts, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 1 / 99; D106 0 / 51 / 10 / 39; D105 0 / 5 / 9 / 86; warns 99 | unreadable >= 99: met
-never sent, uneven push counts, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 14 / 21 / 65; D106 0 / 42 / 37 / 21; D105 0 / 4 / 14 / 82; warns 63 | reported
-never sent, uneven push counts, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 52 / 13 / 35; D105 0 / 1 / 8 / 91; warns 100 | reported
-never sent, one push that states 1e-6, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 67 / 0 / 33; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, one push that states 1e-6, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 67 / 0 / 33; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-never sent, one push that states 1e-6, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 0 / 2 / 98; D106 0 / 80 / 20 / 0; D105 0 / 0 / 0 / 100; warns 98 | reported
-never sent, one push that states 1e-6, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 70 / 0 / 30; D105 0 / 0 / 0 / 100; warns 100 | reported
-never sent, stated at 1% where the target sends it, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 67 / 0 / 33; D106 0 / 67 / 0 / 33; D105 0 / 0 / 0 / 100; warns 0 | reported
-never sent, stated at 1% where the target sends it, 0 let through, 5000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D106 0 / 0 / 0 / 100; D105 0 / 0 / 0 / 100; warns 100 | unreadable >= 99: met
-D107's check: 29 of 29 met
+counts: target_better / target_worse / cannot_tell / unreadable; warns: too few users got the target's action; helps: D105's rule warns where the package's gives target_worse
+(i) right, explore, kept, 60 users, 2000 logs, 2 stopped: package 141 / 866 / 759 / 232; D107 141 / 866 / 759 / 232; D106 141 / 866 / 759 / 232; D105 141 / 801 / 759 / 297; warns 0, D107 0; helps 65 | warns <= 4: met
+(i) right, explore, kept, 200 users, 2000 logs, 2 stopped: package 35 / 921 / 477 / 565; D107 35 / 921 / 477 / 565; D106 35 / 921 / 477 / 565; D105 35 / 866 / 477 / 620; warns 0, D107 0; helps 55 | warns <= 4: met
+(i) right, explore, kept, 1000 users, 2000 logs, 0 stopped: package 16 / 773 / 551 / 660; D107 16 / 773 / 551 / 660; D106 16 / 773 / 551 / 660; D105 16 / 773 / 551 / 660; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, explore, kept, 5000 users, 2000 logs, 0 stopped: package 95 / 616 / 985 / 304; D107 95 / 616 / 985 / 304; D106 95 / 616 / 985 / 304; D105 95 / 616 / 985 / 304; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, explore, kept, 20000 users, 500 logs, 0 stopped: package 59 / 136 / 283 / 22; D107 59 / 136 / 283 / 22; D106 59 / 136 / 283 / 22; D105 59 / 136 / 283 / 22; warns 0, D107 0; helps 0 | warns <= 1: met
+(i) right, small, kept, 60 users, 2000 logs, 0 stopped: package 0 / 1008 / 6 / 986; D107 0 / 1008 / 6 / 986; D106 0 / 1008 / 6 / 986; D105 0 / 646 / 4 / 1350; warns 0, D107 0; helps 362 | warns <= 4: met
+(i) right, small, kept, 200 users, 2000 logs, 0 stopped: package 0 / 95 / 1 / 1904; D107 0 / 95 / 1 / 1904; D106 0 / 95 / 1 / 1904; D105 0 / 82 / 1 / 1917; warns 0, D107 0; helps 13 | warns <= 4: met
+(i) right, small, kept, 1000 users, 2000 logs, 0 stopped: package 4 / 1217 / 344 / 435; D107 4 / 1217 / 344 / 435; D106 4 / 1217 / 344 / 435; D105 4 / 1217 / 344 / 435; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, small, kept, 5000 users, 2000 logs, 0 stopped: package 7 / 1403 / 588 / 2; D107 7 / 1403 / 588 / 2; D106 7 / 1403 / 588 / 2; D105 7 / 1403 / 588 / 2; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, small, kept, 20000 users, 500 logs, 0 stopped: package 2 / 270 / 228 / 0; D107 2 / 270 / 228 / 0; D106 2 / 270 / 228 / 0; D105 2 / 270 / 228 / 0; warns 0, D107 0; helps 0 | warns <= 1: met
+(i) right, many, kept, 60 users, 2000 logs, 0 stopped: package 516 / 51 / 1421 / 12; D107 516 / 51 / 1421 / 12; D106 516 / 51 / 1421 / 12; D105 516 / 51 / 1421 / 12; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, many, kept, 200 users, 2000 logs, 0 stopped: package 78 / 327 / 1572 / 23; D107 78 / 327 / 1572 / 23; D106 78 / 327 / 1572 / 23; D105 78 / 327 / 1572 / 23; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, many, kept, 1000 users, 2000 logs, 0 stopped: package 4 / 1149 / 813 / 34; D107 4 / 1149 / 813 / 34; D106 4 / 1149 / 813 / 34; D105 4 / 1149 / 813 / 34; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, many, kept, 5000 users, 2000 logs, 0 stopped: package 4 / 1438 / 558 / 0; D107 4 / 1438 / 558 / 0; D106 4 / 1438 / 558 / 0; D105 4 / 1438 / 558 / 0; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, many, kept, 20000 users, 500 logs, 0 stopped: package 8 / 224 / 266 / 2; D107 8 / 224 / 266 / 2; D106 8 / 224 / 266 / 2; D105 8 / 224 / 266 / 2; warns 0, D107 0; helps 0 | warns <= 1: met
+(i) right, heavy, kept, 60 users, 2000 logs, 4 stopped: package 70 / 664 / 691 / 571; D107 70 / 664 / 691 / 571; D106 70 / 664 / 691 / 571; D105 12 / 663 / 691 / 630; warns 0, D107 0; helps 1 | warns <= 4: met
+(i) right, heavy, kept, 200 users, 2000 logs, 1 stopped: package 29 / 632 / 619 / 719; D107 29 / 632 / 619 / 719; D106 29 / 632 / 619 / 719; D105 21 / 627 / 619 / 732; warns 0, D107 0; helps 5 | warns <= 4: met
+(i) right, heavy, kept, 1000 users, 2000 logs, 0 stopped: package 27 / 652 / 690 / 631; D107 27 / 652 / 690 / 631; D106 27 / 652 / 690 / 631; D105 27 / 652 / 690 / 631; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, heavy, kept, 5000 users, 2000 logs, 0 stopped: package 44 / 637 / 955 / 364; D107 44 / 637 / 955 / 364; D106 44 / 637 / 955 / 364; D105 44 / 637 / 955 / 364; warns 0, D107 0; helps 0 | warns <= 4: met
+(i) right, heavy, kept, 20000 users, 500 logs, 0 stopped: package 38 / 162 / 270 / 30; D107 38 / 162 / 270 / 30; D106 38 / 162 / 270 / 30; D105 38 / 162 / 270 / 30; warns 0, D107 0; helps 0 | warns <= 1: met
+never sent, one account with 21% of the pushes, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 90 / 0 / 10; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, one account with 21% of the pushes, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 91 / 0 / 9; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, one account with 21% of the pushes, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 27 / 15 / 58; D107 0 / 27 / 15 / 58; D106 0 / 69 / 31 / 0; D105 0 / 0 / 0 / 100; warns 58, D107 58; helps 27 | reported
+never sent, one account with 21% of the pushes, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 91 / 0 / 9; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | reported
+never sent, four accounts with 10% each, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 92 / 0 / 8; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, four accounts with 10% each, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 93 / 0 / 7; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, four accounts with 10% each, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 64 / 30 / 6; D107 0 / 64 / 30 / 6; D106 0 / 69 / 31 / 0; D105 0 / 0 / 1 / 99; warns 6, D107 6; helps 64 | reported
+never sent, four accounts with 10% each, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 93 / 0 / 7; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | reported
+never sent, uneven push counts, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 45 / 20 / 35; D105 0 / 4 / 17 / 79; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, uneven push counts, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 1 / 99; D107 0 / 0 / 1 / 99; D106 0 / 44 / 18 / 38; D105 0 / 1 / 17 / 82; warns 99, D107 99; helps 0 | unreadable >= 99: met
+never sent, uneven push counts, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 16 / 30 / 54; D107 0 / 16 / 30 / 54; D106 0 / 44 / 46 / 10; D105 0 / 3 / 23 / 74; warns 53, D107 53; helps 14 | reported
+never sent, uneven push counts, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 1 / 99; D107 0 / 0 / 1 / 99; D106 0 / 54 / 13 / 33; D105 0 / 3 / 10 / 87; warns 99, D107 99; helps 0 | reported
+never sent, one push that states 1e-6, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 60 / 0 / 40; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, one push that states 1e-6, 1 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 60 / 0 / 40; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+never sent, one push that states 1e-6, 5 let through, 500 users, 100 logs, 0 stopped: package 0 / 2 / 1 / 97; D107 0 / 2 / 1 / 97; D106 0 / 81 / 19 / 0; D105 0 / 0 / 0 / 100; warns 97, D107 97; helps 2 | reported
+never sent, one push that states 1e-6, 5 let through, 2000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 61 / 0 / 39; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | reported
+never sent, stated at 1% where the target sends it, 0 let through, 2000 users, 100 logs, 0 stopped: package 0 / 60 / 0 / 40; D107 0 / 60 / 0 / 40; D106 0 / 60 / 0 / 40; D105 0 / 0 / 0 / 100; warns 0, D107 0; helps 60 | reported
+never sent, stated at 1% where the target sends it, 0 let through, 5000 users, 100 logs, 0 stopped: package 0 / 0 / 0 / 100; D107 0 / 0 / 0 / 100; D106 0 / 0 / 0 / 100; D105 0 / 0 / 0 / 100; warns 100, D107 100; helps 0 | unreadable >= 99: met
+(i) right, follows, opened with 0.6, 2000 users, 2000 logs, 0 stopped: package 2000 / 0 / 0 / 0; D107 486 / 0 / 0 / 1514; D106 2000 / 0 / 0 / 0; D105 2000 / 0 / 0 / 0; warns 0, D107 1514; helps 0 | warns <= 4: met
+(i) right, follows, opened with 0.6, 5000 users, 2000 logs, 0 stopped: package 2000 / 0 / 0 / 0; D107 0 / 0 / 0 / 2000; D106 2000 / 0 / 0 / 0; D105 2000 / 0 / 0 / 0; warns 0, D107 2000; helps 0 | warns <= 4: met
+(i) right, follows, opened with 0.35, 10000 users, 500 logs, 0 stopped: package 500 / 0 / 0 / 0; D107 171 / 0 / 0 / 329; D106 500 / 0 / 0 / 0; D105 500 / 0 / 0 / 0; warns 0, D107 329; helps 0 | warns <= 1: met
+(i) right, follows, opened with 0.6, by state, 5000 users, 2000 logs, 0 stopped: package 2000 / 0 / 0 / 0; D107 1 / 0 / 0 / 1999; D106 2000 / 0 / 0 / 0; D105 2000 / 0 / 0 / 0; warns 0, D107 1999; helps 0 | warns <= 4: met
+sent with 0.05, accounts 4, 2000 users, 100 logs, 0 stopped: package 0 / 72 / 4 / 24; D107 0 / 72 / 4 / 24; D106 0 / 72 / 4 / 24; D105 0 / 0 / 0 / 100; warns 0, D107 0; helps 72 | reported
+sent with 0.1, accounts 4, 2000 users, 100 logs, 0 stopped: package 0 / 50 / 32 / 18; D107 0 / 50 / 32 / 18; D106 0 / 50 / 32 / 18; D105 0 / 0 / 0 / 100; warns 0, D107 0; helps 50 | reported
+sent with 0.05, accounts 1, 2000 users, 100 logs, 0 stopped: package 0 / 87 / 4 / 9; D107 0 / 87 / 4 / 9; D106 0 / 87 / 4 / 9; D105 0 / 0 / 0 / 100; warns 0, D107 0; helps 87 | reported
+sent with 0.05, accounts 4, a template at 1%, 2000 users, 100 logs, 0 stopped: package 0 / 72 / 2 / 26; D107 0 / 72 / 2 / 26; D106 0 / 72 / 2 / 26; D105 0 / 93 / 7 / 0; warns 0, D107 0; helps 0 | reported
+D108's check: 33 of 33 met

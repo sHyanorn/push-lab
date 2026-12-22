@@ -111,7 +111,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22; amended by D106 |
 | D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22; amended by D108 |
 | D107 | A warning when the target's action reached too few users | Replaced by D108 before any release, 2026-12-22 |
-| D108 | The count of users reached, by each user's smallest probability | Pre-registered, 2026-12-22 |
+| D108 | The count of users reached, by each user's smallest probability | Active; its check was met in all 33 cells, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -1183,3 +1183,14 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: D107's rule on the same logs, its nine other fault cells, and a template sent less often than the 0.25 stated, 2,000 users and 100 logs each: with 0.05 and 0.1 where four accounts have 10% each of the active users' pushes, with 0.05 where one has 21%, and with 0.05, four accounts and another template at 1%. There the logs count in which `target_worse` comes without a warning, and in how many of them a second run without the column warns
 - Known before, from a prototype outside the package with seeds that start with 990130: in 520 logs of *follows* D107's rule warned in 406 and this one in none. In 480 logs with a template sent less often than stated the verdict was `target_worse` without a warning in 290. A run without the column gave `unreadable` in all 240 without a template at 1% and in one of the 240 with it
 - The runs: `python ope/tests/reach_rates.py`, which replaces D107's, seeds in the script, output in `ope/tests/reach_rates.txt`
+- Result, 2026-12-22, at commit ac2569f after a trial on 46 logs with other seeds: all 33 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 40,491 logs, D107's in 5,842 of the 6,500 of *follows* and in none of the others. In every fault cell the two rules warned in the same number of logs
+- What stays silent: a template sent at a fifth of its stated share, or at two fifths, where a few accounts hold much of a segment. The logs of 100 with `target_worse` and no warning, and those of them that a second run without the column makes `unreadable`
+
+| 0.25 stated, 2,000 users | Silent | Second run warns |
+|---|---|---|
+| 0.05 sent, four accounts with 10% each | 72 | 72 |
+| 0.1 sent, four accounts with 10% each | 50 | 50 |
+| 0.05 sent, one account with 21% | 87 | 87 |
+| 0.05 sent, four accounts, another template at 1% | 72 | 0 |
+
+- In these silent logs `warns_beyond` of the segment was 0.56 to 0.94. With 500 users and five pushes let through, `target_worse` came without a warning in 27, 64, 16 and 2 of 100 logs of the four faults, as with D107's rule
