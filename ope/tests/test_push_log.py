@@ -113,13 +113,13 @@ def test_shares_of_the_log_as_probabilities_make_the_verdict_unreadable(
     assert "mean weight of the current policy: 1.000 (1.000 to 1.000)" in out
 
 
-def _never(push_log: Log, streak: str, segments: tuple[str, ...] = ("active",)) -> Log:
-    """The log of a sender that picks reminder or tips for the users of ``segments``, whose log
-    states ``streak`` as the probability of streak for them."""
+def _never(push_log: Log, streak: str) -> Log:
+    """The log of a sender that picks reminder or tips for active users, whose log states
+    ``streak`` as the probability of streak for them."""
     stated = {"p_reminder": "0.75", "p_tips": "0.25", "p_streak": streak}
     log = []
     for push in push_log:
-        if push["segment"] in segments:
+        if push["segment"] == "active":
             push = push | stated | {"template": push["template"].replace("streak", "reminder")}
             push["probability"] = push[f"p_{push['template']}"]
         log.append(push)
@@ -167,17 +167,25 @@ def test_the_probabilities_of_every_template_show_what_a_rare_one_hides(
 
 
 def test_a_template_that_the_sender_could_not_pick_is_named(push_log: Log, tmp_path: Path) -> None:
-    # Stated as 0, or without a column of its own since no segment ever gets it
-    everyone = _never(push_log, "0", ("active", "casual", "new"))
-    dropped = [{k: v for k, v in push.items() if k != "p_streak"} for push in everyone]
-    casual = " and 100% of segment casual"
-    for log, more in ((_never(push_log, "0"), ""), (dropped, casual)):
-        out = _run(_file(tmp_path, log))
-        assert out.count("an outcome model: unreadable\n") == 2
-        for warning in _warnings(out):
-            assert "the sender could not pick the target's action in " in warning
-            assert f" of the rounds (100% of segment active{more}), where " in warning
-            assert "the mean weight of the target policy should" not in warning
+    out = _run(_file(tmp_path, _never(push_log, "0")))
+    assert out.count("an outcome model: unreadable\n") == 2
+    for warning in _warnings(out):
+        assert "the sender could not pick the target's action in " in warning
+        assert " of the rounds (100% of segment active), where " in warning
+        assert "the mean weight of the target policy should" not in warning
+
+
+def test_only_the_probabilities_of_the_targets_templates_are_read(
+    push_log: Log, tmp_path: Path
+) -> None:
+    def without(name: str) -> str:
+        log = [{k: v for k, v in push.items() if k != name} for push in push_log]
+        return _run(_file(tmp_path, log))
+
+    # The target sends no reminder, which half of the pushes got
+    assert without("p_reminder") == _run()
+    # Without a column for a template of the target the others are of no use
+    assert without("p_streak") == _run(_file(tmp_path, _without_chances(push_log)))
 
 
 def test_a_pair_that_the_log_does_not_have_gets_the_overall_rate(
