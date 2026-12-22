@@ -1020,6 +1020,11 @@ def test_an_action_that_too_few_users_got_is_named() -> None:
         said = _few(f"{reached} of 100 in segment vip (at least 25 expected)")
         assert out["warning"] == said
         assert out["segments"]["vip"]["warns_beyond"] > 1
+    # Where the mean weight would warn too, with 60 users of 4 rounds, one warning names the group
+    logged = _users([2] * 1_000 + [0] * 60, 0.5, 4, ["others"] * 1_000 + ["vip"] * 60)
+    out = est.evaluate(_known(logged, 0.5), samples=100)
+    assert out["segments"]["vip"]["warns_beyond"] < 1
+    assert out["warning"] == _few("0 of 60 in segment vip (at least 30 expected)")
 
 
 def test_too_few_users_are_those_of_which_1_in_1000_right_logs_has_so_few() -> None:
