@@ -180,10 +180,10 @@ def outputs(logs: dict[str, est.Logged], samples: int, seed: int) -> dict[str, t
 
 
 def present(out: Any) -> str:
-    """The verdict of D103's rule from an output of the package: it reads every warning but the
-    one on the mean weight."""
+    """The verdict of D103's rule from an output of the package: it reads every warning but those
+    of D105 and D107."""
     warnings = [w for w in out.get("warning", "").split("; ") if w]
-    if any(not w.startswith("the mean weight of ") for w in warnings):
+    if any(not w.startswith(("the mean weight of ", "too few users got ")) for w in warnings):
         return "unreadable"
     return before({**out, "inconclusive": False, "warning": ""})
 
