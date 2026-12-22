@@ -8,12 +8,14 @@ of ``MODEL`` it gives IPS and SNIPS alone. With ``current_prob``, and ``q_curren
 has the columns of ``MODEL``, it adds each estimator's value for the current policy and the
 difference target minus current with its interval, that policy's effective sample size, largest and
 mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. With ``segment`` it adds the
-rounds, the clusters and the mean weights of each segment. Logs with fewer than two clusters give no
-intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies' weights
-differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR that do
-not all overlap for either policy, or a mean weight of either policy that lies away from 1 on the
-log or in a segment add a warning, also printed to stderr. Resamples whose weights sum to 0 leave
-SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an error.
+rounds, the clusters and the mean weights of each segment. With ``propensity_target`` it judges the
+target's mean weight by the variance of each round's own weight. Logs with fewer than two clusters
+give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies'
+weights differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR
+that do not all overlap for either policy, a mean weight of either policy that lies away from 1 on
+the log or in a segment, or a ``propensity_target`` of 0 add a warning, also printed to stderr.
+Resamples whose weights sum to 0 leave SNIPS without intervals and add a warning, and a policy whose
+weights are all 0 stops with an error.
 Any warning makes the verdict "unreadable". The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
@@ -47,6 +49,9 @@ MODEL = ("q_logged", "q_target")
 CURRENT = ("current_prob", "q_current")
 # Optional: a group of rounds that the logging policy may treat differently (any text)
 SEGMENT = "segment"
+# Optional, for a target that picks one action: the probability with which the logging policy would
+# have picked that action in the round, whatever it logged
+KNOWN = "propensity_target"
 EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
@@ -77,12 +82,13 @@ def _number(text: str, column: str, line: int) -> float:
 def read_logs(path: Path) -> est.Clusters:
     """The rounds of a CSV file whose header names every column of ``COLUMNS``, both or neither of
     ``MODEL``, for a current policy current_prob and with ``MODEL`` q_current and, if wanted,
-    ``SEGMENT``, summed per cluster, and per cluster in a segment, as they are read, so memory grows
-    with the number of those, not of rounds; other columns and blank lines are ignored. The clusters
-    are in the sorted order of their ids. Blocks of ``BLOCK`` lines are checked and converted by
-    column and added to the sums ``ROWS`` rounds at a time; a file with a bad round is read again
-    row by row, which stops at the first bad line and names it. A path that is not a regular file,
-    such as a pipe, cannot be read twice and is read row by row from the start."""
+    ``SEGMENT`` and ``KNOWN``, summed per cluster, and per cluster in a segment, as they are read,
+    so memory grows with the number of those, not of rounds; other columns and blank lines are
+    ignored. The clusters are in the sorted order of their ids. Blocks of ``BLOCK`` lines are
+    checked and converted by column and added to the sums ``ROWS`` rounds at a time; a file with a
+    bad round is read again row by row, which stops at the first bad line and names it. A path that
+    is not a regular file, such as a pipe, cannot be read twice and is read row by row from the
+    start."""
     if not path.is_file():
         return _sums(path, _rounds)
     try:
@@ -116,6 +122,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
     pairs: _Ids[int] = _Ids()
     parts: est.FloatArray | None = None
     totals: est.FloatArray | None = None
+    known: est.FloatArray | None = None
     weights: est.FloatArray | None = None
     lowest = 1.0
     for names, labels, values in chunks(path, ids):
@@ -130,13 +137,16 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
             q_current=col.get("q_current"),
             propensity=propensity,
+            propensity_target=col.get(KNOWN),
         )
-        terms = logged.terms()
-        totals = _add(totals, len(ids["cluster"]), logged.cluster, terms)
+        totals = _add(totals, len(ids["cluster"]), logged.cluster, logged.terms())
+        own = logged.known()
+        if own is not None:
+            known = _add(known, len(ids["cluster"]), logged.cluster, own)
         if len(labels) > 1:
             keys = map(pairs.__getitem__, ((labels[1] << 40) + labels[0]).tolist())
-            pair = np.fromiter(keys, np.int64, len(terms))
-            parts = _add(parts, len(pairs), pair, terms[:, est.mean_terms(terms)])
+            pair = np.fromiter(keys, np.int64, len(propensity))
+            parts = _add(parts, len(pairs), pair, logged.mean_terms())
         w = logged.weights()
         if weights is not None:
             largest = np.maximum(w[:, 2], weights[:, 2])
@@ -158,7 +168,8 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
         segment, cluster = place[0][segment], place[1][cluster]
         rows = np.lexsort((cluster, segment))
         segments = est.split(sorted(ids[SEGMENT]), segment[rows], parts.T[rows])
-    return est.Clusters.of(totals.T[order], weights, lowest, segments)
+    known = None if known is None else known.T[order]
+    return est.Clusters.of(totals.T[order], weights, lowest, segments, known)
 
 
 def _order(ids: _Ids[str]) -> est.IntArray:
@@ -182,6 +193,7 @@ def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]
     if absent:
         raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
     names = COLUMNS[:1] + (SEGMENT,) * (SEGMENT in header) + COLUMNS[1:] + optional
+    names += (KNOWN,) * (KNOWN in header)
     repeated = [c for c in names if header.count(c) > 1]
     if repeated:
         raise ValueError(
@@ -269,6 +281,11 @@ def _convert(
         values[j] = np.fromiter(map(float, fields[i::stride]), np.float64, rows)
     probabilities = [i for i, c in enumerate(names[first:]) if c in ("target_prob", "current_prob")]
     propensity, chances = values[1], values[probabilities]
+    if KNOWN in names:
+        # ``est.Logged`` compares it with the propensity where the target's action was logged
+        known, target = values[names.index(KNOWN) - first], values[2]
+        if not (((known >= 0) & (known <= 1)).all() and ((target == 0) | (target == 1)).all()):
+            raise ValueError("a target that picks at random, or a value outside its range")
     if not (
         (np.abs(values) <= HUGE).all()
         and ((propensity > 0) & (propensity <= 1)).all()
@@ -317,6 +334,20 @@ def _rounds(path: Path, ids: Labels) -> Chunks:
                     raise ValueError(
                         f"line {line}, propensity: expected a weight {c} / propensity whose "
                         f"square is a finite number, found {row[1]!r}"
+                    )
+            if KNOWN in names:
+                known = row[names.index(KNOWN) - first]
+                if not 0 <= known <= 1:
+                    raise ValueError(f"line {line}, {KNOWN}: expected [0, 1], found {known!r}")
+                if row[2] not in (0, 1):
+                    raise ValueError(
+                        f"line {line}, target_prob: expected 0 or 1, since {KNOWN} is for a target "
+                        f"that always picks one action, found {row[2]!r}"
+                    )
+                if row[2] and abs(row[2] / row[1] * known - 1) > est.SAME:
+                    raise ValueError(
+                        f"line {line}, {KNOWN}: expected the propensity {row[1]!r}, since the "
+                        f"target's action was logged, found {known!r}"
                     )
             labels.append([ids[c][text] for c, text in zip(names[:first], found, strict=False)])
             values.append(row)
@@ -387,7 +418,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help=f"CSV file with the columns {', '.join(COLUMNS)}, for DM and DR the outcome model's "
         f"{' and '.join(MODEL)} and, to compare the target with the current policy, "
         f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}. With {SEGMENT}, any label "
-        "of a group that the sender may treat differently, the output also judges each segment",
+        "of a group that the sender may treat differently, the output also judges each segment. "
+        f"With {KNOWN}, the sender's probability of the target's action in each round, a rare "
+        "action elsewhere in the log does not hide a fault",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(
