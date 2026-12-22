@@ -56,7 +56,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "NPY", "PD", "RUF"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "ope/src", "ope/tests"]
+files = ["src", "tests", "ope/src", "ope/tests", "ope/examples"]
 # nbformat ships partial annotations; its read and write are untyped
 untyped_calls_exclude = ["nbformat"]
 

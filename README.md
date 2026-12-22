@@ -11,6 +11,8 @@ An offline lab for push notification recommendation on public data. Each result 
 - **No Tier B result:** no off-policy estimator passed the registered check on the full Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing or gating, so these are compared only in the simulator.
 <!-- /results:summary -->
 
+To ask your own push log whether a new policy beats the one you run, start from [`ope/examples/push_log.py`](ope/examples/push_log.py) and [USAGE.md](USAGE.md).
+
 ```mermaid
 flowchart LR
     rank["recall and ranking<br>KuaiRand random exposures"]

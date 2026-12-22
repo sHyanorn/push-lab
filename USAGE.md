@@ -55,6 +55,8 @@ The command prints each number on a line of its own; here each estimate takes th
 push-lab-ope logs.csv
 ```
 
+[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opened) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one.
+
 The first three lines of the example's file, [`logs.csv`](ope/src/push_lab_ope/example/logs.csv), show the format; the tables below describe each column:
 
 ```csv
