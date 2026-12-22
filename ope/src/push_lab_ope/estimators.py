@@ -32,6 +32,10 @@ FEW_EFFECTIVE = 50
 ERRORS = 5
 # Leaves out probabilities rounded in the file
 ROUNDING = 0.001
+# How far ``propensity_target`` may lie from the propensity of the same action, as a share of it
+SAME = 1e-6
+# The lowest probability whose inverse is used as it is, so that sums of inverses are finite
+LEAST = 1e-200
 # The columns of ``Logged.terms`` as errors name them, for the target and the current policy
 TERMS = ("rounds", "reward", "weight", "q_target", "q_logged")
 CURRENT_TERMS = ("rounds", "reward", "current_weight", "q_current", "q_logged", "rounds")
@@ -49,9 +53,13 @@ class Logged:
     ``q_target`` is, q(x_i, pi_0). ``segment`` labels groups of rounds that the logging policy may
     treat differently, in which the mean weights are judged on their own, and ``propensity`` is
     b(a_i | x_i), whose lowest value sets the least error of a mean weight; without it that is one
-    over the largest weight. Every array given has one dimension and the length of ``reward``,
-    every one but ``cluster`` and ``segment`` holds finite numbers, the weights are 0 or more and
-    the propensities in (0, 1]; otherwise the constructor stops with an error that names the field.
+    over the largest weight. ``propensity_target``, for a target that picks one action, is the
+    probability with which the logging policy would have picked that action in the round, whatever
+    it logged; the error of the target's mean weight then uses it in place of the lowest value.
+    Every array given has one dimension and the length of ``reward``, every one but ``cluster`` and
+    ``segment`` holds finite numbers, the weights are 0 or more, the propensities in (0, 1] and
+    ``propensity_target`` in [0, 1] and one over ``weight`` where that is above 0; otherwise the
+    constructor stops with an error that names the field.
     Arrays are read by position, so a pandas Series is read in its order whatever its index; a list
     stops it with a TypeError."""
 
@@ -64,6 +72,7 @@ class Logged:
     q_current: FloatArray | None = None
     segment: npt.NDArray[np.generic] | None = None
     propensity: FloatArray | None = None
+    propensity_target: FloatArray | None = None
 
     def __post_init__(self) -> None:
         if (self.q_logged is None) != (self.q_target is None):
@@ -94,6 +103,11 @@ class Logged:
                 _refuse(name, values, values < 0, "0 or more")
             if name == "propensity":
                 _refuse(name, values, (values <= 0) | (values > 1), "(0, 1]")
+            if name == "propensity_target":
+                _refuse(name, values, (values < 0) | (values > 1), "[0, 1]")
+                # Where the target's action was logged, both name the same probability
+                off = (self.weight > 0) & (np.abs(self.weight * values - 1) > SAME)
+                _refuse(name, values, off, "1 / weight, for a target that picks one action")
 
     def current(self) -> Logged | None:
         """The current policy on the same rounds, or None without one."""
@@ -119,6 +133,31 @@ class Logged:
         # A row to a term, so that each term lies in one block of memory
         return np.array(out).T
 
+    def known(self) -> FloatArray | None:
+        """Per round, from ``propensity_target`` (METHODS 14.1), the variance of the target's
+        weight, 1 where the logging policy could not pick the target's action, the distance of the
+        weight from 1 in standard deviations, 0 without variance, and its square."""
+        p = self.propensity_target
+        if p is None:
+            return None
+        variance = np.where(p > 0, 1 / np.maximum(p, LEAST) - 1, 0.0)
+        deviation = np.sqrt(variance)
+        # The weight is 1 / p where the target's action was logged and else 0
+        below = np.divide(-1.0, deviation, out=np.zeros(len(p)), where=deviation > 0)
+        distance = np.where(self.weight > 0, deviation, below)
+        return np.array([variance, p == 0, distance, distance**2]).T
+
+    def mean_terms(self) -> FloatArray:
+        """Per round the terms that the mean weights of a segment need: 1, the weight, with a
+        current policy its weight and with ``propensity_target`` the first two of ``known``."""
+        out = [np.ones(len(self.weight)), self.weight]
+        if self.current_weight is not None:
+            out.append(self.current_weight)
+        known = self.known()
+        if known is not None:
+            out += [*known.T[:2]]
+        return np.array(out).T
+
     def weights(self) -> FloatArray:
         """The sum of the weights, the sum of their squares in units of ``scale`` of the largest
         squared, and the largest, a row for the target and, with a current policy, one for it."""
@@ -137,25 +176,23 @@ class Logged:
         """The rounds summed per cluster."""
         _, idx = np.unique(self.cluster, return_inverse=True)
         k = int(idx.max()) + 1
-        terms = self.terms()
-        totals = np.stack([np.bincount(idx, weights=t, minlength=k) for t in terms.T], axis=1)
+
+        def summed(x: FloatArray) -> FloatArray:
+            return np.stack([np.bincount(idx, weights=t, minlength=k) for t in x.T], axis=1)
+
+        known = self.known()
         segments = None
         if self.segment is not None:
             labels, of = np.unique(self.segment.astype(str), return_inverse=True)
             pairs, pair = np.unique(of * k + idx, return_inverse=True)
-            columns = [np.bincount(pair, weights=t) for t in terms.T[mean_terms(terms)]]
+            columns = [np.bincount(pair, weights=t) for t in self.mean_terms().T]
             segments = split(labels.tolist(), pairs // k, np.stack(columns, axis=1))
-        return Clusters.of(totals, self.weights(), self.lowest(), segments)
+        known = None if known is None else summed(known)
+        return Clusters.of(summed(self.terms()), self.weights(), self.lowest(), segments, known)
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
         return self.clusters().sums
-
-
-def mean_terms(terms: FloatArray) -> list[int]:
-    """The columns of ``Logged.terms`` that a mean weight needs: 1, the weight and, with a current
-    policy, its weight."""
-    return [0, 2] if terms.shape[1] == 5 else [0, 2, 7]
 
 
 def split(labels: list[str], segment: IntArray, sums: FloatArray) -> dict[str, FloatArray]:
@@ -181,8 +218,8 @@ class Clusters:
     the largest; with a current policy, ``current`` is the ``Clusters`` of that policy and
     ``differ`` the number of clusters in which the two policies' weights differ in some round.
     ``lowest`` is ``Logged.lowest`` and ``segments`` gives for each segment, in the order of the
-    labels, a row to a cluster with its rounds there and the sum of their weights for the target
-    and, with a current policy, for that."""
+    labels, a row to a cluster with the sums of ``Logged.mean_terms`` over its rounds there.
+    ``known`` is ``Logged.known`` summed per cluster."""
 
     sums: FloatArray
     weight_sum: float
@@ -192,6 +229,7 @@ class Clusters:
     differ: int = 0
     lowest: float = 1.0
     segments: dict[str, FloatArray] | None = None
+    known: FloatArray | None = None
 
     @classmethod
     def of(
@@ -200,10 +238,11 @@ class Clusters:
         weights: FloatArray,
         lowest: float,
         segments: dict[str, FloatArray] | None,
+        known: FloatArray | None,
     ) -> Clusters:
-        """From ``Logged.terms`` summed per cluster, ``Logged.weights``, ``Logged.lowest`` and the
-        sums per segment. A sum per cluster too large for the estimates to be finite numbers stops
-        it with an error that names the column."""
+        """From ``Logged.terms`` summed per cluster, ``Logged.weights``, ``Logged.lowest``, the sums
+        per segment and ``Logged.known`` summed per cluster. A sum per cluster too large for the
+        estimates to be finite numbers stops it with an error that names the column."""
         # A resample adds up at most len(totals) sums of a column; a quarter of the largest
         # float leaves room for the estimates, their differences and their intervals
         limit = sys.float_info.max / (4 * len(totals))
@@ -221,7 +260,7 @@ class Clusters:
             total, squares, largest = map(float, weights[i])
             return cls(np.ascontiguousarray(totals[:, 5 * i : 5 * i + 5]), total, squares, largest)
 
-        target = replace(policy(0), lowest=lowest, segments=segments)
+        target = replace(policy(0), lowest=lowest, segments=segments, known=known)
         if totals.shape[1] == 5:
             return target
         return replace(target, current=policy(1), differ=int((totals[:, 10] > 0).sum()))
@@ -282,7 +321,11 @@ def _norm(x: FloatArray) -> float:
 
 def _design_effect(data: Clusters) -> float:
     """How many times the variance of independent rounds the weights summed per cluster have, at
-    least 1: about the rounds per cluster when an action is drawn once per cluster and kept."""
+    least 1: about the rounds per cluster when an action is drawn once per cluster and kept. With
+    ``known`` the weights are measured from 1 in standard deviations."""
+    if data.known is not None:
+        distance, squares = data.known[:, 2], float(data.known[:, 3].sum())
+        return max(1.0, float((distance**2).sum()) / squares) if squares > 0 else 1.0
     rounds, weight = data.sums[:, 0], data.sums[:, 2]
     unit, mean = float(scale(data.max_weight)), data.weight_sum / rounds.sum()
     # The sum of the squared distances of the rounds' weights from their mean
@@ -294,20 +337,24 @@ def _design_effect(data: Clusters) -> float:
 
 
 def _mean_and_distance(
-    rounds: FloatArray, weight: FloatArray, lowest: float, effect: float
+    rounds: FloatArray, weight: FloatArray, lowest: float, effect: float, variance: float | None
 ) -> tuple[float, float | None]:
     """The mean weight of a group from its rounds and weights summed per cluster, and the distance
     from 1 beyond which it warns, ``ERRORS`` standard errors or ``ROUNDING``, None with fewer than
     ``FEW_CLUSTERS``. The error (METHODS 14.1) is that of the sums per cluster, and at least that
     of independent rounds at the propensity ``lowest`` times the design effect ``effect``, since an
-    action hardly ever or never logged leaves the sums of almost all clusters equal."""
+    action hardly ever or never logged leaves the sums of almost all clusters equal. ``variance``,
+    the sum of the variances that ``propensity_target`` gives the rounds, takes the place of that
+    bound, and the sums per cluster are then measured from 1."""
     n = float(rounds.sum())
     mean = float(weight.sum()) / n
     if len(rounds) < FEW_CLUSTERS:
         return mean, None
-    # 1 / lowest is kept a finite number
-    floor = math.sqrt(effect * n * (1 / max(lowest, 1e-200) - 1))
-    return mean, max(ERRORS * (max(_norm(weight - mean * rounds), floor) / n), ROUNDING)
+    center, floor = mean, effect * n * (1 / max(lowest, LEAST) - 1)
+    if variance is not None:
+        center, floor = 1.0, effect * variance
+    error = max(_norm(weight - center * rounds), math.sqrt(floor)) / n
+    return mean, max(ERRORS * error, ROUNDING)
 
 
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
@@ -357,8 +404,9 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     decide it. With ``segment`` in ``logged`` the output gives the rounds, the clusters and the
     mean weights of each segment. Beside each mean weight stands ``warns_beyond``, the distance from
     1 beyond which it warns, None with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even
-    an action that was never logged warns. ``samples`` below ``MIN_SAMPLES`` or
-    ``seed`` below 0 stops it with an error."""
+    an action that was never logged warns. With ``propensity_target`` a round in which the logging
+    policy could not pick the target's action adds a warning too. ``samples`` below
+    ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
@@ -478,6 +526,20 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     segments = _segments(data)
     if segments:
         out["segments"] = segments
+    # The groups with rounds in which the sender could not pick the target's action
+    without: set[str] = set()
+    if data.known is not None and data.known[:, 1].any():
+        shares = {name: x[:, -1].sum() / x[:, 0].sum() for name, x in (data.segments or {}).items()}
+        named = [f"{100 * share:.3g}% of segment {name}" for name, share in shares.items() if share]
+        without = {"on the whole log", *(f"in segment {name}" for name in shares if shares[name])}
+        warnings.append(
+            "the sender could not pick the target's action in "
+            f"{100 * data.known[:, 1].sum() / rounds:.3g}% of the rounds"
+            f"{f' ({_listed(named)})' if named else ''}, where propensity_target is 0. Let the "
+            "target pick something there that the sender could pick, or leave those rounds out for "
+            "both policies, and the answer is then about the others. If a small probability was "
+            "rounded to 0, write it in full"
+        )
     # Intervals of the estimators that weight the rounds that do not all overlap, for either policy,
     # point to its weights. DM is left out: its interval holds the outcome model fixed, so it
     # narrows beside the truth as the logs grow (METHODS 14.1, D103)
@@ -503,7 +565,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         off = [
             f"{mean:.4g} {where} ({pushes:,} pushes, {users:,} users)"
             for where, pushes, users, mean, beyond in groups
-            if beyond is not None and abs(mean - 1) > beyond
+            if beyond is not None
+            and abs(mean - 1) > beyond
+            and not (policy == "target" and where in without)
         ]
         if off:
             warnings.append(
@@ -533,7 +597,8 @@ def _segments(data: Clusters) -> dict[str, dict[str, Any]]:
     for name, x in (data.segments or {}).items():
         out[name] = {"rounds": int(x[:, 0].sum()), "clusters": len(x)}
         for i, (prefix, effect) in enumerate(effects, 1):
-            mean, distance = _mean_and_distance(x[:, 0], x[:, i], data.lowest, effect)
+            variance = float(x[:, -2].sum()) if i == 1 and data.known is not None else None
+            mean, distance = _mean_and_distance(x[:, 0], x[:, i], data.lowest, effect, variance)
             out[name] |= {f"{prefix}mean_weight": mean, f"{prefix}warns_beyond": distance}
     return out
 
@@ -547,8 +612,9 @@ def _mean_weight(policy: Clusters, lowest: float, draws: FloatArray) -> dict[str
     """The mean weight of a policy on the whole log with its 95% percentile interval over the mean
     weights ``draws`` of the resamples, and the distance from 1 beyond which it warns."""
     low, high = np.percentile(draws, [2.5, 97.5])
-    sums = policy.sums
-    _, distance = _mean_and_distance(sums[:, 0], sums[:, 2], lowest, _design_effect(policy))
+    sums, effect = policy.sums, _design_effect(policy)
+    variance = None if policy.known is None else float(policy.known[:, 0].sum())
+    _, distance = _mean_and_distance(sums[:, 0], sums[:, 2], lowest, effect, variance)
     value = float(from_sums(sums.sum(axis=0))[-1])
     return {
         "value": value,

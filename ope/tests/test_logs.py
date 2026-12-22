@@ -187,6 +187,35 @@ def test_the_segments_are_read_by_chunk_and_row_by_row(
     _assert_same(logs.read_logs(path), found)
 
 
+def test_the_propensity_of_the_targets_action_is_read_by_chunk_and_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "ROWS", 7)
+    rows, logged = _rounds(600, current=True, users=120)
+    assert logged.propensity is not None
+    # A target that picks one action, logged in a third of the rounds, and which the sender could
+    # not pick in a ninth
+    third, ninth = np.arange(600) % 3 == 0, np.arange(600) % 9 == 1
+    known = np.where(third, logged.propensity, np.where(ninth, 0, 0.01))
+    logged = replace(logged, weight=third / logged.propensity, propensity_target=known)
+    labels, expected = _with_segments(rows, logged)
+    header = ["propensity_target", *HEADER, *logs.CURRENT, "segment"]
+    lines = [
+        [repr(p), *row[:3], str(int(got)), *row[4:], label]
+        for p, row, got, label in zip(known.tolist(), rows, third, labels, strict=True)
+    ]
+    path = _write(tmp_path / "logs.csv", header, lines)
+    found, clusters = logs.read_logs(path), expected.clusters()
+    assert found.known is not None and clusters.known is not None
+    np.testing.assert_allclose(found.known, clusters.known, rtol=1e-12)
+    assert found.known[:, 1].sum() == ninth.sum()
+    assert found.segments is not None and clusters.segments is not None
+    for name, sums in clusters.segments.items():
+        np.testing.assert_allclose(found.segments[name], sums, rtol=1e-12)
+    monkeypatch.setattr(logs, "_chunks", logs._rounds)
+    _assert_same(logs.read_logs(path), found)
+
+
 def test_blanks_around_a_label_are_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Two labels, and two ids, that differ in a blank stay apart in both ways to read a file
     rows = [[c, *GOOD[1:], s] for c, s in (("u", "vip"), ("u ", " vip"), ("v", "vip "))]
@@ -363,6 +392,7 @@ def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
 
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
 SEGMENT = [*HEADER, "segment"]
+KNOWN = [*HEADER, "propensity_target"]
 SQUARE = "expected a weight target_prob / propensity whose square is a finite number"
 
 
@@ -384,13 +414,30 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (HEADER, [*GOOD[:3], "1.2", *GOOD[4:]], r"target_prob: expected \[0, 1\], found 1.2"),
         (HEADER, ["u", "1", "1e-200", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-200$"),
         (HEADER, ["u", "1", "1e-320", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-320$"),
+        (KNOWN, [*GOOD, "1.5"], r"^line 3, propensity_target: expected \[0, 1\], found 1.5$"),
+        (KNOWN, [*GOOD, ""], "^line 3, propensity_target: expected a number, found ''$"),
+        (
+            KNOWN,
+            [*GOOD, "0.51"],
+            "^line 3, propensity_target: expected the propensity 0.5, since the target's action "
+            "was logged, found 0.51$",
+        ),
+        (KNOWN, [*GOOD, "0"], "^line 3, propensity_target: expected the propensity 0.5, .* 0.0$"),
+        (
+            KNOWN,
+            [*GOOD[:3], "0.4", *GOOD[4:], "0.2"],
+            "^line 3, target_prob: expected 0 or 1, since propensity_target is for a target that "
+            "always picks one action, found 0.4$",
+        ),
     ],
 )
 def test_read_logs_refuses_a_bad_file(
     tmp_path: Path, header: list[str], row: list[str], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        good = [*GOOD, "new"] if header == SEGMENT else GOOD
+        # The propensity of the target's action may differ in the seventh digit
+        last = {"segment": ["new"], "propensity_target": ["0.5000001"]}
+        good = [*GOOD, *last.get(header[-1], [])]
         logs.read_logs(_write(tmp_path / "logs.csv", header, [good, row]))
 
 
@@ -707,7 +754,9 @@ def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture
         logs.main(["--help"])
     assert stop.value.code == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert all(c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT, logs.SEGMENT))
+    assert all(
+        c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT, logs.SEGMENT, logs.KNOWN)
+    )
     assert all(v in out for v in ("target_better", "target_worse", "cannot_tell", "unreadable"))
     assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
 

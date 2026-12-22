@@ -163,6 +163,14 @@ FOUR = np.full(4, 0.5)
             r"propensity: expected \(0, 1\], found 0.0 at index 2",
         ),
         ("propensity", np.array([0.5, 1.5, 1, 1]), "propensity: .* found 1.5 at index 1"),
+        ("propensity_target", np.array([1, 1, 1, 1.5]), "propensity_target: .* found 1.5 at .* 3"),
+        ("propensity_target", np.array([1, -0.5, 1, 1]), "propensity_target: .* found -0.5 .* 1"),
+        (
+            "propensity_target",
+            np.array([1, 1, 0.5, 1]),
+            "propensity_target: expected 1 / weight, for a target that picks one action, found 0.5 "
+            "at index 2",
+        ),
     ],
 )
 def test_logged_refuses_arrays_it_cannot_evaluate(
@@ -178,6 +186,7 @@ def test_logged_refuses_arrays_it_cannot_evaluate(
         "q_current": FOUR,
         "segment": np.array(["a", "a", "b", "b"]),
         "propensity": FOUR,
+        "propensity_target": np.array([1, 1, 1, 1 - 1e-7]),
     }
     est.Logged(**good)
     with pytest.raises(ValueError, match=f"^{message}$"):
@@ -956,6 +965,104 @@ def test_draws_kept_for_a_user_in_the_log_widen_the_error_in_a_segment() -> None
     assert not _far(logged)
     # The same pushes with independent draws, two of eight for each of the other users
     assert _far(_users([2] * 1_000 + [0] * 60, 0.25, 8, segment))
+
+
+def _known(logged: est.Logged, propensity: float) -> est.Logged:
+    """``logged`` with ``propensity`` as that of the target's action in every round."""
+    return replace(logged, propensity_target=np.full(len(logged.reward), propensity))
+
+
+def test_the_propensity_of_the_targets_action_shows_what_a_rare_action_hides() -> None:
+    # The log of the test above: 60 users never got the action, and one round of another action has
+    # a propensity of 0.01
+    sent, segment = [2] * 1_000 + [0] * 60, ["others"] * 1_000 + ["vip"] * 60
+    logged = _users(sent, 0.5, 4, segment)
+    rare = np.where(np.arange(len(logged.reward)) == 3, 0.01, 0.5)
+    logged = replace(logged, propensity=rare)
+    assert not _far(logged)
+    out: Any = est.evaluate(_known(logged, 0.5), samples=100)
+    assert out["warning"] == _away("target", "0 in segment vip (240 pushes, 60 users)")
+    # The error of the sums per user from 1, 4 of each user in "vip" and 0 of the others
+    beyond = {name: x["warns_beyond"] for name, x in out["segments"].items()}
+    assert beyond["vip"] == pytest.approx(5 * np.sqrt(60 * 4**2) / 240)
+    # A round's weight, 2 or 0, has variance 1, and the design effect is below 1
+    assert beyond["others"] == pytest.approx(5 * np.sqrt(4_000) / 4_000)
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(5 * np.sqrt(4_240) / 4_240)
+    # The current policy keeps the lowest propensity of the log
+    current = out["segments"]["vip"]["current_warns_beyond"]
+    assert current == pytest.approx(5 * np.sqrt(99 / 240))
+
+
+def test_each_round_adds_its_own_variance_and_counts_alike_in_the_design_effect() -> None:
+    # 100 users kept an action of propensity 1/2 for 4 rounds, half of them the target's. The others
+    # drew the target's, of propensity 1/10, in one of 10 rounds each
+    for drew, kept in ((300, False), (60, True)):
+        user = np.repeat(np.arange(100 + drew), [4] * 100 + [10] * drew)
+        first = np.append(True, user[1:] != user[:-1])
+        got = np.where(user < 100, user % 2 == 0, first)
+        p = np.where(user < 100, 0.5, 0.1)
+        segment = np.where(user < 100, "kept", "drawn")
+        zeros, weight = np.zeros(len(user)), got / p
+        logged = est.Logged(zeros, weight, None, None, user, None, None, segment, p, p)
+        out: Any = est.evaluate(logged, samples=100)
+        # In standard deviations a weight of 2 or 0 is 1 away from 1: 4 for the sum of each user who
+        # kept the action. The sum of the others is 0 and that of their squares 9 + 9 / 9
+        effect = 100 * 4**2 / (100 * 4 + drew * 10)
+        assert (effect > 1) == kept
+        beyond = 5 * np.sqrt(max(1, effect) * drew * 10 * 9) / (drew * 10)
+        assert out["segments"]["drawn"]["warns_beyond"] == pytest.approx(beyond)
+
+
+def test_one_user_with_most_rounds_does_not_put_the_mean_weight_away_from_1() -> None:
+    # The user kept another action than the target's, with probability 3/4, and the others got the
+    # target's in a quarter of their rounds. From the mean weight of 0.05 that user is near 0 away
+    user = np.repeat(np.arange(400), [19 * 4 * 399] + [4] * 399)
+    got = (user > 0) & (np.arange(len(user)) % 4 == 0)
+    p, zeros = np.full(len(user), 0.25), np.zeros(len(user))
+    logged = est.Logged(zeros, got / p, None, None, user, propensity=p)
+    assert _far(logged)
+    assert not _far(_known(logged, 0.25))
+    # Without that user the rounds of the others show the same fault as before: none of 20% got it
+    others = _users([1] * 320 + [0] * 80, 0.25, 4, ["a"] * 320 + ["b"] * 80)
+    assert _far(others) and _far(_known(others, 0.25))
+
+
+def test_a_sender_that_could_not_pick_the_targets_action_is_named() -> None:
+    # "vip" never could get the action and "new" could not in 1 of its 4 rounds
+    sent = [2] * 1_000 + [0] * 60 + [2] * 100
+    segment = ["others"] * 1_000 + ["vip"] * 60 + ["new"] * 100
+    logged = _known(_users(sent, 0.5, 4, segment), 0.5)
+    assert logged.segment is not None and logged.propensity_target is not None
+    push = np.tile(np.arange(4), len(sent))
+    never = (logged.segment == "vip") | ((logged.segment == "new") & (push == 3))
+    known = replace(logged, propensity_target=np.where(never, 0, logged.propensity_target))
+    out: Any = est.evaluate(known, samples=100)
+    # 240 and 100 of 4,640 rounds. No warning on a mean weight: this one says why it is not 1
+    assert out["warning"] == (
+        "the sender could not pick the target's action in 7.33% of the rounds (25% of segment new "
+        "and 100% of segment vip), where propensity_target is 0. Let the target pick something "
+        "there that the sender could pick, or leave those rounds out for both policies, and the "
+        "answer is then about the others. If a small probability was rounded to 0, write it in full"
+    )
+    assert out["verdict"] == "unreadable"
+    # Without segments, and with one such round
+    one = np.where(np.arange(len(push)) == 3, 0, logged.propensity_target)
+    out = est.evaluate(replace(logged, propensity_target=one, segment=None), samples=100)
+    assert "action in 0.0216% of the rounds, where propensity_target is 0. " in out["warning"]
+    # A segment without such rounds is judged by its mean weight as before
+    sent[:1_000] = [1] * 1_000
+    moved = replace(known, weight=_users(sent, 0.5, 4).weight)
+    out = est.evaluate(moved, samples=100)
+    assert out["warning"].split("; ")[1:] == [
+        _away("target", "0.5 in segment others (4,000 pushes, 1,000 users)")
+    ]
+
+
+def test_the_distance_is_finite_for_every_propensity_of_the_targets_action() -> None:
+    logged = _users([1] * 60 + [0] * 60, 1.0)
+    known = np.repeat([1.0, 1e-320], 60)
+    out: Any = est.evaluate(replace(logged, propensity_target=known), samples=100)
+    assert 1 < out["mean_weight"]["warns_beyond"] < np.inf
 
 
 def test_fewer_than_50_clusters_carry_a_warning() -> None:
