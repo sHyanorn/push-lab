@@ -32,7 +32,9 @@ def _rounds(
     target = rng.uniform(0.0, 1.0, n)
     q_logged, q_target = rng.uniform(0.1, 0.5, n), rng.uniform(0.1, 0.5, n)
     columns = [reward, propensity, target, q_logged, q_target]
-    logged = est.Logged(reward, target / propensity, q_logged, q_target, user)
+    logged = est.Logged(
+        reward, target / propensity, q_logged, q_target, user, propensity=propensity
+    )
     if current:
         current_prob, q_current = rng.uniform(0.0, 1.0, n), rng.uniform(0.1, 0.5, n)
         columns += [current_prob, q_current]
@@ -492,7 +494,9 @@ def test_a_current_prob_of_1_in_every_row_is_unreadable(
     assert found["warning"] == (
         "the intervals of IPS and SNIPS for the current policy do not all overlap: its mean "
         "weight is 3, and it is about 1 when propensity and current_prob are right and the logging "
-        "policy could pick every action of the current policy"
+        "policy could pick every action of the current policy; the mean weight of the current "
+        "policy should be about 1 and is 3 on the whole log (1,000 pushes, 200 users). Look up the "
+        "probability the sender used there for propensity, and check current_prob"
     )
 
 

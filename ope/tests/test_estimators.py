@@ -156,6 +156,13 @@ FOUR = np.full(4, 0.5)
             np.array([1, 1, -1e-9, 1]),
             "current_weight: .* found -1e-09 at index 2",
         ),
+        ("segment", np.array(["a", "b"]), "segment: expected 4 values as in reward, found 2"),
+        (
+            "propensity",
+            np.array([0.5, 1, 0, 0.5]),
+            r"propensity: expected \(0, 1\], found 0.0 at index 2",
+        ),
+        ("propensity", np.array([0.5, 1.5, 1, 1]), "propensity: .* found 1.5 at index 1"),
     ],
 )
 def test_logged_refuses_arrays_it_cannot_evaluate(
@@ -169,6 +176,8 @@ def test_logged_refuses_arrays_it_cannot_evaluate(
         "cluster": np.arange(4),
         "current_weight": np.ones(4),
         "q_current": FOUR,
+        "segment": np.array(["a", "a", "b", "b"]),
+        "propensity": FOUR,
     }
     est.Logged(**good)
     with pytest.raises(ValueError, match=f"^{message}$"):
@@ -608,6 +617,13 @@ def _disagree(policy: str, column: str, names: str) -> str:
     )
 
 
+def _away(policy: str, groups: str) -> str:
+    return (
+        f"the mean weight of the {policy} policy should be about 1 and is {groups}. Look up the "
+        f"probability the sender used there for propensity, and check {policy}_prob"
+    )
+
+
 def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
     target, current = ("target", "target_prob"), ("current", "current_prob")
     for off, policies in (
@@ -621,18 +637,22 @@ def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
         same = "0 clusters with different weights: difference intervals over fewer than 50 such "
         prefix = same + "clusters can be too narrow; " if all(off) else ""
         found = "; ".join(_disagree(*p, "IPS, SNIPS and DR") for p in policies)
-        assert out["warning"] == prefix + found
+        # A mean weight of 3 lies away from 1 too
+        three = "3 on the whole log (2,500 pushes, 500 users)"
+        away = "".join("; " + _away(policy, three) for policy, _ in policies)
+        assert out["warning"] == prefix + found + away
         assert out["verdict"] == "unreadable"
         # Without an outcome model IPS and SNIPS alone are compared
         without = replace(logged, q_logged=None, q_target=None, q_current=None)
         out = est.evaluate(without)
         found = "; ".join(_disagree(*p, "IPS and SNIPS") for p in policies)
-        assert out["warning"] == prefix + found
+        assert out["warning"] == prefix + found + away
         assert out["verdict"] == "unreadable"
     # The target alone gets the same warning, and no verdict
     alone = replace(_off(True, False), current_weight=None, q_current=None)
     out = est.evaluate(alone)
-    assert out["warning"] == _disagree(*target, "IPS, SNIPS and DR") and "verdict" not in out
+    assert out["warning"] == _disagree(*target, "IPS, SNIPS and DR") + "; " + _away("target", three)
+    assert "verdict" not in out
     # Weights that are right give none
     assert "warning" not in est.evaluate(_off(False, False))
 
@@ -663,9 +683,10 @@ def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:
     draws[0, est.ESTIMATORS.index("SNIPS")] = np.nan
     out: Any = est.summarize(logged, boot, draws)
     assert out["estimates"]["SNIPS"]["ci_low"] is None
-    first, second = out["warning"].split("; ")
+    first, away, last = out["warning"].split("; ")
     assert first == _disagree("current", "current_prob", "IPS and DR")
-    assert second.startswith("SNIPS has no value in 1 of 200 resamples")
+    assert away == _away("current", "3 on the whole log (2,500 pushes, 500 users)")
+    assert last.startswith("SNIPS has no value in 1 of 200 resamples")
 
 
 def _width(out: Any, name: str) -> float:
@@ -719,6 +740,158 @@ def test_q_logged_stands_for_q_current_when_the_current_policy_wrote_the_log() -
     exact, standing = est.evaluate(always), est.evaluate(replace(always, q_current=mean))
     off = standing["estimates"]["DR"]["current"] - exact["estimates"]["DR"]["current"]
     assert off == pytest.approx((mean - rate[segment, 0]).mean()) and off > 0.02
+
+
+def _users(
+    sent: list[int],
+    propensity: float,
+    rounds: int = 1,
+    segment: list[str] | None = None,
+) -> est.Logged:
+    """Users of ``rounds`` rounds each, all with ``propensity`` written: user u got the action that
+    the target always picks in its first ``sent[u]`` rounds and another action in the others. The
+    current policy wrote the log and every reward is 0."""
+    user = np.repeat(np.arange(len(sent)), rounds)
+    got = np.tile(np.arange(rounds), len(sent)) < np.repeat(sent, rounds)
+    return est.Logged(
+        np.zeros(len(user)),
+        got / propensity,
+        None,
+        None,
+        user,
+        current_weight=np.ones(len(user)),
+        segment=None if segment is None else np.repeat(segment, rounds),
+        propensity=np.full(len(user), propensity),
+    )
+
+
+def _far(logged: est.Logged) -> bool:
+    out: Any = est.evaluate(logged, samples=100)
+    return "the mean weight of the target policy should" in out.get("warning", "")
+
+
+def test_a_mean_weight_more_than_5_errors_from_1_carries_a_warning() -> None:
+    # 400 users with one round each and a propensity of 1/2: the least error of the mean weight is
+    # that of independent rounds, sqrt(400 * (2 - 1)) / 400 = 0.05, and the error of k rounds with a
+    # weight of 2 is smaller. 150 of them give a mean weight of 0.75, 5 errors below 1
+    assert not _far(_users([1] * 150 + [0] * 250, 0.5))
+    logged = _users([1] * 149 + [0] * 251, 0.5)
+    out: Any = est.evaluate(logged, samples=100)
+    away = _away("target", "0.745 on the whole log (400 pushes, 400 users)")
+    assert out["verdict"] == "unreadable" and away in out["warning"].split("; ")
+    # The two policies change places
+    assert logged.current_weight is not None
+    swapped = replace(logged, weight=logged.current_weight, current_weight=logged.weight)
+    out = est.evaluate(swapped, samples=100)
+    assert away.replace("target", "current") in out["warning"].split("; ")
+    # Without a current policy too
+    out = est.evaluate(replace(logged, current_weight=None), samples=100)
+    assert out["warning"].split("; ")[-1] == away
+    # And above 1
+    assert not _far(_users([1] * 250 + [0] * 150, 0.5))
+    assert _far(_users([1] * 251 + [0] * 149, 0.5))
+
+
+def test_the_error_of_a_mean_weight_adds_up_the_rounds_of_a_user() -> None:
+    # An action drawn once per user and kept for 50 rounds: 36 of 60 users got it at a propensity of
+    # 0.4, 3.2 standard deviations above 24, and 22 if each round had been drawn on its own
+    assert not _far(_users([50] * 36 + [0] * 24, 0.4, 50))
+    # As many rounds spread over all users
+    assert _far(_users([30] * 60, 0.4, 50))
+
+
+def test_a_rare_action_does_not_put_the_mean_weight_away_from_1() -> None:
+    # One round where 8 are expected, 2.5 standard deviations below. The sums per user alone would
+    # put it 7 below, since almost all of them are equal
+    assert not _far(_users([1] + [0] * 399, 0.02))
+    # Without propensities the largest weight gives the least error
+    assert not _far(replace(_users([1] + [0] * 399, 0.02), propensity=None))
+
+
+def test_a_mean_weight_that_probabilities_rounded_in_the_file_move_carries_no_warning() -> None:
+    # The sender always picks this action, so its weight has no error; written with 4 digits it
+    # moves the mean weight by 0.0005, and by 0.002 where a digit is wrong
+    always = _users([1] * 400, 1.0)
+    assert not _far(replace(always, weight=np.full(400, 0.9995)))
+    assert _far(replace(always, weight=np.full(400, 0.998)))
+
+
+def test_equal_weights_of_users_with_different_numbers_of_rounds_have_no_error() -> None:
+    # A policy's probability written as 1 in every row gives every round the weight 3
+    user = np.repeat(np.arange(100), np.arange(100) % 7 + 1)
+    third, ones = np.full(len(user), 1 / 3), np.ones(len(user))
+    logged = est.Logged(0 * ones, ones / third, None, None, user, propensity=third)
+    assert _far(logged)
+
+
+def _segments(out: Any) -> dict[str, object]:
+    keys = ("rounds", "clusters", "judged", "mean_weight")
+    return {name: tuple(x[key] for key in keys) for name, x in out["segments"].items()}
+
+
+def test_segments_show_shares_of_the_log_that_the_mean_weight_hides() -> None:
+    # The sender picks the target's action in 4 of 5 rounds for the first 100 users and in 1 of 5
+    # for the others, and the file states its share of the log, 1/2, for all
+    sent, segment = [4] * 100 + [1] * 100, ["new"] * 100 + ["casual"] * 100
+    logged = _users(sent, 0.5, 5, segment)
+    out: Any = est.evaluate(logged, samples=100)
+    assert out["mean_weight"]["value"] == 1
+    assert _segments(out) == {
+        "casual": (500, 100, True, pytest.approx(0.4)),
+        "new": (500, 100, True, pytest.approx(1.6)),
+    }
+    assert out["segments"]["new"]["current_mean_weight"] == 1
+    assert out["warning"] == _away(
+        "target",
+        "0.4 in segment casual (500 pushes, 100 users) and 1.6 in segment new (500 pushes, 100 "
+        "users)",
+    )
+    assert out["verdict"] == "unreadable"
+    # Without the segments nothing else changes, and nothing shows the fault
+    without: Any = est.evaluate(replace(logged, segment=None), samples=100)
+    assert "warning" not in without and without["verdict"] == "cannot_tell"
+    dropped = ("warning", "segments", "verdict")
+    assert without | {"verdict": 0} == {k: v for k, v in out.items() if k not in dropped} | {
+        "verdict": 0
+    }
+    # A target alone has no mean weight of a current policy
+    out = est.evaluate(replace(logged, current_weight=None), samples=100)
+    assert set(out["segments"]["new"]) == {"rounds", "clusters", "judged", "mean_weight"}
+
+
+def test_a_segment_that_never_got_the_action_of_a_policy_has_a_mean_weight_of_0() -> None:
+    # 1,000 users got the action in half of their rounds and 60 never
+    sent, segment = [2] * 1_000 + [0] * 60, ["others"] * 1_000 + ["vip"] * 60
+    out: Any = est.evaluate(_users(sent, 0.5, 4, segment), samples=100)
+    assert out["warning"] == _away("target", "0 in segment vip (240 pushes, 60 users)")
+
+
+def test_a_segment_of_fewer_than_50_users_is_not_judged() -> None:
+    for users in (49, 50):
+        sent, segment = [2] * 1_000 + [0] * users, ["others"] * 1_000 + ["vip"] * users
+        out: Any = est.evaluate(_users(sent, 0.5, 4, segment), samples=100)
+        assert _segments(out)["vip"] == (4 * users, users, users == 50, 0)
+        assert ("warning" in out) == (users == 50)
+
+
+def test_a_segment_can_be_a_period() -> None:
+    # Every user has two rounds before and two after a change of the sender, which sent the action
+    # always before and never after it, and the file states a share of 1/2
+    logged = replace(_users([2] * 60, 0.5, 4), segment=np.tile([1, 1, 2, 2], 60))
+    out: Any = est.evaluate(logged, samples=100)
+    assert _segments(out) == {"1": (120, 60, True, 2), "2": (120, 60, True, 0)}
+    assert out["warning"].count(" in segment ") == 2
+
+
+def test_draws_kept_for_a_user_in_the_log_widen_the_error_in_a_segment() -> None:
+    # An action drawn once per user at a propensity of 1/4 and kept for 8 rounds: none of the 60
+    # users of a segment got it, where 15 are expected. Independent rounds would put that 12 errors
+    # below; the whole log shows that the draws were kept, which makes it 4.5
+    sent, segment = [8] * 250 + [0] * 750 + [0] * 60, ["others"] * 1_000 + ["vip"] * 60
+    logged = _users(sent, 0.25, 8, segment)
+    assert not _far(logged)
+    # The same pushes with independent draws, two of eight for each of the other users
+    assert _far(_users([2] * 1_000 + [0] * 60, 0.25, 8, segment))
 
 
 def test_fewer_than_50_clusters_carry_a_warning() -> None:

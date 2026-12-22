@@ -95,6 +95,7 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
     ids: dict[str, int] = _Ids()
     totals: est.FloatArray | None = None
     weights: est.FloatArray | None = None
+    lowest = 1.0
     for names, clusters, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
@@ -106,6 +107,7 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
             clusters,
             current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
             q_current=col.get("q_current"),
+            propensity=propensity,
         )
         totals = _add(totals, len(ids), logged.cluster, logged.terms())
         w = logged.weights()
@@ -117,10 +119,11 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
             w[:, :2] += weights[:, :2]
             w[:, 2] = largest
         weights = w
+        lowest = min(lowest, logged.lowest())
     if totals is None or weights is None:
         raise ValueError(f"{path}: expected at least one round, found none")
     order = [ids[c] for c in sorted(ids)]
-    return est.Clusters.of(totals.T[order], weights)
+    return est.Clusters.of(totals.T[order], weights, lowest, None)
 
 
 class _Ids(dict[str, int]):
