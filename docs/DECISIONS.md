@@ -1143,3 +1143,4 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - With 3,000 users all 100 logs of the case above gave `unreadable`; today's rule gave `target_worse` in 99
 - What the column does not show, of 100 logs with 2,000 users: `target_worse` came without a warning in 100 of (ii) without `segment`, 100 of (v) with the user's segment in it, 71 where the target sends a 1% template and 96 with one account, where today's rule warned in all. A current policy that did not write the log gave a false warning alone in 7 of 2,000 with 60 users
+- Amended 2026-12-22: of the 2,000 logs with 60 users whose current policy did not write the log 603 stopped with an error, so the false warning came alone in 7 of 1,397
