@@ -108,8 +108,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D102 | Joint difference intervals for several targets | Not released: three coverages fell below the criterion, 2026-12-21 |
 | D103 | A verdict that rests on the estimators that weight the rounds, for both policies | Active; its check was met in all 26 cells, 2026-12-22; amended by D105 |
 | D104 | A release starts by hand on GitHub's Actions page too, and its run makes the tag | Active |
-| D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22 |
-| D106 | A column with the sender's probability of the target's action | Pre-registered, 2026-12-22 |
+| D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22; amended by D106 |
+| D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -1116,6 +1116,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - `segment` shows a fault only when it holds the group by which the sender differed. In (v) with the user's segment in place of the period, 98 of 100 logs with 2,000 users gave `target_worse`, 2 `cannot_tell` and none a warning
 - With right probabilities the warning can come alone in logs that part (i) does not have. One account with 95% of the pushes and one template: 100 of 100 logs with 3,000 users. Segments made from the opens within the log, none, one or more: 0 of 100 logs with 10,000 users and 2 of 40 with 30,000. A sender that picks one of four templates at random with probability 0.01 and else its best, 100 users: 3 of 1,000 logs with a draw for each push, and 170 of 1,000 with a draw kept for each user, since a log in which only the best template appears states no low probability. 1/3 written as 0.33: 1, 27 and 40 of 40 logs with 250,000, 500,000 and 1,000,000 pushes
 - The example prints again what `check` could tell without an error bound: the segments that never got the template of `TARGET` and, beside the share stated, the share of pushes that sent it, whose ratio is the mean weight.
+- Amended 2026-12-22: in a log with the column `propensity_target` the target's own probabilities take the place of the lowest in the log (D106)
 - Released as 0.3.0
 
 ## D106 A column with the sender's probability of the target's action
@@ -1128,3 +1129,17 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: 500 users, and what the column cannot show: shares of the log without `segment` or with another group in it, a target that picks a 1% template itself, an account with a quarter of a segment's pushes, and a current policy that did not write the log
 - Known before, from a prototype outside the package with seeds that start with 990106 to 990110. D105's formula with only the variance replaced warned in up to 28% of right logs with 1,000 users and one large account. The rule above warned in none of 127,109 right logs, and with 2,000 users in all 100 logs of each fault, 47 for 1/5. To warn when either rule warns was tried and dropped: with 60 users it came alone in 379 of 1,457 right logs of *small*, 59 of 1,687 of *explore* and 99 of 1,668 of *account*. The cost: where one account has a fifth or more of a segment's pushes, a template never sent there gives no warning, and D105's rule saw it at a quarter in 40 of 40 logs without a rare template
 - The runs: `python ope/tests/target_rates.py`, seeds in the script, today's rule on the same logs beside each cell, output in `ope/tests/target_rates.txt`
+- Result, 2026-12-22, at commit 689f551 after a trial on 215 logs with other seeds: all 74 cells are met, so the column is released in 0.3.0. In (i) the new warning came alone in none of 84,910 logs, today's rule in up to 364 of 2,000 (*small*, kept, 60 users)
+- Faults with 2,000 users and no outcome model: `target_better`/`target_worse`/`cannot_tell`/`unreadable`
+
+| With a template at 1% | Column | Today |
+|---|---|---|
+| (ii) shares of the log | 0/0/0/200 | 0/200/0/0 |
+| (iii) never sent to 20% | 0/0/0/200 | 0/146/0/54 |
+| (iii) never sent to 10% | 0/0/0/200 | 0/198/2/0 |
+| (iv) 1/4 written as 1/3 | 0/0/0/200 | 11/2/187/0 |
+| (v) change of the sender | 0/0/0/200 | 0/199/1/0 |
+| 1/4 written as 1/5 | 106/0/1/93 | 199/0/1/0 |
+
+- With 3,000 users all 100 logs of the case above gave `unreadable`; today's rule gave `target_worse` in 99
+- What the column does not show, of 100 logs with 2,000 users: `target_worse` came without a warning in 100 of (ii) without `segment`, 100 of (v) with the user's segment in it, 71 where the target sends a 1% template and 96 with one account, where today's rule warned in all. A current policy that did not write the log gave a false warning alone in 7 of 2,000 with 60 users
