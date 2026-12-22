@@ -54,12 +54,14 @@ def right(
 ) -> est.Logged:
     """A log of part 1 with the right probabilities in a world drawn for it, whose current policy
     ``wrote`` the log, but for half of the logs of D105's two families, or sends everyone template
-    0."""
+    0. The families *many* and *heavy* are those of ``reach_rates``."""
     segments = int(rng.integers(2, 13))
     share = rng.dirichlet(np.ones(segments))
     if family == "small":
         segments = int(rng.integers(max(2, users // 200), max(3, users // 55)))
         share = np.full(segments, 1 / segments)
+    elif family == "many":
+        segments, share = 50, np.full(50, 1 / 50)
     rows = np.arange(segments)
     if family == "spread":
         templates = int(rng.integers(2, 7))
@@ -80,6 +82,8 @@ def right(
     if family == "account":
         # The first user has half or 95% of the pushes of the log
         pushes[0] = pushes[1:].sum() * rng.choice([1, 19])
+    elif family == "heavy":
+        pushes[:150] = 200
     user = np.repeat(np.arange(users), pushes)
     segment = rng.choice(segments, users, p=share)[user]
     u = rng.random(users)[user] if kept else rng.random(len(user))
