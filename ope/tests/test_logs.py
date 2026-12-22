@@ -425,9 +425,9 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (KNOWN, [*GOOD, "0"], "^line 3, propensity_target: expected the propensity 0.5, .* 0.0$"),
         (
             KNOWN,
-            [*GOOD[:3], "0.4", *GOOD[4:], "0.2"],
+            ["u", "1", "0.3", "0.6", *GOOD[4:], "0.5"],
             "^line 3, target_prob: expected 0 or 1, since propensity_target is for a target that "
-            "always picks one action, found 0.4$",
+            "always picks one action, found 0.6$",
         ),
     ],
 )
