@@ -55,8 +55,9 @@ def test_the_example_ends_at_a_verdict_with_and_without_a_model(
     out = _run()
     # A line for each segment, whose mean weights are near 1 since the probabilities are right
     assert re.match(
-        r"active, \d{4} pushes of \d{3} users: mean weight (0\.9|1\.0)\d\d for the target, "
-        r"1\.000 for the current policy\ncasual, .*\nnew, .*\n"
+        r"active users got streak in 2\d\.?\d?% of pushes, and the log says 25%: mean weight "
+        r"(0\.9|1\.0)\d\d, warns beyond 0\.\d+ from 1 \(\d{4} pushes, \d{3} users\)\n"
+        r"casual users got streak .*\nnew users got tips .*\n"
         r"mean weight of the target: 1\.0\d\d \(0\.9\d\d to 1\.0\d\d\)\n"
         r"mean weight of the current policy: 1\.000 \(1\.000 to 1\.000\)\nwith an outcome model: ",
         out,
@@ -74,8 +75,8 @@ def test_the_example_prints_the_warnings(push_log: Log, tmp_path: Path) -> None:
     out = _run(_file(tmp_path, [push for push in push_log if push["user"] < "u0040"]))
     assert out.count("an outcome model: unreadable\n") == 2
     assert out.count("\n  warning: 40 clusters: intervals over fewer than 50 ") == 2
-    # A segment of so few users is not judged, and its line says so
-    assert re.match(r"(\w+, .* for the current policy, too few users to judge\n){3}mean w", out)
+    # Segments of so few users give no warning, and their lines say so
+    assert re.match(r"(\w+ users got .*, too few users to warn \(.*\)\n){3}mean weight of", out)
 
 
 def _warnings(out: str) -> list[str]:
@@ -102,6 +103,11 @@ def test_shares_of_the_log_as_probabilities_make_the_verdict_unreadable(
     for warning in _warnings(out):
         assert "the mean weight of the target policy should be about 1 and is " in warning
         assert all(f" in segment {name} (" in warning for name in by_segment)
+    # The line of a segment gives the share sent beside the one stated
+    pushes = [push["template"] for push in log if push["segment"] == "new"]
+    share, stated = pushes.count("tips") / len(pushes), count["tips"] / len(log)
+    said = f"new users got tips in {100 * share:.3g}% of pushes, and the log says"
+    assert f"{said} {100 * stated:.3g}%: mean weight {share / stated:.3f}, " in out
     # The current policy wrote the log, so its weights are 1 whatever the log states
     assert "mean weight of the current policy: 1.000 (1.000 to 1.000)" in out
 
@@ -119,12 +125,21 @@ def test_a_template_of_the_target_that_a_segment_never_got_is_named(
         for push in push_log
         for template in [push["template"].replace("streak", "reminder")]
     ]
+    never = (
+        "active users never got streak, the template of TARGET: mean weight 0.000, warns beyond "
+    )
     out = _run(_file(tmp_path, log))
-    assert re.match(r"active, .*: mean weight 0\.000 for the target, 1\.000 for the current", out)
+    assert out.startswith(never)
     assert out.count("an outcome model: unreadable\n") == 2
     # The whole log shows it too, and no other segment is named
     assert all(" users) and 0 in segment active (" in x for x in _warnings(out))
     assert all(re.findall(r" in segment (\w+) ", x) == ["active"] for x in _warnings(out))
+    # One push of a rare template hides it from the warning, and the line says so
+    first = next(i for i, push in enumerate(log) if push["template"] == "reminder")
+    rare = [push | {"probability": "0.001"} if i == first else push for i, push in enumerate(log)]
+    out = _run(_file(tmp_path, rare))
+    assert float(out[len(never) :].split()[0]) >= 1
+    assert not any(" in segment " in x for x in _warnings(out))
 
 
 def test_a_pair_that_the_log_does_not_have_gets_the_overall_rate(

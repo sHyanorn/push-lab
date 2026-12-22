@@ -8,11 +8,16 @@ template for this push, and whether it was opened. ``python push_log.py`` makes 
     time,user,segment,template,probability,opened
     2026-12-01T18:00,u0000,new,tips,0.25,0
 
-For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is any group that the
-sender treats differently; if the sender changed during the log, add the period to it, as in "new,
-before 5 December", with a line for each in ``TARGET``. The mean weights of a segment are about 1
-when its probabilities are right and the sender could pick the template of ``TARGET``. If not, the
-verdict is "unreadable" and the warning names the segment.
+For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is the group by which
+the sender picked, as it was at the time of the push; if the sender changed during the log, add the
+period to it, as in "new, before 5 December", with a line for each in ``TARGET``.
+
+A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
+share that the log's probabilities state. The mean weight is the first over the second, about 1 when
+the probabilities are right. Further from 1 than the distance in the line, the verdict is
+"unreadable" and a warning names the segment. A segment with few pushes, or a low probability
+anywhere in the log, widens that distance; at 1 or more a template that was never sent gives no
+warning, and only the line says so.
 """
 
 import csv
@@ -94,6 +99,24 @@ def opening_rates(log: Log) -> dict[tuple[str, str], float]:
     return defaultdict(lambda: overall, {pair: sum(v) / len(v) for pair, v in pairs.items()})
 
 
+def sent(log: Log, segment: str, found: dict[str, Any]) -> str:
+    """How often the segment got the template of ``TARGET``, beside what the log states, from
+    ``found``, the output's entry for the segment."""
+    template, mean, beyond = TARGET[segment], found["mean_weight"], found["warns_beyond"]
+    got = [push["template"] == template for push in log if push["segment"] == segment]
+    share = sum(got) / len(got)
+    if share:
+        stated = share / mean
+        said = (
+            f"got {template} in {100 * share:.3g}% of pushes, and the log says {100 * stated:.3g}%"
+        )
+    else:
+        said = f"never got {template}, the template of TARGET"
+    limit = "too few users to warn" if beyond is None else f"warns beyond {beyond:.2g} from 1"
+    size = f"{found['rounds']} pushes, {found['clusters']} users"
+    return f"{segment} users {said}: mean weight {mean:.3f}, {limit} ({size})"
+
+
 def write(path: Path, rows: list[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, list(rows[0]))
@@ -117,12 +140,7 @@ def main() -> None:
         log = synthetic_log()
     outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
     for segment, x in outputs[True]["segments"].items():
-        target, current = x["mean_weight"], x["current_mean_weight"]
-        print(
-            f"{segment}, {x['rounds']} pushes of {x['clusters']} users: mean weight {target:.3f} "
-            f"for the target, {current:.3f} for the current policy"
-            f"{', too few users to judge' if x['warns_beyond'] is None else ''}"
-        )
+        print(sent(log, segment, x))
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
         print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")
     for model, out in outputs.items():
