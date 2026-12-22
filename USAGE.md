@@ -8,7 +8,7 @@
 pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"
 ```
 
-The package is not on PyPI yet, so this installs main, which needs [Git](https://git-scm.com/). With [uv](https://docs.astral.sh/uv/), `uvx --from "git+https://github.com/sHyanorn/push-lab#subdirectory=ope" push-lab-ope` runs the command without installing it into an environment.
+This installs main, which needs [Git](https://git-scm.com/); releases from 0.3.0 on are on PyPI as `push-lab-ope`. With [uv](https://docs.astral.sh/uv/), `uvx --from "git+https://github.com/sHyanorn/push-lab#subdirectory=ope" push-lab-ope` runs the command without installing it into an environment.
 
 ## Run the example
 

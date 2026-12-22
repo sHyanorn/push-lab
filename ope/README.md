@@ -7,6 +7,6 @@ pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirector
 push-lab-ope --example
 ```
 
-The package is not on PyPI yet, so this installs main, which needs [Git](https://git-scm.com/).
+This installs main, which needs [Git](https://git-scm.com/); releases from 0.3.0 on are on PyPI as `push-lab-ope`.
 
 [USAGE.md](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md) gives the CSV format, the output and the Python use, and [`push_log.py`](https://github.com/sHyanorn/push-lab/blob/main/ope/examples/push_log.py) goes from a raw push log to `verdict`. The package is part of [push-lab](https://github.com/sHyanorn/push-lab), MIT licensed.
