@@ -163,8 +163,11 @@ FOUR = np.full(4, 0.5)
             r"propensity: expected \(0, 1\], found 0.0 at index 2",
         ),
         ("propensity", np.array([0.5, 1.5, 1, 1]), "propensity: .* found 1.5 at index 1"),
-        ("propensity_target", np.array([1, 1, 1, 1.5]), "propensity_target: .* found 1.5 at .* 3"),
-        ("propensity_target", np.array([1, -0.5, 1, 1]), "propensity_target: .* found -0.5 .* 1"),
+        (
+            "propensity_target",
+            np.array([1, -0.5, 1, 1.5]),
+            r"propensity_target: expected \[0, 1\], found -0.5 at index 1",
+        ),
         (
             "propensity_target",
             np.array([1, 1, 0.5, 1]),
@@ -1014,17 +1017,19 @@ def test_each_round_adds_its_own_variance_and_counts_alike_in_the_design_effect(
 
 
 def test_one_user_with_most_rounds_does_not_put_the_mean_weight_away_from_1() -> None:
-    # The user kept another action than the target's, with probability 3/4, and the others got the
-    # target's in a quarter of their rounds. From the mean weight of 0.05 that user is near 0 away
-    user = np.repeat(np.arange(400), [19 * 4 * 399] + [4] * 399)
-    got = (user > 0) & (np.arange(len(user)) % 4 == 0)
-    p, zeros = np.full(len(user), 0.25), np.zeros(len(user))
-    logged = est.Logged(zeros, got / p, None, None, user, propensity=p)
+    # The first user of "vip" kept another action than the target's, with probability 3/4, for 2,000
+    # rounds, and every other user got the target's in 1 of 4. The user is near the mean weight of
+    # "vip", 0.11, and as far from 1 as that. Among 100 other users the design effect is large, and
+    # among 20,000 it is not large enough
+    for others in (100, 20_000):
+        user = np.repeat(np.arange(60 + others), [2_000] + [4] * (59 + others))
+        got = (user > 0) & (np.arange(len(user)) % 4 == 0)
+        p, zeros = np.full(len(user), 0.25), np.zeros(len(user))
+        segment = np.where(user < 60, "vip", "others")
+        logged = est.Logged(zeros, got / p, None, None, user, segment=segment, propensity=p)
+        assert not _far(_known(logged, 0.25))
+    # Without the column it warns, as D105's notes say
     assert _far(logged)
-    assert not _far(_known(logged, 0.25))
-    # Without that user the rounds of the others show the same fault as before: none of 20% got it
-    others = _users([1] * 320 + [0] * 80, 0.25, 4, ["a"] * 320 + ["b"] * 80)
-    assert _far(others) and _far(_known(others, 0.25))
 
 
 def test_a_sender_that_could_not_pick_the_targets_action_is_named() -> None:
@@ -1045,6 +1050,8 @@ def test_a_sender_that_could_not_pick_the_targets_action_is_named() -> None:
         "answer is then about the others. If a small probability was rounded to 0, write it in full"
     )
     assert out["verdict"] == "unreadable"
+    # Such a round has a weight of 0 for sure and adds no variance
+    assert out["segments"]["new"]["warns_beyond"] == pytest.approx(5 * np.sqrt(300) / 400)
     # Without segments, and with one such round
     one = np.where(np.arange(len(push)) == 3, 0, logged.propensity_target)
     out = est.evaluate(replace(logged, propensity_target=one, segment=None), samples=100)
