@@ -286,8 +286,8 @@ def _design_effect(data: Clusters) -> float:
     unit, mean = float(scale(data.max_weight)), data.weight_sum / rounds.sum()
     # The sum of the squared distances of the rounds' weights from their mean
     own = data.square_sum - rounds.sum() * (mean / unit) ** 2
-    # Weights that are all equal leave rounding in it
-    if own <= 1e-9 * data.square_sum:
+    # 0 for weights that are all equal, or just below it by rounding
+    if own <= 0:
         return 1.0
     return max(1.0, (_norm(weight - mean * rounds) / unit) ** 2 / own)
 
