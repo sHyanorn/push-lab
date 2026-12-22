@@ -603,7 +603,8 @@ def _off(target: bool, current: bool) -> est.Logged:
 def _disagree(policy: str, column: str, names: str) -> str:
     return (
         f"the intervals of {names} for the {policy} policy do not all overlap: its mean weight is "
-        f"3, and it is about 1 when propensity and {column} are right"
+        f"3, and it is about 1 when propensity and {column} are right and the logging policy could "
+        f"pick every action of the {policy} policy"
     )
 
 
@@ -634,6 +635,22 @@ def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
     assert out["warning"] == _disagree(*target, "IPS, SNIPS and DR") and "verdict" not in out
     # Weights that are right give none
     assert "warning" not in est.evaluate(_off(False, False))
+
+
+def test_the_intervals_compared_are_95_percent_and_those_of_all_three() -> None:
+    # Resamples of the current policy in which IPS is spread evenly over 0 to 1, SNIPS over the
+    # same moved up by ``shift`` and DR halfway between them. From 0.95 on, the 95% intervals of IPS
+    # and SNIPS do not overlap; at 0.93 the 90% intervals do not either, at 0.97 the 99% ones do
+    logged, even = _two_policies(500, 0.0), np.linspace(0, 1, 1_001)
+    columns = {name: i for i, name in enumerate(est.ESTIMATORS)}
+    boot = np.repeat(even[:, None], len(columns) + 1, axis=1)
+    for shift, disagree in ((0.93, False), (0.97, True)):
+        current = boot.copy()
+        current[:, columns["SNIPS"]] += shift
+        current[:, columns["DR"]] += shift / 2
+        out: Any = est.summarize(logged, boot, current)
+        assert ("IPS, SNIPS and DR for the current policy" in out.get("warning", "")) == disagree
+        assert (out["verdict"] == "unreadable") == disagree
 
 
 def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:

@@ -491,7 +491,8 @@ def test_a_current_prob_of_1_in_every_row_is_unreadable(
     assert err == f"push-lab-ope: warning: {found['warning']}\n"
     assert found["warning"] == (
         "the intervals of IPS and SNIPS for the current policy do not all overlap: its mean "
-        "weight is 3, and it is about 1 when propensity and current_prob are right"
+        "weight is 3, and it is about 1 when propensity and current_prob are right and the logging "
+        "policy could pick every action of the current policy"
     )
 
 

@@ -393,7 +393,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             warnings.append(
                 f"the intervals of {_listed([names[i] for i in weigh])} for the {policy} policy do "
                 f"not all overlap: its mean weight is {sums.weight_sum / rounds:.4g}, and it is "
-                f"about 1 when propensity and {policy}_prob are right"
+                f"about 1 when propensity and {policy}_prob are right and the logging policy could "
+                f"pick every action of the {policy} policy"
             )
     if undefined:
         which = "" if current is None else " of the target or the current policy"
