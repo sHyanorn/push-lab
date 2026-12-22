@@ -651,6 +651,49 @@ def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:
     assert second.startswith("SNIPS has no value in 1 of 200 resamples")
 
 
+def _width(out: Any, name: str) -> float:
+    difference = out["estimates"][name]["difference"]
+    return float(difference["ci_high"] - difference["ci_low"])
+
+
+def test_q_logged_stands_for_q_current_when_the_current_policy_wrote_the_log() -> None:
+    # 2,000 users of two segments with five rounds each, three templates logged with
+    # probabilities 0.5, 0.25 and 0.25 and an outcome model that is right. The target sends each
+    # segment its best template
+    rng = np.random.default_rng(0)
+    b, rate = np.array([0.5, 0.25, 0.25]), np.array([[0.1, 0.2, 0.1], [0.2, 0.2, 0.35]])
+    user = np.repeat(np.arange(2_000), 5)
+    segment, a = user % 2, rng.choice(3, len(user), p=b)
+    best, mean = 1 + segment, rate[segment, a]
+    opened = (rng.random(len(user)) < mean).astype(float)
+    logged = est.Logged(
+        opened,
+        (a == best) / b[a],
+        mean,
+        rate[segment, best],
+        user,
+        current_weight=np.ones(len(user)),
+        q_current=(rate @ b)[segment],
+    )
+    exact: Any = est.evaluate(logged)
+    standing: Any = est.evaluate(replace(logged, q_current=mean))
+    assert exact["verdict"] == standing["verdict"] == "target_better"
+    assert _width(standing, "DR") == pytest.approx(_width(exact, "DR"), rel=0.01)
+    # DR of the current policy is then the mean reward, as IPS and SNIPS are
+    for name in ("IPS", "SNIPS", "DR"):
+        assert standing["estimates"][name]["current"] == pytest.approx(opened.mean())
+    # A reward that the template decides but for a little noise: the interval grows
+    steady = replace(logged, reward=mean + rng.normal(0, 0.02, len(user)))
+    exact, standing = est.evaluate(steady), est.evaluate(replace(steady, q_current=mean))
+    assert _width(standing, "DR") > 1.3 * _width(exact, "DR")
+    # A current policy that sends template 0 to everyone did not write the log: DR is then off by
+    # the mean prediction for the logged templates less that for template 0
+    always = replace(logged, current_weight=(a == 0) / b[a], q_current=rate[segment, 0])
+    exact, standing = est.evaluate(always), est.evaluate(replace(always, q_current=mean))
+    off = standing["estimates"]["DR"]["current"] - exact["estimates"]["DR"]["current"]
+    assert off == pytest.approx((mean - rate[segment, 0]).mean()) and off > 0.02
+
+
 def test_fewer_than_50_clusters_carry_a_warning() -> None:
     for clusters in (49, 50):
         r = np.random.default_rng(clusters).random(2 * clusters)
