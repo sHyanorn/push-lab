@@ -9,9 +9,8 @@ template for this push, and whether it was opened. ``python push_log.py`` makes 
     2026-12-01T18:00,u0000,new,tips,0.25,0,0.5,0.25,0.25
 
 The columns from ``p_reminder`` on are optional: the probability of every template at the moment of
-the push, which a sender has at hand when it picks one. With them the script writes
-``propensity_target``, and a template that is hardly ever picked no longer hides a fault. A template
-of ``TARGET`` without such a column counts as one that the sender could not pick.
+the push, which a sender has at hand when it picks one. With those of the templates in ``TARGET``
+the script writes ``propensity_target``, and a rare template of another segment hides no fault.
 
 For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is the group by which
 the sender picked, as it was at the time of the push; if the sender changed during the log, add the
@@ -84,8 +83,8 @@ def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
             # The current policy is the sender that wrote the log
             "current_prob": push["probability"],
         }
-        if f"p_{template}" in push:
-            row["propensity_target"] = push.get(f"p_{TARGET[segment]}", 0)
+        if all(f"p_{name}" in push for name in TARGET.values()):
+            row["propensity_target"] = push[f"p_{TARGET[segment]}"]
         if model:
             # Rates from the users of the other fold, so no push is scored by a model that saw it
             rate = rates[fold[push["user"]]]
