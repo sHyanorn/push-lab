@@ -8,8 +8,11 @@ template for this push, and whether it was opened. ``python push_log.py`` makes 
     time,user,segment,template,probability,opened
     2026-12-01T18:00,u0000,new,tips,0.25,0
 
-For a log of your own, set ``TARGET`` to the rule you want to try. Lines that start with "check the
-log" say where the log cannot be right or cannot answer the question (``check``).
+For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is any group that the
+sender treats differently; if the sender changed during the log, add the period to it, as in "new,
+before 5 December". The mean weights of a segment are about 1 when its probabilities are right and
+the sender could pick the template of ``TARGET``. Where they are not, the verdict is "unreadable"
+and the warning names the segment.
 """
 
 import csv
@@ -25,11 +28,6 @@ from push_lab_ope import estimators, logs
 
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
-# ``check`` names a share that lies more than ``BOUND`` standard errors from the probability stated,
-# in segments of ``USERS`` or more. Of 13,000 simulated logs with right probabilities 10
-# passed 4 and none 5 (ope/tests/verdict_limits.py)
-BOUND, USERS = 5, 50
-
 Log = list[dict[str, str]]
 
 
@@ -67,6 +65,7 @@ def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
         segment, template = push["segment"], push["template"]
         row: dict[str, Any] = {
             "cluster": push["user"],
+            "segment": segment,
             "reward": push["opened"],
             "propensity": push["probability"],
             # The target always sends a segment the same template
@@ -95,42 +94,6 @@ def opening_rates(log: Log) -> dict[tuple[str, str], float]:
     return defaultdict(lambda: overall, {pair: sum(v) / len(v) for pair, v in pairs.items()})
 
 
-def check(log: Log) -> list[str]:
-    """Where the probabilities do not fit the pushes sent, and where a segment never got the
-    template of ``TARGET``. Over the pushes of a segment, 1{template sent} / probability has mean 1
-    when the probabilities are right and the sender could always pick the template. If the sender
-    changed during the log, also check the pushes before and after the change on their own."""
-    lines = []
-    for segment in sorted({push["segment"] for push in log}):
-        pushes = [push for push in log if push["segment"] == segment]
-        templates = sorted({push["template"] for push in pushes})
-        users = {push["user"] for push in pushes}
-        if TARGET[segment] not in templates:
-            lines.append(f"{segment} users never got {TARGET[segment]}, the template of TARGET")
-        if len(users) < USERS:
-            few = f"{len(users)} {segment} users are fewer than {USERS}"
-            lines.append(f"{few}, so their shares are not compared")
-            continue
-        for template in templates:
-            excess = dict.fromkeys(users, 0.0)
-            for push in pushes:
-                same = push["template"] == template
-                excess[push["user"]] += same / float(push["probability"]) - 1
-            p = [float(push["probability"]) for push in pushes if push["template"] == template]
-            total, n = sum(excess.values()), len(pushes)
-            share, stated = len(p) / n, len(p) / (n + total)
-            # The variance between users, and at least that of drawing each push on its own at the
-            # lowest probability, since a few sends leave almost all users with the same sum
-            between = sum(x**2 for x in excess.values()) - total**2 / len(users)
-            error = max(between, n * (1 / min(p) - 1)) ** 0.5
-            if abs(total) > BOUND * error:
-                lines.append(
-                    f"{segment} users got {template} in {100 * share:.3g}% of pushes, but the log "
-                    f"says {100 * stated:.3g}%"
-                )
-    return lines
-
-
 def write(path: Path, rows: list[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, list(rows[0]))
@@ -152,9 +115,14 @@ def main() -> None:
             log = list(csv.DictReader(f))
     else:
         log = synthetic_log()
-    for line in check(log):
-        print(f"check the log: {line}")
     outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
+    for segment, x in outputs[True]["segments"].items():
+        target, current = x["mean_weight"], x["current_mean_weight"]
+        print(
+            f"{segment}, {x['rounds']} pushes of {x['clusters']} users: mean weight {target:.3f} "
+            f"for the target, {current:.3f} for the current policy"
+            f"{'' if x['judged'] else ', too few users to judge'}"
+        )
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
         print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")
     for model, out in outputs.items():
