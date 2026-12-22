@@ -102,11 +102,11 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D096 | The outcome model's columns are optional | Active |
 | D097 | Malformed arrays, too few resamples and repeated columns are refused | Active; amended 2026-12-20 |
 | D098 | SNIPS without an interval when resamples lack it | Active |
-| D099 | A verdict on the target against the current policy | Active |
+| D099 | A verdict on the target against the current policy | Active; `unreadable` amended by D103, 2026-12-22 |
 | D100 | The mean weight of each policy, with its interval and no warning | Active; no level met the rule, so no warning, 2026-12-20 |
 | D101 | Coverage with few clusters and a strong user effect | Active; 50 met the rule and stays, 2026-12-20 |
 | D102 | Joint difference intervals for several targets | Not released: three coverages fell below the criterion, 2026-12-21 |
-| D103 | A verdict that rests on the estimators that weight the rounds, for both policies | Registered 2026-12-22, before any run |
+| D103 | A verdict that rests on the estimators that weight the rounds, for both policies | Active; its check was met in all 26 cells, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -955,6 +955,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 ## D099 A verdict on the target against the current policy
 - Date: 2026-12-19
 - To learn from `push-lab-ope` whether the target beats the current policy, a reader had to apply a rule of 169 words in USAGE.md by hand: read the difference intervals of IPS and, with the outcome model, DR, and only when `inconclusive` is false and the output has no warning. With the current policy's columns, `evaluate`, `summarize` and the command now give the rule's answer first in the output as `verdict`: `unreadable` when the estimate is inconclusive or carries a warning, else `target_better` when every difference interval read lies above 0, `target_worse` when every one lies below 0 and `cannot_tell` otherwise. USAGE.md keeps the rule as the definition of the field. Every other field is the same byte for byte, on the example as it is and with two current-policy columns added, and output without the current policy's columns has no `verdict`, so `ope/tests/example.json` and every committed result are unchanged
+- Amended 2026-12-22: `verdict` is `unreadable` when the output carries a warning, and no longer because `inconclusive` is true. The intervals of IPS, SNIPS and, with the outcome model, DR that do not all overlap, for the target or the current policy, now add a warning; DM is no part of it (D103)
 - Released as 0.3.0
 
 ## D100 The mean weight of each policy, with its interval and no warning
@@ -1007,3 +1008,36 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: per cell of (i) and (ii), the logs with `inconclusive` true and those with a warning; part (iii) with the propensities right; the logs of (i) with 2,000 and 20,000 users and the reward written as 1 − r, a rate near 0.85, with the additive model and with none, since a high rate lets the noise of the mean weight move IPS far more than SNIPS and DR and so gives the most `unreadable` with every column right; and, for USAGE.md's sentence on DM, the share of 1,000 logs of (i) with 1,000 users, p = 5, in which the intervals of DM, IPS and DR contain the true value of the target and the true difference, with the additive model and with the opening rate per segment and template of the other fold, which has the right form
 - Known before this entry: the figures of the comparison above, D100's counts under the present rule on its own seeds, and closed-form values of this world: on the normal approximation the difference of IPS lies 2.3, 7.3 and 16.4 standard errors above 0 with 2,000, 20,000 and 100,000 users. No log of this world has been drawn
 - The runs: `python ope/tests/verdict_rates.py`, committed and pushed before its first run and unchanged after it
+- Result, 2026-12-22, run at commit 79d61bd in 19 minutes: the check is met in all 26 cells, so the new rule is released in 0.3.0. In (i) no log gave `unreadable` or `target_worse`, and with 20,000 and 100,000 users every log gave `target_better`, also the 798 of 800 with an outcome model whose estimate is inconclusive. In (ii) 26 to 56 of 1,000 logs gave `target_better` or `target_worse`, the most without an outcome model. In (iii) and (iv) all 1,600 outputs gave `unreadable`. Under D099's rule, (iii) without an outcome model gave `target_worse` in 54 of 200 logs and `current_prob` written as 1 gave it in all 200, where the target is better. The table gives the logs with `target_better` / `target_worse` / `cannot_tell` / `unreadable`; every log of (iii) and (iv) and none of (i) and (ii) carried a warning under the new rule
+- Reported, not read. Part (iii) with the propensities right gave `target_better` in all 200 logs under both rules, with the outcome model and without. With the reward written as 1 − r, where the target is worse, 1 of 200 logs with 2,000 users carried the new warning though every column is right, with the additive model and with none, and no log with 20,000 users did; `target_worse` came out in 32 and 36 of 200 logs with 2,000 users and in 182 and 182 with 20,000, and `target_better` in 0 and 1. In 1,000 logs of (i) with 1,000 users the intervals of DM contained the true difference in 12.1% with the opening rate per segment and template, which has the right form, and in 4.6% with the additive model, and the target's true value in 29.8% and 20.1%; those of IPS and DR contained the true difference in 94.4% to 94.8% and the true value in 94.6% to 95.0%
+
+| Part | Users | Outcome model | New rule | D099's rule | `inconclusive` |
+|---|---|---|---|---|---|
+| (i) target better | 2,000 | additive | 121 / 0 / 79 / 0 | 106 / 0 / 78 / 16 | 16 |
+| (i) target better | 2,000 | constant | 123 / 0 / 77 / 0 | 12 / 0 / 64 / 124 | 124 |
+| (i) target better | 2,000 | none | 127 / 0 / 73 / 0 | 127 / 0 / 73 / 0 | 0 |
+| (i) target better | 20,000 | additive | 200 / 0 / 0 / 0 | 2 / 0 / 0 / 198 | 198 |
+| (i) target better | 20,000 | constant | 200 / 0 / 0 / 0 | 0 / 0 / 0 / 200 | 200 |
+| (i) target better | 20,000 | none | 200 / 0 / 0 / 0 | 200 / 0 / 0 / 0 | 0 |
+| (i) target better | 100,000 | additive | 200 / 0 / 0 / 0 | 0 / 0 / 0 / 200 | 200 |
+| (i) target better | 100,000 | constant | 200 / 0 / 0 / 0 | 0 / 0 / 0 / 200 | 200 |
+| (i) target better | 100,000 | none | 200 / 0 / 0 / 0 | 200 / 0 / 0 / 0 | 0 |
+| (ii) equal values | 2,000 | additive | 19 / 7 / 974 / 0 | 9 / 7 / 894 / 90 | 90 |
+| (ii) equal values | 2,000 | constant | 21 / 8 / 971 / 0 | 1 / 8 / 925 / 66 | 66 |
+| (ii) equal values | 2,000 | none | 31 / 25 / 944 / 0 | 31 / 25 / 944 / 0 | 0 |
+| (ii) equal values | 20,000 | additive | 20 / 18 / 962 / 0 | 0 / 0 / 0 / 1000 | 1000 |
+| (ii) equal values | 20,000 | constant | 22 / 17 / 961 / 0 | 0 / 17 / 323 / 660 | 660 |
+| (ii) equal values | 20,000 | none | 27 / 29 / 944 / 0 | 27 / 29 / 944 / 0 | 0 |
+| (ii) equal values | 100,000 | additive | 19 / 14 / 967 / 0 | 0 / 0 / 0 / 1000 | 1000 |
+| (ii) equal values | 100,000 | constant | 19 / 14 / 967 / 0 | 0 / 0 / 0 / 1000 | 1000 |
+| (ii) equal values | 100,000 | none | 27 / 29 / 944 / 0 | 27 / 29 / 944 / 0 | 0 |
+| (iii) written as 1/3 | 2,000 | none | 0 / 0 / 0 / 200 | 0 / 54 / 118 / 28 | 28 |
+| (iii) written as 1/3 | 2,000 | the probe's | 0 / 0 / 0 / 200 | 0 / 0 / 30 / 170 | 170 |
+| (iv) `current_prob` 1 | 2,000 | additive | 0 / 0 / 0 / 200 | 0 / 0 / 189 / 11 | 11 |
+| (iv) `current_prob` 1 | 2,000 | constant | 0 / 0 / 0 / 200 | 0 / 0 / 73 / 127 | 127 |
+| (iv) `current_prob` 1 | 2,000 | none | 0 / 0 / 0 / 200 | 0 / 200 / 0 / 0 | 0 |
+| (iv) `target_prob` 1 | 2,000 | additive | 0 / 0 / 0 / 200 | 0 / 0 / 0 / 200 | 200 |
+| (iv) `target_prob` 1 | 2,000 | constant | 0 / 0 / 0 / 200 | 0 / 0 / 0 / 200 | 200 |
+| (iv) `target_prob` 1 | 2,000 | none | 0 / 0 / 0 / 200 | 0 / 0 / 0 / 200 | 200 |
+
+- Released as 0.3.0
