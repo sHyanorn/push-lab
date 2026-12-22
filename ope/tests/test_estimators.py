@@ -1027,6 +1027,18 @@ def test_an_action_that_too_few_users_got_is_named() -> None:
     assert out["warning"] == _few("0 of 60 in segment vip (at least 30 expected)")
 
 
+def test_pushes_that_follow_an_open_do_not_make_the_users_too_few() -> None:
+    # 250 of 1,000 users got the action, as its probability of 1/4 in their first round says. They
+    # opened it, and it was sent 8 times more with 0.9, 7 of them drawn. The mean of the column over
+    # a user's rounds is then 0.83 for them and adds up to 394 users
+    user = np.repeat(np.arange(1_000), [9] * 250 + [1] * 750)
+    first = np.append(True, user[1:] != user[:-1])
+    known, zeros = np.where(first, 0.25, 0.9), np.zeros(len(user))
+    got = (user < 250) & (np.arange(len(user)) % 9 < 8)
+    logged = est.Logged(zeros, got / known, None, None, user, propensity_target=known)
+    assert "too few users" not in str(est.evaluate(logged, samples=100).get("warning"))
+
+
 def test_too_few_users_are_those_of_which_1_in_1000_right_logs_has_so_few() -> None:
     def warned(users: int, got: int, propensity: float, segments: int) -> bool:
         # Segment 0, and others in which every user got the action
