@@ -1,3 +1,4 @@
+import csv
 import json
 import os
 import tracemalloc
@@ -471,6 +472,29 @@ def test_the_command_refuses_values_too_large_for_finite_estimates(
     assert out == "" and err == f"push-lab-ope: {message}\n"
 
 
+def test_a_current_prob_of_1_in_every_row_is_unreadable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The example without its model and with current_prob written as 1 in every row, which gives
+    # the current policy an IPS of three times the visit rate: target_worse before D103
+    source = resources.files("push_lab_ope").joinpath(*logs.EXAMPLE)
+    rows = list(csv.DictReader(source.read_text("utf-8").splitlines()))
+    path = tmp_path / "logs.csv"
+    _write(
+        path, [*logs.COLUMNS, "current_prob"], [[r[c] for c in logs.COLUMNS] + ["1"] for r in rows]
+    )
+    assert logs.main([str(path)]) == 0
+    out, err = capsys.readouterr()
+    found = json.loads(out)
+    assert found["verdict"] == "unreadable" and found["inconclusive"] is False
+    assert found["estimates"]["IPS"]["difference"]["ci_high"] < 0
+    assert err == f"push-lab-ope: warning: {found['warning']}\n"
+    assert found["warning"] == (
+        "the intervals of IPS and SNIPS for the current policy do not all overlap: its mean "
+        "weight is 3, and it is about 1 when propensity and current_prob are right"
+    )
+
+
 def test_the_command_gives_snips_without_an_interval_where_resamples_lack_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -606,6 +630,7 @@ def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture
     assert stop.value.code == 0
     out = " ".join(capsys.readouterr().out.split())
     assert all(c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT))
+    assert all(v in out for v in ("target_better", "target_worse", "cannot_tell", "unreadable"))
     assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
 
 

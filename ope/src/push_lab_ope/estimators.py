@@ -260,10 +260,12 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     With a current policy in ``logged``, each estimator also gives its value for that policy
     and the difference target minus current, with a 95% percentile interval over the same
     resamples, and the output gives that policy's effective sample size, largest weight and mean
-    weight and a ``verdict``: "unreadable" when the estimate is inconclusive or carries a
-    warning, else "target_better" when the difference intervals of IPS and, with an outcome
-    model, DR all lie above 0, "target_worse" when they all lie below 0, and "cannot_tell"
-    otherwise. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
+    weight and a ``verdict``: "unreadable" when the output carries a warning, as it does when the
+    intervals of IPS, SNIPS and DR do not all overlap for either policy, else "target_better"
+    when the difference intervals of IPS and, with an outcome model, DR all lie above 0,
+    "target_worse" when they all lie below 0, and "cannot_tell" otherwise. ``inconclusive``, which
+    also compares DM for the target, does not decide it. ``samples`` below ``MIN_SAMPLES`` or
+    ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
@@ -284,7 +286,8 @@ def summarize(
     resample has none, SNIPS keeps its value but its intervals are empty (``None``). Fewer than
     ``FEW_CLUSTERS`` clusters, an effective sample size below ``FEW_EFFECTIVE`` of the target or
     the current policy, with a current policy fewer than ``FEW_CLUSTERS`` clusters in which its
-    weights differ from the target's in some round, or resamples without SNIPS add a one-line
+    weights differ from the target's in some round, intervals of IPS, SNIPS and DR that do not all
+    overlap for either policy, an empty one left out, or resamples without SNIPS add a one-line
     ``warning``. ``boot`` or ``current`` with another number of columns than ``bootstrap``
     gives, one per estimator and the mean weight, stops it with an error that names it."""
     for name, draws in (("boot", boot), ("current", current)):
@@ -322,7 +325,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     }
     clusters, size = len(data.sums), _effective_size(data)
     out: dict[str, object] = {
-        # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive
+        # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive.
+        # The verdict does not read it (D103)
         "inconclusive": bool(low[shown].max() > high[shown].min()),
         "estimates": estimates,
         "effective_size": size,
@@ -332,7 +336,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "mean_weight": _mean_weight(data.sums, means[0]),
     }
     # The estimators that weight the rounds, as the warnings name them
-    weighted = "IPS, SNIPS and DR" if "DR" in names else "IPS and SNIPS"
+    weighted = _listed([name for name in names if name != "DM"])
     warnings: list[str] = []
     verdict = None
     if clusters < FEW_CLUSTERS:
@@ -377,6 +381,20 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             verdict = "target_worse"
         else:
             verdict = "cannot_tell"
+    # Intervals of the estimators that weight the rounds that do not all overlap, for either policy,
+    # point to its weights. DM is left out: its interval holds the outcome model fixed, so it
+    # narrows beside the truth as the logs grow (METHODS 14.1, D103)
+    weigh = [i for i, name in enumerate(names) if name != "DM" and shown[i]]
+    for policy, sums, resamples in (("target", data, boot), ("current", data.current, current)):
+        if sums is None or resamples is None:
+            continue
+        lows, highs = np.percentile(resamples[:, weigh], [2.5, 97.5], axis=0)
+        if lows.max() > highs.min():
+            warnings.append(
+                f"the intervals of {_listed([names[i] for i in weigh])} for the {policy} policy do "
+                f"not all overlap: its mean weight is {sums.weight_sum / rounds:.4g}, and it is "
+                f"about 1 when propensity and {policy}_prob are right"
+            )
     if undefined:
         which = "" if current is None else " of the target or the current policy"
         warnings.append(
@@ -386,9 +404,13 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     if warnings:
         out["warning"] = "; ".join(warnings)
     if verdict is not None:
-        unreadable = out["inconclusive"] or warnings
-        out = {"verdict": "unreadable" if unreadable else verdict, **out}
+        out = {"verdict": "unreadable" if warnings else verdict, **out}
     return out
+
+
+def _listed(names: list[str]) -> str:
+    """``names`` as "A, B and C"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]])
 
 
 def _mean_weight(sums: FloatArray, draws: FloatArray) -> dict[str, float]:

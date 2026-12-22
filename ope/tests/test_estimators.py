@@ -535,19 +535,21 @@ def test_summarize_refuses_resamples_without_the_mean_weight() -> None:
 
 
 def _verdict(ips: est.FloatArray, dr: est.FloatArray) -> object:
-    """The verdict of resamples in which every estimate of the target and its mean weight are 0.5
-    and the differences of IPS and DR are ``ips`` and ``dr``, on logs that carry no warning."""
+    """The verdict of resamples in which every estimate of the target and its mean weight are 0.5,
+    the differences of IPS and DR are ``ips`` and ``dr`` and the current policy's SNIPS is spread
+    wide enough to agree with both, on logs that carry no warning."""
     boot = np.full((len(ips), len(est.ESTIMATORS) + 1), 0.5)
     current = boot.copy()
     current[:, est.ESTIMATORS.index("IPS")] -= ips
     current[:, est.ESTIMATORS.index("DR")] -= dr
+    current[:, est.ESTIMATORS.index("SNIPS")] = np.linspace(0.3, 0.7, len(ips))
     out: Any = est.summarize(_two_policies(500, 0.0), boot, current)
     assert out["inconclusive"] is False and "warning" not in out
     return out["verdict"]
 
 
 def test_the_verdict_needs_every_difference_read_on_one_side_of_0() -> None:
-    above, across = np.linspace(0.05, 0.15, 200), np.linspace(-0.05, 0.05, 200)
+    above, across = np.linspace(0.01, 0.15, 200), np.linspace(-0.05, 0.05, 200)
     assert (_verdict(above, above), _verdict(-above, -above)) == ("target_better", "target_worse")
     # IPS on one side and DR across 0, or the reverse, leave the question open
     for ips, dr in ((above, across), (across, above), (-above, across), (across, -above)):
@@ -558,20 +560,95 @@ def test_the_verdict_needs_every_difference_read_on_one_side_of_0() -> None:
     assert _verdict(-touching, -above) == "cannot_tell"
 
 
-def test_the_verdict_is_unreadable_when_inconclusive_or_warned() -> None:
+def test_the_verdict_is_unreadable_with_a_warning() -> None:
     # Both differences lie above 0, but 40 users carry a warning
     out: Any = est.evaluate(_two_policies(40, 0.3))
     assert all(out["estimates"][name]["difference"]["ci_low"] > 0 for name in ("IPS", "DR"))
     assert out["warning"].startswith("40 clusters: ") and out["inconclusive"] is False
     assert out["verdict"] == "unreadable"
-    # Both differences lie above 0, but a model that predicts 0.2 too much for the target puts DM
-    # above IPS, so the estimate is inconclusive
+
+
+def test_the_verdict_does_not_rest_on_dm() -> None:
+    # A model that predicts 0.2 too much everywhere puts DM above the three estimators that weight
+    # the rounds, which agree, so the estimate is inconclusive and the verdict still read
     logged = _two_policies(500, 0.1)
-    assert logged.q_target is not None
-    out = est.evaluate(replace(logged, q_target=logged.q_target + 0.2))
-    assert all(out["estimates"][name]["difference"]["ci_low"] > 0 for name in ("IPS", "DR"))
+    assert logged.q_logged is not None and logged.q_target is not None
+    assert logged.q_current is not None
+    high = logged.q_target + 0.2
+    out: Any = est.evaluate(
+        replace(
+            logged, q_logged=logged.q_logged + 0.2, q_target=high, q_current=logged.q_current + 0.2
+        )
+    )
+    dm = out["estimates"]["DM"]["ci_low"]
+    assert all(dm > out["estimates"][name]["ci_high"] for name in ("IPS", "SNIPS", "DR"))
     assert out["inconclusive"] is True and "warning" not in out
+    assert out["verdict"] == "target_better"
+    # Predictions for the target alone that do not come from the model of q_logged move DR too
+    out = est.evaluate(replace(logged, q_target=high))
+    assert out["warning"].startswith("the intervals of IPS, SNIPS and DR for the target policy ")
     assert out["verdict"] == "unreadable"
+
+
+def _off(target: bool, current: bool) -> est.Logged:
+    """``_two_policies`` with a policy's probability written as 1 in every row, which gives each
+    round a weight of 3, for the target, the current policy or both."""
+    logged = _two_policies(500, 0.1)
+    three = np.full(len(logged.reward), 3.0)
+    if target:
+        logged = replace(logged, weight=three)
+    return replace(logged, current_weight=three) if current else logged
+
+
+def _disagree(policy: str, column: str, names: str) -> str:
+    return (
+        f"the intervals of {names} for the {policy} policy do not all overlap: its mean weight is "
+        f"3, and it is about 1 when propensity and {column} are right"
+    )
+
+
+def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
+    target, current = ("target", "target_prob"), ("current", "current_prob")
+    for off, policies in (
+        ((True, False), [target]),
+        ((False, True), [current]),
+        ((True, True), [target, current]),
+    ):
+        logged = _off(*off)
+        out: Any = est.evaluate(logged)
+        # Two policies with the same weight in every round carry the warning for that too
+        same = "0 clusters with different weights: difference intervals over fewer than 50 such "
+        prefix = same + "clusters can be too narrow; " if all(off) else ""
+        found = "; ".join(_disagree(*p, "IPS, SNIPS and DR") for p in policies)
+        assert out["warning"] == prefix + found
+        assert out["verdict"] == "unreadable"
+        # Without an outcome model IPS and SNIPS alone are compared
+        without = replace(logged, q_logged=None, q_target=None, q_current=None)
+        out = est.evaluate(without)
+        found = "; ".join(_disagree(*p, "IPS and SNIPS") for p in policies)
+        assert out["warning"] == prefix + found
+        assert out["verdict"] == "unreadable"
+    # The target alone gets the same warning, and no verdict
+    alone = replace(_off(True, False), current_weight=None, q_current=None)
+    out = est.evaluate(alone)
+    assert out["warning"] == _disagree(*target, "IPS, SNIPS and DR") and "verdict" not in out
+    # Weights that are right give none
+    assert "warning" not in est.evaluate(_off(False, False))
+
+
+def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:
+    # A weight of 3 in every round but in one resample, whose weights sum to 0 and leave SNIPS
+    # without an interval: IPS lies above DR for the current policy
+    logged = _off(False, True)
+    current = logged.current()
+    assert current is not None
+    boot, draws = est.bootstrap(logged, 200, 0), est.bootstrap(current, 200, 0)
+    draws[0, est.ESTIMATORS.index("SNIPS")] = np.nan
+    out: Any = est.summarize(logged, boot, draws)
+    assert out["estimates"]["SNIPS"]["ci_low"] is None
+    first, second = out["warning"].split("; ")
+    assert first == _disagree("current", "current_prob", "IPS and DR")
+    assert second.startswith("SNIPS has no value in 1 of 200 resamples")
 
 
 def test_fewer_than_50_clusters_carry_a_warning() -> None:
@@ -624,8 +701,8 @@ def test_an_effective_size_below_50_carries_a_warning() -> None:
     assert out["warning"] == (
         "effective sample size 1: below 50, a few rounds with large weights decide IPS and SNIPS"
     )
-    # Weights of 1 and 2 alternating over 61 rounds: an effective size of 54.9, no warning
-    alternating = np.where(np.arange(n) % 2 == 1, 2.0, 1.0)
+    # Weights of 0.7 and 1.3 alternating over 61 rounds: an effective size of 55.9, no warning
+    alternating = np.where(np.arange(n) % 2 == 1, 1.3, 0.7)
     out = est.evaluate(est.Logged(reward, alternating, half, half, np.arange(n)), samples=100)
     assert 50 < out["effective_size"] < 60 and "warning" not in out
     # 40 weights of 2.5 among 100 rounds: an effective size of 100^2 / (40 * 2.5^2) = 40
@@ -649,19 +726,20 @@ def test_the_effective_size_counts_rounds_not_clusters() -> None:
 
 def test_an_effective_size_below_50_for_the_current_policy_carries_a_warning() -> None:
     # As above, but the round logged with propensity 1e-9 is one the current policy chose. The
-    # target's weights are all 2, so only the current policy's effective size is about 1, and the
-    # two policies' weights differ in all 61 clusters
+    # target's weights are 0.9 and 1.1, so only the current policy's effective size is about 1, and
+    # the two policies' weights differ in all 61 clusters
     n = 61
+    weight = np.where(np.arange(n) % 2 == 1, 1.1, 0.9)
     current = np.ones(n)
     current[0] = 1 / 1e-9
     reward = np.zeros(n)
     reward[0] = 1.0
     half = np.full(n, 0.5)
     logged = est.Logged(
-        reward, np.full(n, 2.0), half, half, np.arange(n), current_weight=current, q_current=half
+        reward, weight, half, half, np.arange(n), current_weight=current, q_current=half
     )
     out: Any = est.evaluate(logged, samples=100)
-    assert out["effective_size"] == pytest.approx(61) and out["current_effective_size"] < 1.01
+    assert out["effective_size"] > 60 and out["current_effective_size"] < 1.01
     assert out["current_max_weight"] == 1 / 1e-9
     assert out["warning"] == (
         "effective sample size of the current policy 1: below 50, a few rounds with large "
