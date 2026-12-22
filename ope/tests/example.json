@@ -54,13 +54,15 @@
  "mean_weight": {
   "value": 0.915,
   "ci_low": 0.8339249999999999,
-  "ci_high": 0.999
+  "ci_high": 0.999,
+  "warns_beyond": 0.22360679774997896
  },
  "current_effective_size": 328.0,
  "current_max_weight": 3.0,
  "current_mean_weight": {
   "value": 0.984,
   "ci_low": 0.9,
-  "ci_high": 1.068
+  "ci_high": 1.068,
+  "warns_beyond": 0.22360679774997896
  }
 }

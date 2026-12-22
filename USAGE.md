@@ -40,10 +40,10 @@ The example is synthetic: 200 users with 5 rounds each. The logging policy picks
  "rounds": 1000,
  "clusters": 200,
  "max_weight": 3.0,
- "mean_weight": {"value": 0.915, "ci_low": 0.8339249999999999, "ci_high": 0.999},
+ "mean_weight": {"value": 0.915, "ci_low": 0.8339249999999999, "ci_high": 0.999, "warns_beyond": 0.22360679774997896},
  "current_effective_size": 328.0,
  "current_max_weight": 3.0,
- "current_mean_weight": {"value": 0.984, "ci_low": 0.9, "ci_high": 1.068}
+ "current_mean_weight": {"value": 0.984, "ci_low": 0.9, "ci_high": 1.068, "warns_beyond": 0.22360679774997896}
 }
 ```
 
@@ -105,7 +105,7 @@ Logs with fewer than two clusters give no intervals: the command stops with an e
 - `rounds`: the number of rows. `clusters`: the number of distinct cluster ids, the independent units the intervals resample. `max_weight`: the largest weight.
 - `mean_weight`: the mean of the weights `target_prob / propensity`, as `value`, `ci_low` and `ci_high`, with the 95% interval over the same resamples. When the propensities are right and the logging policy gives every action the policy chooses a probability above 0, its expected value is 1. More than 5 standard errors from 1, it adds a warning ([D105](docs/DECISIONS.md)). An interval that only excludes 1 does not: with right propensities that of one of the two policies did in 10% of runs with 200 users, as the target's does in the example ([D100](docs/DECISIONS.md)).
 - `current_effective_size`, `current_max_weight` and `current_mean_weight`: the same for the current policy, whose weights are `current_prob / propensity`.
-- `segments`: for each `segment` its `rounds`, `clusters` and mean weights, and `judged`, false with fewer than 50 users, too few to check them.
+- `segments`: for each `segment` its `rounds`, `clusters` and mean weights, each with its `warns_beyond`.
 - `verdict`: with the current policy's columns, `target_better`, `target_worse`, `cannot_tell` or `unreadable`, by the rule below.
 - `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, a mean weight away from 1 for either policy on the log or in a segment, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line; when several apply, it gives each. In D089's simulation the 95% intervals of IPS, SNIPS and DR for one policy covered its value in 93% to 95% of runs with 50 to 1,000 users, and in 84% with 20 users ([D089](docs/DECISIONS.md)). In D101's, with a strong user effect, they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR covered the true difference in 94.4% to 96.2% with 100 and 150 ([D101](docs/DECISIONS.md)).
 

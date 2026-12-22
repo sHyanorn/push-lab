@@ -187,6 +187,17 @@ def test_the_segments_are_read_by_chunk_and_row_by_row(
     _assert_same(logs.read_logs(path), found)
 
 
+def test_blanks_around_a_label_are_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Two labels, and two ids, that differ in a blank stay apart in both ways to read a file
+    rows = [[c, *GOOD[1:], s] for c, s in (("u", "vip"), ("u ", " vip"), ("v", "vip "))]
+    path = _write(tmp_path / "logs.csv", SEGMENT, rows)
+    found = logs.read_logs(path)
+    assert found.segments is not None and list(found.segments) == [" vip", "vip", "vip "]
+    assert len(found.sums) == 3
+    monkeypatch.setattr(logs, "_chunks", logs._rounds)
+    _assert_same(logs.read_logs(path), found)
+
+
 def test_the_command_gives_a_line_to_a_segment(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

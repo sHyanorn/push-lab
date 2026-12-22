@@ -288,6 +288,7 @@ def test_each_policy_has_a_mean_weight_with_an_interval() -> None:
         ("current_mean_weight", logged.current_weight, current),
     ):
         low, high = np.percentile(est.bootstrap(policy, 200, 3)[:, -1], [2.5, 97.5])
+        assert out[key].pop("warns_beyond") > 0
         assert out[key] == {"value": pytest.approx(weight.mean()), "ci_low": low, "ci_high": high}
         assert low < 1 < high
 
@@ -824,8 +825,64 @@ def test_equal_weights_of_users_with_different_numbers_of_rounds_have_no_error()
     assert _far(est.Logged(zeros, 1 / propensity, None, None, user, propensity=propensity))
 
 
+def test_the_output_gives_the_distance_from_1_beyond_which_a_mean_weight_warns() -> None:
+    # 8 rounds a user and a propensity of 1/4 everywhere. In segment "kept" 40 users got the
+    # target's action in every round and 60 in none, and the 200 of "drawn" got it in 2 of 8
+    sent, segment = [8] * 40 + [0] * 60 + [2] * 200, ["kept"] * 100 + ["drawn"] * 200
+    logged = _users(sent, 0.25, 8, segment)
+    # The current policy always picks the action too, but its weights are spread over the rounds
+    current = np.tile([4.0, 0, 0, 0], 2 * 300)
+    out: Any = est.evaluate(replace(logged, current_weight=current), samples=100)
+    n = 8 * 300
+    # On the whole log the weights summed per user: 32 or 0 in "kept", 8 in "drawn"
+    mean = (40 * 32 + 200 * 8) / n
+    between = 40 * (32 - 8 * mean) ** 2 + 60 * (8 * mean) ** 2 + 200 * (8 - 8 * mean) ** 2
+    own = 16 * (40 * 8 + 200 * 2) - n * mean**2
+    effect = between / own
+    assert effect > 1
+    beyond = 5 * np.sqrt(max(between, effect * n * 3)) / n
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond)
+    # In "kept" the sums per user decide: a mean weight of 1.6, 12.8 of 8 rounds
+    kept, drawn = out["segments"]["kept"], out["segments"]["drawn"]
+    spread = 40 * 19.2**2 + 60 * 12.8**2
+    assert spread > effect * 800 * 3
+    assert kept["warns_beyond"] == pytest.approx(5 * np.sqrt(spread) / 800)
+    # In "drawn" all users have the same sum, so the lowest propensity and the design effect decide
+    assert drawn["warns_beyond"] == pytest.approx(5 * np.sqrt(effect * 3 / 1_600))
+    # The current policy has its own design effect, here the least, 1
+    for x, rounds in ((out, n), (kept, 800), (drawn, 1_600)):
+        found = x["current_mean_weight"]["warns_beyond"] if x is out else x["current_warns_beyond"]
+        assert found == pytest.approx(5 * np.sqrt(3 / rounds))
+    # An error of 0 leaves the allowance for rounded probabilities
+    out = est.evaluate(_users([1] * 400, 1.0), samples=100)
+    assert out["mean_weight"]["warns_beyond"] == est.ROUNDING
+
+
+def test_a_low_propensity_anywhere_widens_the_distance_and_the_output_shows_it() -> None:
+    # 60 users of 4 rounds never got the action, at a propensity of 1/2 elsewhere
+    sent, segment = [2] * 1_000 + [0] * 60, ["others"] * 1_000 + ["vip"] * 60
+    logged = _users(sent, 0.5, 4, segment)
+    out: Any = est.evaluate(logged, samples=100)
+    assert out["segments"]["vip"]["warns_beyond"] == pytest.approx(5 * np.sqrt(1 / 240))
+    # One round of another action with a propensity of 0.01, which carries no weight, hides it: a
+    # distance of 1 or more says that not even an action never logged would warn
+    assert logged.propensity is not None and logged.weight[3] == 0
+    rare = np.where(np.arange(len(logged.reward)) == 3, 0.01, logged.propensity)
+    out = est.evaluate(replace(logged, propensity=rare), samples=100)
+    assert "warning" not in out and out["segments"]["vip"]["mean_weight"] == 0
+    assert out["segments"]["vip"]["warns_beyond"] == pytest.approx(5 * np.sqrt(99 / 240))
+
+
+def test_the_distance_is_a_finite_number_for_every_propensity() -> None:
+    # 1 / 1e-320 is infinite, and Infinity is no JSON
+    logged = _users([1] * 60, 1.0)
+    tiny = np.where(np.arange(60) == 0, 1e-320, 1.0)
+    out: Any = est.evaluate(replace(logged, propensity=tiny), samples=100)
+    assert 1 < out["mean_weight"]["warns_beyond"] < np.inf
+
+
 def _segments(out: Any) -> dict[str, object]:
-    keys = ("rounds", "clusters", "judged", "mean_weight")
+    keys = ("rounds", "clusters", "mean_weight")
     return {name: tuple(x[key] for key in keys) for name, x in out["segments"].items()}
 
 
@@ -837,8 +894,8 @@ def test_segments_show_shares_of_the_log_that_the_mean_weight_hides() -> None:
     out: Any = est.evaluate(logged, samples=100)
     assert out["mean_weight"]["value"] == 1
     assert _segments(out) == {
-        "casual": (500, 100, True, pytest.approx(0.4)),
-        "new": (500, 100, True, pytest.approx(1.6)),
+        "casual": (500, 100, pytest.approx(0.4)),
+        "new": (500, 100, pytest.approx(1.6)),
     }
     assert out["segments"]["new"]["current_mean_weight"] == 1
     assert out["warning"] == _away(
@@ -856,7 +913,7 @@ def test_segments_show_shares_of_the_log_that_the_mean_weight_hides() -> None:
     }
     # A target alone has no mean weight of a current policy
     out = est.evaluate(replace(logged, current_weight=None), samples=100)
-    assert set(out["segments"]["new"]) == {"rounds", "clusters", "judged", "mean_weight"}
+    assert set(out["segments"]["new"]) == {"rounds", "clusters", "mean_weight", "warns_beyond"}
 
 
 def test_a_segment_that_never_got_the_action_of_a_policy_has_a_mean_weight_of_0() -> None:
@@ -870,8 +927,15 @@ def test_a_segment_of_fewer_than_50_users_is_not_judged() -> None:
     for users in (49, 50):
         sent, segment = [2] * 1_000 + [0] * users, ["others"] * 1_000 + ["vip"] * users
         out: Any = est.evaluate(_users(sent, 0.5, 4, segment), samples=100)
-        assert _segments(out)["vip"] == (4 * users, users, users == 50, 0)
+        assert _segments(out)["vip"] == (4 * users, users, 0)
         assert ("warning" in out) == (users == 50)
+        vip = out["segments"]["vip"]
+        for key in ("warns_beyond", "current_warns_beyond"):
+            assert vip[key] == (pytest.approx(5 * np.sqrt(1 / 200)) if users == 50 else None)
+    # The same for the whole log
+    out = est.evaluate(_users([2] * 49, 0.5, 4), samples=100)
+    assert out["mean_weight"]["warns_beyond"] is None
+    assert out["current_mean_weight"]["warns_beyond"] is None
 
 
 def test_a_segment_can_be_a_period() -> None:
@@ -879,7 +943,7 @@ def test_a_segment_can_be_a_period() -> None:
     # always before and never after it, and the file states a share of 1/2
     logged = replace(_users([2] * 60, 0.5, 4), segment=np.tile([1, 1, 2, 2], 60))
     out: Any = est.evaluate(logged, samples=100)
-    assert _segments(out) == {"1": (120, 60, True, 2), "2": (120, 60, True, 0)}
+    assert _segments(out) == {"1": (120, 60, 2), "2": (120, 60, 0)}
     assert out["warning"].count(" in segment ") == 2
 
 
