@@ -8,7 +8,8 @@ template for this push, and whether it was opened. ``python push_log.py`` makes 
     time,user,segment,template,probability,opened
     2026-12-01T18:00,u0000,new,tips,0.25,0
 
-For a log of your own, set ``TARGET`` to the rule you want to try.
+For a log of your own, set ``TARGET`` to the rule you want to try. Lines that start with "check the
+log" say where the log cannot be right or cannot answer the question (``check``).
 """
 
 import csv
@@ -24,6 +25,10 @@ from push_lab_ope import estimators, logs
 
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
+# ``check`` names a share that lies more than ``BOUND`` standard errors from the probability stated,
+# in segments of ``USERS`` or more. Of 13,000 simulated logs with right probabilities 10
+# passed 4 and none 5 (ope/tests/verdict_limits.py)
+BOUND, USERS = 5, 50
 
 Log = list[dict[str, str]]
 
@@ -90,11 +95,50 @@ def opening_rates(log: Log) -> dict[tuple[str, str], float]:
     return defaultdict(lambda: overall, {pair: sum(v) / len(v) for pair, v in pairs.items()})
 
 
+def check(log: Log) -> list[str]:
+    """Where the probabilities do not fit the pushes sent, and where a segment never got the
+    template of ``TARGET``. Over the pushes of a segment, 1{template sent} / probability has mean 1
+    when the probabilities are right and the sender could always pick the template. If the sender
+    changed during the log, also check the pushes before and after the change on their own."""
+    lines = []
+    for segment in sorted({push["segment"] for push in log}):
+        pushes = [push for push in log if push["segment"] == segment]
+        templates = sorted({push["template"] for push in pushes})
+        for template in templates:
+            excess = dict.fromkeys((push["user"] for push in pushes), 0.0)
+            for push in pushes:
+                same = push["template"] == template
+                excess[push["user"]] += same / float(push["probability"]) - 1
+            p = [float(push["probability"]) for push in pushes if push["template"] == template]
+            total, n = sum(excess.values()), len(pushes)
+            share, stated = len(p) / n, len(p) / (n + total)
+            # The variance between users, and at least that of drawing each push on its own at the
+            # lowest probability, since a few sends leave almost all users with the same sum
+            between = sum(x**2 for x in excess.values()) - total**2 / len(excess)
+            error = max(between, n * (1 / min(p) - 1)) ** 0.5
+            if len(excess) >= USERS and abs(total) > BOUND * error:
+                lines.append(
+                    f"{segment} users got {template} in {100 * share:.3g}% of pushes, but the log "
+                    f"says {100 * stated:.3g}%"
+                )
+        if TARGET[segment] not in templates:
+            lines.append(f"{segment} users never got {TARGET[segment]}, the template of TARGET")
+    return lines
+
+
 def write(path: Path, rows: list[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def evaluate(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the command prints for a file with these rows: push-lab-ope logs.csv."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "logs.csv"
+        write(path, rows)
+        return estimators.evaluate(logs.read_logs(path))
 
 
 def main() -> None:
@@ -103,19 +147,22 @@ def main() -> None:
             log = list(csv.DictReader(f))
     else:
         log = synthetic_log()
-    for model in (True, False):
-        with tempfile.TemporaryDirectory() as folder:
-            # The file that the command reads: push-lab-ope logs.csv
-            path = Path(folder) / "logs.csv"
-            write(path, rounds(log, model))
-            out: Any = estimators.evaluate(logs.read_logs(path))
+    for line in check(log):
+        print(f"check the log: {line}")
+    outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
+    for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
+        print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")
+    for model, out in outputs.items():
         print(f"{'with' if model else 'without'} an outcome model: {out['verdict']}")
         for name in ("IPS", "DR") if model else ("IPS",):
-            d = out["estimates"][name]["difference"]
-            low, high = d["ci_low"], d["ci_high"]
-            print(f"  opens a push, {name}: {d['value']:+.4f} ({low:+.4f} to {high:+.4f})")
+            difference = out["estimates"][name]["difference"]
+            print(f"  opens a push, {name}: {_interval(difference, '+.4f')}")
         if "warning" in out:
             print(f"  warning: {out['warning']}")
+
+
+def _interval(x: dict[str, float], form: str) -> str:
+    return f"{x['value']:{form}} ({x['ci_low']:{form}} to {x['ci_high']:{form}})"
 
 
 if __name__ == "__main__":
