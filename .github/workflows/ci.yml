@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A rehearsal of a release needs a green run on its branch (D104).
+  workflow_dispatch:
 
 permissions:
   contents: read
