@@ -53,8 +53,10 @@ def test_the_example_ends_at_a_verdict_with_and_without_a_model(
     push_log: Log, tmp_path: Path
 ) -> None:
     out = _run()
-    # The probabilities are right, so the check of the log prints nothing before the mean weights
+    # A line for each segment, whose mean weights are near 1 since the probabilities are right
     assert re.match(
+        r"active, \d{4} pushes of \d{3} users: mean weight (0\.9|1\.0)\d\d for the target, "
+        r"1\.000 for the current policy\ncasual, .*\nnew, .*\n"
         r"mean weight of the target: 1\.0\d\d \(0\.9\d\d to 1\.0\d\d\)\n"
         r"mean weight of the current policy: 1\.000 \(1\.000 to 1\.000\)\nwith an outcome model: ",
         out,
@@ -72,36 +74,17 @@ def test_the_example_prints_the_warnings(push_log: Log, tmp_path: Path) -> None:
     out = _run(_file(tmp_path, [push for push in push_log if push["user"] < "u0040"]))
     assert out.count("an outcome model: unreadable\n") == 2
     assert out.count("\n  warning: 40 clusters: intervals over fewer than 50 ") == 2
+    # A segment of so few users is not judged, and its line says so
+    assert re.match(r"(\w+, .* for the current policy, too few users to judge\n){3}mean w", out)
 
 
-def _sent(log: Log, segment: str, template: str) -> float:
-    pushes = [push["template"] for push in log if push["segment"] == segment]
-    return pushes.count(template) / len(pushes)
+def _warnings(out: str) -> list[str]:
+    """The warnings of an output, one with the outcome model and one without."""
+    return re.findall(r"^  warning: (.*)$", out, re.M)
 
 
-def test_the_check_names_the_share_sent_and_the_probability_stated(
-    example: dict[str, Any], push_log: Log
-) -> None:
-    check = example["check"]
-    assert check(push_log) == []
-    # One probability wrong in one segment: active users get streak in about 25% of pushes, and the
-    # log says 10%. The other cells are right and give no line
-    wrong = [
-        push | {"probability": "0.1"}
-        if (push["segment"], push["template"]) == ("active", "streak")
-        else push
-        for push in push_log
-    ]
-    share = f"{100 * _sent(push_log, 'active', 'streak'):.3g}"
-    assert share.startswith("25") or share.startswith("24")
-    assert check(wrong) == [f"active users got streak in {share}% of pushes, but the log says 10%"]
-    # Too high a probability gives a line too, also where it is 1 in every row
-    ones = check([push | {"probability": "1"} for push in push_log])
-    assert len(ones) == 9 and all(line.endswith("but the log says 100%") for line in ones)
-
-
-def test_the_check_shows_shares_of_the_log_that_the_mean_weight_hides(
-    example: dict[str, Any], push_log: Log
+def test_shares_of_the_log_as_probabilities_make_the_verdict_unreadable(
+    push_log: Log, tmp_path: Path
 ) -> None:
     # The sender picks streak for new users most of the time and the log states each template's
     # share of all pushes
@@ -114,17 +97,17 @@ def test_the_check_shows_shares_of_the_log_that_the_mean_weight_hides(
     ]
     count = {t: sum(push["template"] == t for push in sent) for t in templates}
     log = [push | {"probability": repr(count[push["template"]] / len(sent))} for push in sent]
-    mean = sum((push["template"] == "streak") / float(push["probability"]) for push in log)
-    assert mean / len(log) == pytest.approx(1)
-    lines = example["check"](log)
-    assert len(lines) == 9
-    share, stated = _sent(log, "new", "streak"), count["streak"] / len(log)
-    said = f"but the log says {100 * stated:.3g}%"
-    assert f"new users got streak in {100 * share:.3g}% of pushes, {said}" in lines
+    out = _run(_file(tmp_path, log))
+    assert out.count("an outcome model: unreadable\n") == 2
+    for warning in _warnings(out):
+        assert "the mean weight of the target policy should be about 1 and is " in warning
+        assert all(f" in segment {name} (" in warning for name in by_segment)
+    # The current policy wrote the log, so its weights are 1 whatever the log states
+    assert "mean weight of the current policy: 1.000 (1.000 to 1.000)" in out
 
 
-def test_the_check_names_a_template_of_the_target_that_the_segment_never_got(
-    example: dict[str, Any], push_log: Log, tmp_path: Path
+def test_a_template_of_the_target_that_a_segment_never_got_is_named(
+    push_log: Log, tmp_path: Path
 ) -> None:
     # The sender picks reminder or tips for active users, with the probabilities right
     log = [
@@ -136,49 +119,12 @@ def test_the_check_names_a_template_of_the_target_that_the_segment_never_got(
         for push in push_log
         for template in [push["template"].replace("streak", "reminder")]
     ]
-    line = "active users never got streak, the template of TARGET"
-    assert example["check"](log) == [line]
-    # It comes before the verdicts
-    assert _run(_file(tmp_path, log)).startswith(
-        f"check the log: {line}\nmean weight of the target"
-    )
-
-
-def test_the_check_adds_up_the_pushes_of_a_user(example: dict[str, Any]) -> None:
-    # A template drawn once per user and sent 50 times: 20 of 60 users got streak at a probability
-    # of 0.2, 2.6 standard deviations above 12, and 18 if each push had been drawn by itself
-    log = [
-        {"user": f"u{i:02d}", "segment": "new", "template": t, "probability": p}
-        for i in range(60)
-        for t, p in [("streak", "0.2") if i < 20 else ("tips", "0.8")]
-        for _ in range(50)
-    ]
-    assert example["check"](log) == []
-
-
-def test_the_check_needs_50_users_in_a_segment(example: dict[str, Any]) -> None:
-    # Everyone got tips, which the log states at 0.5
-    log = [
-        {"user": f"u{i:02d}", "segment": "new", "template": "tips", "probability": "0.5"}
-        for i in range(50)
-        for _ in range(5)
-    ]
-    line = "new users got tips in 100% of pushes, but the log says 50%"
-    assert example["check"](log) == [line]
-    # With one user fewer the output says that the segment was not looked at
-    few = "49 new users are fewer than 50, so their shares are not compared"
-    assert example["check"](log[5:]) == [few]
-
-
-def test_the_check_gives_no_line_for_a_rare_template(example: dict[str, Any]) -> None:
-    # One push of streak where 8 are expected, 2.5 standard deviations below. The spread of the
-    # sums per user alone would put it 7 below, since almost all of them are equal
-    log = [
-        {"user": f"u{i:03d}", "segment": "new", "template": t, "probability": p}
-        for i in range(400)
-        for t, p in [("streak", "0.02") if i == 0 else ("tips", "0.98")]
-    ]
-    assert example["check"](log) == []
+    out = _run(_file(tmp_path, log))
+    assert re.match(r"active, .*: mean weight 0\.000 for the target, 1\.000 for the current", out)
+    assert out.count("an outcome model: unreadable\n") == 2
+    # The whole log shows it too, and no other segment is named
+    assert all(" users) and 0 in segment active (" in x for x in _warnings(out))
+    assert all(re.findall(r" in segment (\w+) ", x) == ["active"] for x in _warnings(out))
 
 
 def test_a_pair_that_the_log_does_not_have_gets_the_overall_rate(
