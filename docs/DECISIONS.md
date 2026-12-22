@@ -110,6 +110,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D104 | A release starts by hand on GitHub's Actions page too, and its run makes the tag | Active |
 | D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22; amended by D106 |
 | D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22 |
+| D107 | A warning when the target's action reached too few users | Pre-registered, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -1144,3 +1145,14 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - With 3,000 users all 100 logs of the case above gave `unreadable`; today's rule gave `target_worse` in 99
 - What the column does not show, of 100 logs with 2,000 users: `target_worse` came without a warning in 100 of (ii) without `segment`, 100 of (v) with the user's segment in it, 71 where the target sends a 1% template and 96 with one account, where today's rule warned in all. A current policy that did not write the log gave a false warning alone in 7 of 2,000 with 60 users
 - Amended 2026-12-22: of the 2,000 logs with 60 users whose current policy did not write the log 603 stopped with an error, so the false warning came alone in 7 of 1,397
+
+## D107 A warning when the target's action reached too few users
+- Date: 2026-12-22, registered before the rule is in the package and before any run of the check
+- Why: a second reader of D106 found that `propensity_target` can take a warning away in the most common fault. A template was never sent in a segment, and with the column `target_worse` came without a warning, where the target is better, in 95 of 100 logs with 2,000 users with one account at 21% of the segment's pushes, 99 with four accounts at about 10% each, 26 with very uneven push counts and 97 with one push that states 1e-6. D105's rule warned in all of them
+- The rule, for logs with the column: on the log and in each segment, count the users who got the target's template at least once. With right probabilities at least the sum over users of the column's mean per user are expected. When so few have a probability below 0.001, over all groups together, the output warns and `verdict` is `unreadable` (METHODS 14.1). It needs no 50 users and no design effect. The warning names the group, the users who got the template and the number expected, and takes the place of the one on the mean weight there
+- (i) Probabilities right, D106's *explore* and *small* with one draw per user, *many*, which is *explore* with 50 equal segments, and *heavy*, which is *explore* with 200 pushes for each of 150 users, or of all where there are fewer. 60, 200, 1,000 and 5,000 users with 2,000 logs a cell and 20,000 with 500
+- (ii) The four faults above in the first world of D105's (iii), where the 20% active users never got streak and the file states 0.25: one account with 21% of their pushes, four with 10% each, pushes spread over the users by Pareto weights of index 1, and one push with 1e-6. Each with no push of streak let through and with one, 2,000 users, 100 logs, no outcome model. (iii) The same world with streak stated at 1% for active users, whom the target sends it
+- Criterion, per log. (i) The new warning, with others or alone, in at most 4 of 2,000 logs, 1 of 500 with 20,000 users. (ii) `unreadable` in at least 99 of 100 in all 8 cells. (iii) The same with 5,000 users. If any cell fails, the rule is not released, the cells are reported and no other rule is tried
+- Reported, not read: (ii) with five pushes let through, 500 and 2,000 users; (iii) with 2,000 users
+- Known before, from a prototype outside the package with seeds that start with 990120 and 990121. A rule that asks for no push at all was dropped: with one push let through, 56, 54, 37 and 43 of 60 logs of the four faults stayed without a warning. The rule above left none, with none, one or five let through, and warned in none of 46,200 right logs. With five let through and 500 users it left 6, 20, 5 and 0 of 20
+- The runs: `python ope/tests/reach_rates.py`, seeds in the script, the rules of D106 and D105 on the same logs beside each cell, output in `ope/tests/reach_rates.txt`
