@@ -110,7 +110,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D104 | A release starts by hand on GitHub's Actions page too, and its run makes the tag | Active |
 | D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22; amended by D106 |
 | D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22; amended by D107 |
-| D107 | A warning when the target's action reached too few users | Active; its check was met in all 29 cells, 2026-12-22 |
+| D107 | A warning when the target's action reached too few users | Replaced by D108 before any release, 2026-12-22 |
+| D108 | The count of users reached, by each user's smallest probability | Pre-registered, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -1170,3 +1171,15 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The last fault is `unreadable` in all 100 logs with 5,000 users
 - What the column still takes away: with 500 users, about 100 of them in the segment, and five pushes let through, `target_worse` came without a warning in 27 of 100 logs with one account, 67 with four and 14 with uneven counts, where D105's rule left 0, 0 and 4; with one push of 1e-6 in none
+- Replaced 2026-12-22, before any release: the rule warns on right logs in which the number of a user's pushes depends on what was sent, since the mean of the column then depends on the draws. None of the cells above has such logs (D108). Its script and output repeat from a checkout of commit a2cbeb1
+
+## D108 The count of users reached, by each user's smallest probability
+- Date: 2026-12-22, registered before the rule is in the package and before any run of the check
+- Why: the second reader found right logs in which D107's rule warns, and the PM reproduced it. Four templates have probability 0.25 each, an opened one is sent again with 0.9 and the others with 1/30 each, a push that is not opened is the user's last, and nobody gets more than nine. A user who got and opened the target's template then has more pushes and a higher mean of the column, so the means add up to more users than the template should reach: 0.302 of them against 0.25
+- The rule is D107's with the user's smallest `propensity_target` in the group in place of the mean. The first push of a user there has a probability that is fixed before its draw, and the smallest is not above it, whatever follows (METHODS 14.1)
+- (i) Probabilities right: the 20 cells of D107, and *follows*, the logs above. The target's template is opened with 0.6 and the others with 0.1, with 2,000 and with 5,000 users and 2,000 logs each, and with 0.35 and 0.1, 10,000 users and 500 logs. A fourth cell has 0.6, 5,000 users, 2,000 logs and as segment the template opened last, or none
+- (ii) and (iii) The nine cells of D107's faults that were read
+- Criterion, D107's per log. (i) The new warning, with others or alone, in at most 4 of 2,000 logs, 1 of 500. (ii) and (iii) `unreadable` in at least 99 of 100 logs in each cell. If any cell fails, the rule is not released, the cells are reported and no other rule is tried
+- Reported, not read: D107's rule on the same logs, its nine other fault cells, and a template sent less often than the 0.25 stated, 2,000 users and 100 logs each: with 0.05 and 0.1 where four accounts have 10% each of the active users' pushes, with 0.05 where one has 21%, and with 0.05, four accounts and another template at 1%. There the logs count in which `target_worse` comes without a warning, and in how many of them a second run without the column warns
+- Known before, from a prototype outside the package with seeds that start with 990130: in 520 logs of *follows* D107's rule warned in 406 and this one in none. In 480 logs with a template sent less often than stated the verdict was `target_worse` without a warning in 290. A run without the column gave `unreadable` in all 240 without a template at 1% and in one of the 240 with it
+- The runs: `python ope/tests/reach_rates.py`, which replaces D107's, seeds in the script, output in `ope/tests/reach_rates.txt`
