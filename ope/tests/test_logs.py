@@ -418,9 +418,9 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (KNOWN, [*GOOD, ""], "^line 3, propensity_target: expected a number, found ''$"),
         (
             KNOWN,
-            [*GOOD, "0.51"],
+            [*GOOD, "0.50005"],
             "^line 3, propensity_target: expected the propensity 0.5, since the target's action "
-            "was logged, found 0.51$",
+            "was logged, found 0.50005$",
         ),
         (KNOWN, [*GOOD, "0"], "^line 3, propensity_target: expected the propensity 0.5, .* 0.0$"),
         (
