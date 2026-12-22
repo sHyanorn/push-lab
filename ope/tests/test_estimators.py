@@ -817,11 +817,11 @@ def test_a_mean_weight_that_probabilities_rounded_in_the_file_move_carries_no_wa
 
 
 def test_equal_weights_of_users_with_different_numbers_of_rounds_have_no_error() -> None:
-    # A policy's probability written as 1 in every row gives every round the weight 3
-    user = np.repeat(np.arange(100), np.arange(100) % 7 + 1)
-    third, ones = np.full(len(user), 1 / 3), np.ones(len(user))
-    logged = est.Logged(0 * ones, ones / third, None, None, user, propensity=third)
-    assert _far(logged)
+    # A policy's probability written as 1 in every row gives every round the weight 1 / 0.3, also of
+    # the user who has 300 of the 359 rounds
+    user = np.repeat(np.arange(60), [300] + [1] * 59)
+    propensity, zeros = np.full(len(user), 0.3), np.zeros(len(user))
+    assert _far(est.Logged(zeros, 1 / propensity, None, None, user, propensity=propensity))
 
 
 def _segments(out: Any) -> dict[str, object]:
