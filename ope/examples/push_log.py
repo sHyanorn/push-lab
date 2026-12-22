@@ -10,9 +10,9 @@ template for this push, and whether it was opened. ``python push_log.py`` makes 
 
 For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is any group that the
 sender treats differently; if the sender changed during the log, add the period to it, as in "new,
-before 5 December". The mean weights of a segment are about 1 when its probabilities are right and
-the sender could pick the template of ``TARGET``. Where they are not, the verdict is "unreadable"
-and the warning names the segment.
+before 5 December", with a line for each in ``TARGET``. The mean weights of a segment are about 1
+when its probabilities are right and the sender could pick the template of ``TARGET``. If not, the
+verdict is "unreadable" and the warning names the segment.
 """
 
 import csv
