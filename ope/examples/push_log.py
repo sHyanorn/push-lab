@@ -5,8 +5,13 @@ send get more opens per push than the sender that wrote the log?
 user's segment at that time, the template sent, the probability with which the sender picked that
 template for this push, and whether it was opened. ``python push_log.py`` makes a synthetic one:
 
-    time,user,segment,template,probability,opened
-    2026-12-01T18:00,u0000,new,tips,0.25,0
+    time,user,segment,template,probability,opened,p_reminder,p_tips,p_streak
+    2026-12-01T18:00,u0000,new,tips,0.25,0,0.5,0.25,0.25
+
+The columns from ``p_reminder`` on are optional: the probability of every template at the moment of
+the push, which a sender has at hand when it picks one. With them the script writes
+``propensity_target``, and a template that is hardly ever picked no longer hides a fault. A template
+of ``TARGET`` without such a column counts as one that the sender could not pick.
 
 For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is the group by which
 the sender picked, as it was at the time of the push; if the sender changed during the log, add the
@@ -15,9 +20,9 @@ period to it, as in "new, before 5 December", with a line for each in ``TARGET``
 A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
 share that the log's probabilities state. The mean weight is the first over the second, about 1 when
 the probabilities are right. Further from 1 than the distance in the line, the verdict is
-"unreadable" and a warning names the segment. A segment with few pushes, or a low probability
-anywhere in the log, widens that distance; at 1 or more a template that was never sent gives no
-warning, and only the line says so.
+"unreadable" and a warning names the segment. A segment with few pushes, or without the optional
+columns a low probability anywhere in the log, widens that distance; at 1 or more a template that
+was never sent gives no warning, and only the line says so.
 """
 
 import csv
@@ -56,6 +61,7 @@ def synthetic_log(users: int = 2_000, days: int = 5) -> Log:
                     "template": template,
                     "probability": str(probability[template]),
                     "opened": str(int(rng.random() < opens)),
+                    **{f"p_{name}": str(p) for name, p in probability.items()},
                 }
             )
     return log
@@ -78,6 +84,8 @@ def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
             # The current policy is the sender that wrote the log
             "current_prob": push["probability"],
         }
+        if f"p_{template}" in push:
+            row["propensity_target"] = push.get(f"p_{TARGET[segment]}", 0)
         if model:
             # Rates from the users of the other fold, so no push is scored by a model that saw it
             rate = rates[fold[push["user"]]]
