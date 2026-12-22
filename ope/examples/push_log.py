@@ -21,7 +21,7 @@ share that the log's probabilities state. The mean weight is the first over the 
 the probabilities are right. Further from 1 than the distance in the line, the verdict is
 "unreadable" and a warning names the segment. A segment with few pushes, or without the optional
 columns a low probability anywhere in the log, widens that distance; at 1 or more a template that
-was never sent gives no warning, and only the line says so.
+was never sent can go without a warning, and only the line says so.
 """
 
 import csv
