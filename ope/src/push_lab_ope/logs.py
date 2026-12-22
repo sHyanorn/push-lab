@@ -3,17 +3,18 @@
 ``push-lab-ope logs.csv`` reads one row per logged round with the columns of ``COLUMNS`` and
 ``MODEL`` and prints ``estimators.evaluate`` as JSON: DM, IPS, SNIPS and DR with 95% percentile
 intervals over resamples of whole clusters, the inconclusive flag, the number of clusters, the
-effective sample size, the largest weight and the mean weight with its interval. Without the
-columns of ``MODEL`` it gives IPS and SNIPS alone. With ``current_prob``, and ``q_current`` when
-the file has the columns of ``MODEL``, it adds each estimator's value for the current policy and
-the difference target minus current with its interval, that policy's effective sample size,
-largest and mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. Logs with fewer
-than two clusters give no intervals and stop with an error; fewer than 50, fewer than 50 in which
-the two policies' weights differ, an effective sample size below 50 for either policy, or
-intervals of IPS, SNIPS and DR that do not all overlap for either policy add a warning, also
-printed to stderr. Resamples whose weights sum to 0 leave SNIPS without intervals and add a
-warning, and a policy whose weights are all 0 stops with an error. Any warning makes the verdict
-"unreadable". The weight of a round is ``target_prob / propensity``.
+effective sample size, the largest weight and the mean weight with its interval. Without the columns
+of ``MODEL`` it gives IPS and SNIPS alone. With ``current_prob``, and ``q_current`` when the file
+has the columns of ``MODEL``, it adds each estimator's value for the current policy and the
+difference target minus current with its interval, that policy's effective sample size, largest and
+mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. With ``segment`` it adds the
+rounds, the clusters and the mean weights of each segment. Logs with fewer than two clusters give no
+intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies' weights
+differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR that do
+not all overlap for either policy, or a mean weight of either policy that lies away from 1 on the
+log or in a segment add a warning, also printed to stderr. Resamples whose weights sum to 0 leave
+SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an error.
+Any warning makes the verdict "unreadable". The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """
@@ -22,12 +23,13 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from importlib import resources
 from itertools import chain, islice
 from pathlib import Path
-from typing import TextIO
+from typing import TextIO, TypeVar
 
 import numpy as np
 
@@ -43,6 +45,8 @@ MODEL = ("q_logged", "q_target")
 # Optional: pi_0(a_i | x_i) of the current policy pi_0 and, with the columns of MODEL,
 # q(x_i, pi_0)
 CURRENT = ("current_prob", "q_current")
+# Optional: a group of rounds that the logging policy may treat differently (any text)
+SEGMENT = "segment"
 EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
@@ -71,14 +75,14 @@ def _number(text: str, column: str, line: int) -> float:
 
 
 def read_logs(path: Path) -> est.Clusters:
-    """The rounds of a CSV file whose header names every column of ``COLUMNS``, both or
-    neither of ``MODEL`` and, for a current policy, current_prob and with ``MODEL`` q_current,
-    summed per cluster as they are read, so memory grows with the number of clusters, not of
-    rounds; other columns and blank lines are ignored. The clusters are in the sorted order of
-    their ids. Blocks of ``BLOCK`` lines are checked and converted by column and added to the
-    sums ``ROWS`` rounds at a time; a file with a bad round is read again row by row, which stops
-    at the first bad line and names it. A path that is not a regular file, such as a pipe, cannot
-    be read twice and is read row by row from the start."""
+    """The rounds of a CSV file whose header names every column of ``COLUMNS``, both or neither of
+    ``MODEL``, for a current policy current_prob and with ``MODEL`` q_current and, if wanted,
+    ``SEGMENT``, summed per cluster, and per cluster in a segment, as they are read, so memory grows
+    with the number of those, not of rounds; other columns and blank lines are ignored. The clusters
+    are in the sorted order of their ids. Blocks of ``BLOCK`` lines are checked and converted by
+    column and added to the sums ``ROWS`` rounds at a time; a file with a bad round is read again
+    row by row, which stops at the first bad line and names it. A path that is not a regular file,
+    such as a pipe, cannot be read twice and is read row by row from the start."""
     if not path.is_file():
         return _sums(path, _rounds)
     try:
@@ -87,16 +91,34 @@ def read_logs(path: Path) -> est.Clusters:
         return _sums(path, _rounds)
 
 
+_Key = TypeVar("_Key")
+
+
+class _Ids(dict[_Key, int]):
+    """The number of each key, given to keys in the order they are first looked up."""
+
+    def __missing__(self, key: _Key) -> int:
+        self[key] = number = len(self)
+        return number
+
+
+# The names of the columns of numbers, a row of numbers of ids for each column of labels, the
+# cluster and with ``SEGMENT`` the segment, and the numbers, a row to a round
 Chunks = Iterator[tuple[tuple[str, ...], est.IntArray, est.FloatArray]]
+# The ids of each column of labels
+Labels = dict[str, _Ids[str]]
 
 
-def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.Clusters:
+def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
     """``read_logs`` from the ``chunks`` of ``path``."""
-    ids: dict[str, int] = _Ids()
+    ids: Labels = {"cluster": _Ids(), SEGMENT: _Ids()}
+    # The clusters in a segment, as the segment's number times 2^40 plus the cluster's
+    pairs: _Ids[int] = _Ids()
+    parts: est.FloatArray | None = None
     totals: est.FloatArray | None = None
     weights: est.FloatArray | None = None
     lowest = 1.0
-    for names, clusters, values in chunks(path, ids):
+    for names, labels, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
         logged = est.Logged(
@@ -104,12 +126,17 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
             col["target_prob"] / propensity,
             col.get("q_logged"),
             col.get("q_target"),
-            clusters,
+            labels[0],
             current_weight=col["current_prob"] / propensity if "current_prob" in col else None,
             q_current=col.get("q_current"),
             propensity=propensity,
         )
-        totals = _add(totals, len(ids), logged.cluster, logged.terms())
+        terms = logged.terms()
+        totals = _add(totals, len(ids["cluster"]), logged.cluster, terms)
+        if len(labels) > 1:
+            keys = map(pairs.__getitem__, ((labels[1] << 40) + labels[0]).tolist())
+            pair = np.fromiter(keys, np.int64, len(terms))
+            parts = _add(parts, len(pairs), pair, terms[:, est.mean_terms(terms)])
         w = logged.weights()
         if weights is not None:
             largest = np.maximum(w[:, 2], weights[:, 2])
@@ -122,21 +149,26 @@ def _sums(path: Path, chunks: Callable[[Path, dict[str, int]], Chunks]) -> est.C
         lowest = min(lowest, logged.lowest())
     if totals is None or weights is None:
         raise ValueError(f"{path}: expected at least one round, found none")
-    order = [ids[c] for c in sorted(ids)]
-    return est.Clusters.of(totals.T[order], weights, lowest, None)
+    order = _order(ids["cluster"])
+    segments = None
+    if parts is not None:
+        segment, cluster = np.divmod(np.fromiter(pairs, np.int64, len(pairs)), 1 << 40)
+        # The place of each segment and cluster among the sorted ids
+        place = [np.argsort(o) for o in (_order(ids[SEGMENT]), order)]
+        segment, cluster = place[0][segment], place[1][cluster]
+        rows = np.lexsort((cluster, segment))
+        segments = est.split(sorted(ids[SEGMENT]), segment[rows], parts.T[rows])
+    return est.Clusters.of(totals.T[order], weights, lowest, segments)
 
 
-class _Ids(dict[str, int]):
-    """The number of each cluster id, given to ids in the order they are first looked up."""
-
-    def __missing__(self, key: str) -> int:
-        self[key] = number = len(self)
-        return number
+def _order(ids: _Ids[str]) -> est.IntArray:
+    """The numbers of the ids in the sorted order of the ids."""
+    return np.array([ids[x] for x in sorted(ids)], dtype=np.int64)
 
 
 def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]:
-    """The names of the columns read from a file with ``header``, the cluster first, and their
-    positions in it."""
+    """The names of the columns read from a file with ``header``, the cluster and the segment
+    first, and their positions in it."""
     missing = [c for c in COLUMNS if c not in header]
     if missing:
         raise ValueError(
@@ -149,7 +181,7 @@ def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]
     absent = [c for c in optional if c not in header]
     if absent:
         raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
-    names = COLUMNS + optional
+    names = COLUMNS[:1] + (SEGMENT,) * (SEGMENT in header) + COLUMNS[1:] + optional
     repeated = [c for c in names if header.count(c) > 1]
     if repeated:
         raise ValueError(
@@ -159,29 +191,34 @@ def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]
     return names, [header.index(c) for c in names]
 
 
-def _chunks(path: Path, ids: dict[str, int]) -> Chunks:
+def _numbers(names: tuple[str, ...]) -> int:
+    """Where the columns of numbers start in ``names``, after the labels."""
+    return names.index(COLUMNS[1])
+
+
+def _chunks(path: Path, ids: Labels) -> Chunks:
     """``_rounds`` with the rows checked and converted by column. A bad round stops it with an
     error that names no line."""
     # utf-8-sig also reads a file that starts with a byte order mark, as spreadsheets write
     with path.open(encoding="utf-8-sig", newline="") as f:
         header = next(csv.reader(f), [])
         names, index = _columns(path, header)
-        probabilities = [i for i, c in enumerate(names[1:]) if c in ("target_prob", "current_prob")]
-        clusters: list[est.IntArray] = []
+        first = _numbers(names)
+        labels: list[est.IntArray] = []
         values: list[est.FloatArray] = []
         held = 0
         for fields, stride in _fields(f, len(header)):
-            c, v = _convert(fields, stride, index, probabilities, ids)
-            clusters.append(c)
+            c, v = _convert(fields, stride, names, index, ids)
+            labels.append(c)
             values.append(v)
-            held += len(c)
+            held += v.shape[1]
             # Chunks of ROWS rounds, as _rounds gives them, so that the weights add up alike
             while held >= ROWS:
-                c, v = np.concatenate(clusters), np.concatenate(values, axis=1)
-                yield names[1:], c[:ROWS], v[:, :ROWS].T
-                clusters, values, held = [c[ROWS:]], [v[:, ROWS:]], held - ROWS
+                c, v = np.concatenate(labels, axis=1), np.concatenate(values, axis=1)
+                yield names[first:], c[:, :ROWS], v[:, :ROWS].T
+                labels, values, held = [c[:, ROWS:]], [v[:, ROWS:]], held - ROWS
         if held:
-            yield names[1:], np.concatenate(clusters), np.concatenate(values, axis=1).T
+            yield names[first:], np.concatenate(labels, axis=1), np.concatenate(values, axis=1).T
 
 
 def _fields(f: TextIO, width: int) -> Iterator[tuple[list[str], int]]:
@@ -216,22 +253,21 @@ def _fields(f: TextIO, width: int) -> Iterator[tuple[list[str], int]]:
 
 
 def _convert(
-    fields: list[str],
-    stride: int,
-    index: list[int],
-    probabilities: list[int],
-    ids: dict[str, int],
+    fields: list[str], stride: int, names: tuple[str, ...], index: list[int], ids: Labels
 ) -> tuple[est.IntArray, est.FloatArray]:
-    """The cluster numbers and values of the rounds whose ``fields`` follow each other,
+    """The numbers of the labels and the values of the rounds whose ``fields`` follow each other,
     ``stride`` fields from one round to the next, as ``_rounds`` gives them but a column to a
-    row, and an error at the first check that one of them fails."""
-    rows = len(fields) // stride
-    numbers = np.array(list(map(ids.__getitem__, fields[index[0] :: stride])), dtype=np.int64)
-    if "" in ids:
-        raise ValueError("an empty cluster id")
-    values = np.empty((len(index) - 1, rows))
-    for j, i in enumerate(index[1:]):
+    row, and an error at the first check that one of them fails. ``names`` are read at ``index``."""
+    rows, first = len(fields) // stride, _numbers(names)
+    numbers = np.empty((first, rows), dtype=np.int64)
+    for j, (name, i) in enumerate(zip(names[:first], index[:first], strict=True)):
+        numbers[j] = np.fromiter(map(ids[name].__getitem__, fields[i::stride]), np.int64, rows)
+        if "" in ids[name]:
+            raise ValueError(f"an empty {name}")
+    values = np.empty((len(index) - first, rows))
+    for j, i in enumerate(index[first:]):
         values[j] = np.fromiter(map(float, fields[i::stride]), np.float64, rows)
+    probabilities = [i for i, c in enumerate(names[first:]) if c in ("target_prob", "current_prob")]
     propensity, chances = values[1], values[probabilities]
     if not (
         (np.abs(values) <= HUGE).all()
@@ -243,30 +279,36 @@ def _convert(
     return numbers, values
 
 
-def _rounds(path: Path, ids: dict[str, int]) -> Chunks:
-    """The rounds of ``path``, up to ``ROWS`` at a time: the names of the columns read after
-    the cluster, the number of each round's cluster, entered in ``ids`` in the order the
-    clusters first appear, and its values of those columns. Each row is checked as it is read,
-    and the first bad one stops it with an error that names its line."""
-    clusters: list[int] = []
+def _rounds(path: Path, ids: Labels) -> Chunks:
+    """The rounds of ``path``, up to ``ROWS`` at a time: the names of the columns of numbers, the
+    number of each round's cluster and segment, entered in ``ids`` in the order they first appear,
+    and its values of those columns. Each row is checked as it is read, and the first bad one stops
+    it with an error that names its line."""
+    labels: list[list[int]] = []
     values: list[list[float]] = []
     with path.open(encoding="utf-8-sig", errors="surrogateescape", newline="") as f:
         reader = csv.reader(_utf8(f))
         header = next(reader, [])
         names, index = _columns(path, header)
+        first = _numbers(names)
         for fields in reader:
             line = reader.line_num
             if not fields:
                 continue
             if len(fields) != len(header):
                 raise ValueError(f"line {line}: expected {len(header)} fields, found {len(fields)}")
-            cluster_id, *numbers = (fields[i] for i in index)
-            if not cluster_id:
-                raise ValueError(f"line {line}, cluster: expected an id, found an empty field")
-            row = [_number(text, c, line) for text, c in zip(numbers, names[1:], strict=True)]
+            found = [fields[i] for i in index]
+            for name, label in zip(names[:first], found, strict=False):
+                if not label:
+                    expected = "a label" if name == SEGMENT else "an id"
+                    raise ValueError(
+                        f"line {line}, {name}: expected {expected}, found an empty field"
+                    )
+            pairs = zip(found[first:], names[first:], strict=True)
+            row = [_number(text, c, line) for text, c in pairs]
             if not 0 < row[1] <= 1:
                 raise ValueError(f"line {line}, propensity: expected (0, 1], found {row[1]!r}")
-            for c, value in zip(names[1:], row, strict=True):
+            for c, value in zip(names[first:], row, strict=True):
                 if c not in ("target_prob", "current_prob"):
                     continue
                 if not 0 <= value <= 1:
@@ -276,13 +318,13 @@ def _rounds(path: Path, ids: dict[str, int]) -> Chunks:
                         f"line {line}, propensity: expected a weight {c} / propensity whose "
                         f"square is a finite number, found {row[1]!r}"
                     )
-            clusters.append(ids.setdefault(cluster_id, len(ids)))
+            labels.append([ids[c][text] for c, text in zip(names[:first], found, strict=False)])
             values.append(row)
             if len(values) == ROWS:
-                yield names[1:], np.array(clusters, dtype=np.int64), np.array(values)
-                clusters, values = [], []
+                yield names[first:], np.array(labels, dtype=np.int64).T, np.array(values)
+                labels, values = [], []
     if values:
-        yield names[1:], np.array(clusters, dtype=np.int64), np.array(values)
+        yield names[first:], np.array(labels, dtype=np.int64).T, np.array(values)
 
 
 def _utf8(lines: Iterable[str]) -> Iterator[str]:
@@ -319,6 +361,15 @@ def _add(
     return grown
 
 
+def _json(result: dict[str, object]) -> str:
+    """``result`` as JSON, a number to a line and a segment to a line."""
+    return re.sub(
+        r'\{\n +"rounds": [^{}]*\}',
+        lambda found: json.dumps(json.loads(found[0])),
+        json.dumps(result, indent=1),
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="push-lab-ope",
@@ -335,7 +386,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="?",
         help=f"CSV file with the columns {', '.join(COLUMNS)}, for DM and DR the outcome model's "
         f"{' and '.join(MODEL)} and, to compare the target with the current policy, "
-        f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}",
+        f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}. With {SEGMENT}, any label "
+        "of a group that the sender may treat differently, the output also judges each segment",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(
@@ -362,7 +414,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     if "warning" in result:
         print(f"push-lab-ope: warning: {result['warning']}", file=sys.stderr)
-    print(json.dumps(result, indent=1))
+    print(_json(result))
     return 0
 
 
