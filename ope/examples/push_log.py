@@ -121,7 +121,7 @@ def main() -> None:
         print(
             f"{segment}, {x['rounds']} pushes of {x['clusters']} users: mean weight {target:.3f} "
             f"for the target, {current:.3f} for the current policy"
-            f"{'' if x['judged'] else ', too few users to judge'}"
+            f"{', too few users to judge' if x['warns_beyond'] is None else ''}"
         )
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
         print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")

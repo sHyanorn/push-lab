@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass, fields, replace
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -292,17 +293,21 @@ def _design_effect(data: Clusters) -> float:
     return max(1.0, (_norm(weight - mean * rounds) / unit) ** 2 / own)
 
 
-def _mean_and_error(
+def _mean_and_distance(
     rounds: FloatArray, weight: FloatArray, lowest: float, effect: float
-) -> tuple[float, float]:
-    """The mean weight of a group from its rounds and weights summed per cluster, and its standard
-    error (METHODS 14.1): that of the sums per cluster, and at least that of independent rounds at
-    the propensity ``lowest`` times the design effect ``effect``, since an action hardly ever or
-    never logged leaves the sums of almost all clusters equal."""
+) -> tuple[float, float | None]:
+    """The mean weight of a group from its rounds and weights summed per cluster, and the distance
+    from 1 beyond which it warns, ``ERRORS`` standard errors or ``ROUNDING``, None with fewer than
+    ``FEW_CLUSTERS``. The error (METHODS 14.1) is that of the sums per cluster, and at least that
+    of independent rounds at the propensity ``lowest`` times the design effect ``effect``, since an
+    action hardly ever or never logged leaves the sums of almost all clusters equal."""
     n = float(rounds.sum())
     mean = float(weight.sum()) / n
-    floor = math.sqrt(effect * n * (1 / lowest - 1))
-    return mean, max(_norm(weight - mean * rounds), floor) / n
+    if len(rounds) < FEW_CLUSTERS:
+        return mean, None
+    # 1 / lowest is kept a finite number
+    floor = math.sqrt(effect * n * (1 / max(lowest, 1e-200) - 1))
+    return mean, max(ERRORS * (max(_norm(weight - mean * rounds), floor) / n), ROUNDING)
 
 
 def bootstrap(logged: Logged, samples: int = SAMPLES, seed: int = 0) -> FloatArray:
@@ -350,7 +355,9 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     and, with an outcome model, DR all lie above 0, "target_worse" when they all lie below 0, and
     "cannot_tell" otherwise. ``inconclusive``, which also compares DM for the target, does not
     decide it. With ``segment`` in ``logged`` the output gives the rounds, the clusters and the
-    mean weights of each segment. ``samples`` below ``MIN_SAMPLES`` or
+    mean weights of each segment. Beside each mean weight stands ``warns_beyond``, the distance from
+    1 beyond which it warns, None with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even
+    an action that was never logged warns. ``samples`` below ``MIN_SAMPLES`` or
     ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
@@ -420,7 +427,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "rounds": rounds,
         "clusters": clusters,
         "max_weight": float(data.max_weight),
-        "mean_weight": _mean_weight(data.sums, means[0]),
+        "mean_weight": _mean_weight(data, data.lowest, means[0]),
     }
     # The estimators that weight the rounds, as the warnings name them
     weighted = _listed([name for name in names if name != "DM"])
@@ -440,7 +447,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         current_size = _effective_size(data.current)
         out["current_effective_size"] = current_size
         out["current_max_weight"] = float(data.current.max_weight)
-        out["current_mean_weight"] = _mean_weight(data.current.sums, means[1])
+        out["current_mean_weight"] = _mean_weight(data.current, data.lowest, means[1])
         if current_size < FEW_EFFECTIVE:
             warnings.append(
                 f"effective sample size of the current policy {current_size:.4g}: below "
@@ -468,9 +475,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             verdict = "target_worse"
         else:
             verdict = "cannot_tell"
-    segments = data.segments or {}
+    segments = _segments(data)
     if segments:
-        out["segments"] = {name: _segment(sums) for name, sums in segments.items()}
+        out["segments"] = segments
     # Intervals of the estimators that weight the rounds that do not all overlap, for either policy,
     # point to its weights. DM is left out: its interval holds the outcome model fixed, so it
     # narrows beside the truth as the logs grow (METHODS 14.1, D103)
@@ -486,18 +493,18 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
                 f"about 1 when propensity and {policy}_prob are right and the logging policy could "
                 f"pick every action of the {policy} policy"
             )
-    for i, (policy, sums) in enumerate((("target", data), ("current", data.current)), 1):
-        if sums is None:
+    for policy, prefix in (("target", ""), ("current", "current_")):
+        whole: Any = out.get(f"{prefix}mean_weight")
+        if whole is None:
             continue
-        # The rounds and the weights per cluster, on the whole log and in each segment
-        groups = {"on the whole log": sums.sums[:, [0, 2]]}
-        groups |= {f"in segment {name}": x[:, [0, i]] for name, x in segments.items()}
-        effect, off = _design_effect(sums), []
-        for where, x in groups.items():
-            mean, error = _mean_and_error(x[:, 0], x[:, 1], data.lowest, effect)
-            if len(x) >= FEW_CLUSTERS and abs(mean - 1) > max(ERRORS * error, ROUNDING):
-                n = int(x[:, 0].sum())
-                off.append(f"{mean:.4g} {where} ({n:,} pushes, {len(x):,} users)")
+        groups = [("on the whole log", rounds, clusters, whole["value"], whole["warns_beyond"])]
+        keys = ("rounds", "clusters", f"{prefix}mean_weight", f"{prefix}warns_beyond")
+        groups += [(f"in segment {name}", *(x[k] for k in keys)) for name, x in segments.items()]
+        off = [
+            f"{mean:.4g} {where} ({pushes:,} pushes, {users:,} users)"
+            for where, pushes, users, mean, beyond in groups
+            if beyond is not None and abs(mean - 1) > beyond
+        ]
         if off:
             warnings.append(
                 f"the mean weight of the {policy} policy should be about 1 and is {_listed(off)}. "
@@ -517,17 +524,18 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     return out
 
 
-def _segment(sums: FloatArray) -> dict[str, object]:
-    """What the output gives for a segment from its row in ``Clusters.segments``: its rounds and
-    clusters, whether they are enough for its mean weights to be judged, and the mean weights."""
-    n, *weights = sums.sum(axis=0).tolist()
-    keys = ("mean_weight", "current_mean_weight")
-    return {
-        "rounds": int(n),
-        "clusters": len(sums),
-        "judged": len(sums) >= FEW_CLUSTERS,
-        **{key: w / n for key, w in zip(keys, weights, strict=False)},
-    }
+def _segments(data: Clusters) -> dict[str, dict[str, Any]]:
+    """What the output gives for each segment: its rounds and clusters and, for the target and the
+    current policy, the mean weight and the distance from 1 beyond which it warns."""
+    policies = (("", data), ("current_", data.current))
+    effects = [(prefix, _design_effect(p)) for prefix, p in policies if p is not None]
+    out: dict[str, dict[str, Any]] = {}
+    for name, x in (data.segments or {}).items():
+        out[name] = {"rounds": int(x[:, 0].sum()), "clusters": len(x)}
+        for i, (prefix, effect) in enumerate(effects, 1):
+            mean, distance = _mean_and_distance(x[:, 0], x[:, i], data.lowest, effect)
+            out[name] |= {f"{prefix}mean_weight": mean, f"{prefix}warns_beyond": distance}
+    return out
 
 
 def _listed(names: list[str]) -> str:
@@ -535,12 +543,19 @@ def _listed(names: list[str]) -> str:
     return " and ".join([", ".join(names[:-1])] * (len(names) > 1) + names[-1:])
 
 
-def _mean_weight(sums: FloatArray, draws: FloatArray) -> dict[str, float]:
-    """The mean weight of the rounds summed in ``sums`` with its 95% percentile interval over
-    the mean weights ``draws`` of the resamples."""
+def _mean_weight(policy: Clusters, lowest: float, draws: FloatArray) -> dict[str, float | None]:
+    """The mean weight of a policy on the whole log with its 95% percentile interval over the mean
+    weights ``draws`` of the resamples, and the distance from 1 beyond which it warns."""
     low, high = np.percentile(draws, [2.5, 97.5])
+    sums = policy.sums
+    _, distance = _mean_and_distance(sums[:, 0], sums[:, 2], lowest, _design_effect(policy))
     value = float(from_sums(sums.sum(axis=0))[-1])
-    return {"value": value, "ci_low": float(low), "ci_high": float(high)}
+    return {
+        "value": value,
+        "ci_low": float(low),
+        "ci_high": float(high),
+        "warns_beyond": distance,
+    }
 
 
 def _interval(low: float, high: float, keep: bool) -> dict[str, float | None]:
