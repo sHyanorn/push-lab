@@ -163,15 +163,18 @@ def test_the_probabilities_of_every_template_show_what_a_rare_one_hides(
     out = _run(_file(tmp_path, _rare(_never(push_log, "0.25"))))
     assert float(out[len(NEVER) :].split()[0]) < 0.5
     assert out.count("an outcome model: unreadable\n") == 2
-    assert all(" users) and 0 in segment active (" in x for x in _warnings(out))
+    said = (
+        "too few users got the target's action if propensity_target is right: 0 of 400 in segment "
+    )
+    assert all(f"{said}active (at least 100 expected). " in x for x in _warnings(out))
 
 
 def test_a_template_that_the_sender_could_not_pick_is_named(push_log: Log, tmp_path: Path) -> None:
     out = _run(_file(tmp_path, _never(push_log, "0")))
     assert out.count("an outcome model: unreadable\n") == 2
     for warning in _warnings(out):
-        assert "the sender could not pick the target's action in " in warning
-        assert " of the rounds (100% of segment active), where " in warning
+        assert "the sender could not pick the target's action in some rounds, " in warning
+        assert " is 0: 20% on the whole log and 100% in segment active. " in warning
         assert "the mean weight of the target policy should" not in warning
 
 

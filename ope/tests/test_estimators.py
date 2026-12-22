@@ -976,24 +976,69 @@ def _known(logged: est.Logged, propensity: float) -> est.Logged:
 
 
 def test_the_propensity_of_the_targets_action_shows_what_a_rare_action_hides() -> None:
-    # The log of the test above: 60 users never got the action, and one round of another action has
-    # a propensity of 0.01
-    sent, segment = [2] * 1_000 + [0] * 60, ["others"] * 1_000 + ["vip"] * 60
+    # 60 users got the action in 1 of 4 rounds and 1,000 in 2, the file states 1/2, and one round of
+    # another action has a propensity of 0.01
+    sent, segment = [2] * 1_000 + [1] * 60, ["others"] * 1_000 + ["vip"] * 60
     logged = _users(sent, 0.5, 4, segment)
     rare = np.where(np.arange(len(logged.reward)) == 3, 0.01, 0.5)
     logged = replace(logged, propensity=rare)
     assert not _far(logged)
     out: Any = est.evaluate(_known(logged, 0.5), samples=100)
-    assert out["warning"] == _away("target", "0 in segment vip (240 pushes, 60 users)")
-    # The error of the sums per user from 1, 4 of each user in "vip" and 0 of the others
+    assert out["warning"] == _away("target", "0.5 in segment vip (240 pushes, 60 users)")
+    # The error of the sums per user from 1, 2 of each user in "vip" and 0 of the others
     beyond = {name: x["warns_beyond"] for name, x in out["segments"].items()}
-    assert beyond["vip"] == pytest.approx(5 * np.sqrt(60 * 4**2) / 240)
+    assert beyond["vip"] == pytest.approx(5 * np.sqrt(60 * 2**2) / 240)
     # A round's weight, 2 or 0, has variance 1, and the design effect is below 1
     assert beyond["others"] == pytest.approx(5 * np.sqrt(4_000) / 4_000)
     assert out["mean_weight"]["warns_beyond"] == pytest.approx(5 * np.sqrt(4_240) / 4_240)
     # The current policy keeps the lowest propensity of the log
     current = out["segments"]["vip"]["current_warns_beyond"]
     assert current == pytest.approx(5 * np.sqrt(99 / 240))
+
+
+def _few(groups: str) -> str:
+    return (
+        f"too few users got the target's action if propensity_target is right: {groups}. Look for "
+        "a frequency cap, a holdout group, dropped rows or the probabilities of an older model"
+    )
+
+
+def test_an_action_that_too_few_users_got_is_named() -> None:
+    # 100 users of 4 rounds in "vip", one of whom has half of its rounds, and one other round states
+    # a propensity of 1e-6. Each alone takes the warning on a mean weight of 0 away
+    user = np.repeat(np.arange(1_100), [4] * 1_000 + [396] + [4] * 99)
+    segment = np.where(user < 1_000, "others", "vip")
+    for reached, tiny in ((0, False), (0, True), (1, True)):
+        got = (np.arange(len(user)) % 4 == 0) & (user < 1_000 + reached)
+        known, zeros = np.full(len(user), 0.25), np.zeros(len(user))
+        known[-1] = 1e-6 if tiny else 0.25
+        logged = est.Logged(
+            zeros, got / known, None, None, user, segment=segment, propensity_target=known
+        )
+        out: Any = est.evaluate(logged, samples=100)
+        # 99 or 100 users with a quarter each, less what the round of 1e-6 takes from its user's
+        said = _few(f"{reached} of 100 in segment vip (at least 25 expected)")
+        assert out["warning"] == said
+        assert out["segments"]["vip"]["warns_beyond"] > 1
+
+
+def test_too_few_users_are_those_of_which_1_in_1000_right_logs_has_so_few() -> None:
+    def warned(users: int, got: int, propensity: float, segments: int) -> bool:
+        # Segment 0, and others in which every user got the action
+        sent = [1] * got + [0] * (users - got) + [1] * 60 * (segments - 1)
+        names = [str(max(0, i - users + 60) // 60) for i in range(len(sent))]
+        logged = _users(sent, propensity, 1, names)
+        out: Any = est.evaluate(_known(logged, propensity), samples=100)
+        return " in segment 0 (at least " in out.get("warning", "")
+
+    # With no user the bound is exp(-m), m the number expected, over the segments and the log: 3
+    # groups need more than ln(3,000) = 8.006, 33 users with 1/4, and 11 more than 9.31, 38
+    assert warned(33, 0, 0.25, 2) and not warned(32, 0, 0.25, 2)
+    assert warned(38, 0, 0.25, 10) and not warned(37, 0, 0.25, 10)
+    # With 2 users exp(2 - m) (m / 2)^2, 3.0e-4 for m = 14 and 3.7e-4 for 13.75, of 3.3e-4 allowed
+    assert warned(56, 2, 0.25, 2) and not warned(55, 2, 0.25, 2)
+    # As many as expected, or more
+    assert not warned(60, 15, 0.25, 2) and not warned(60, 40, 0.25, 2)
 
 
 def test_each_round_adds_its_own_variance_and_counts_alike_in_the_design_effect() -> None:
@@ -1044,10 +1089,11 @@ def test_a_sender_that_could_not_pick_the_targets_action_is_named() -> None:
     out: Any = est.evaluate(known, samples=100)
     # 240 and 100 of 4,640 rounds. No warning on a mean weight: this one says why it is not 1
     assert out["warning"] == (
-        "the sender could not pick the target's action in 7.33% of the rounds (25% of segment new "
-        "and 100% of segment vip), where propensity_target is 0. Let the target pick something "
-        "there that the sender could pick, or leave those rounds out for both policies, and the "
-        "answer is then about the others. If a small probability was rounded to 0, write it in full"
+        "the sender could not pick the target's action in some rounds, where propensity_target is "
+        "0: 7.33% on the whole log, 25% in segment new and 100% in segment vip. Let the target "
+        "pick something there that the sender could pick, or leave those rounds out for both "
+        "policies, and the answer is then about the others. If a small probability was rounded to "
+        "0, write it in full"
     )
     assert out["verdict"] == "unreadable"
     # Such a round has a weight of 0 for sure and adds no variance
@@ -1055,7 +1101,7 @@ def test_a_sender_that_could_not_pick_the_targets_action_is_named() -> None:
     # Without segments, and with one such round
     one = np.where(np.arange(len(push)) == 3, 0, logged.propensity_target)
     out = est.evaluate(replace(logged, propensity_target=one, segment=None), samples=100)
-    assert "action in 0.0216% of the rounds, where propensity_target is 0. " in out["warning"]
+    assert " where propensity_target is 0: 0.0216% on the whole log. " in out["warning"]
     # A segment without such rounds is judged by its mean weight as before
     sent[:1_000] = [1] * 1_000
     moved = replace(known, weight=_users(sent, 0.5, 4).weight)
