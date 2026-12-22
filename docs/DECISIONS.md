@@ -1131,7 +1131,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: 500 users, and what the column cannot show: shares of the log without `segment` or with another group in it, a target that picks a 1% template itself, an account with a quarter of a segment's pushes, and a current policy that did not write the log
 - Known before, from a prototype outside the package with seeds that start with 990106 to 990110. D105's formula with only the variance replaced warned in up to 28% of right logs with 1,000 users and one large account. The rule above warned in none of 127,109 right logs, and with 2,000 users in all 100 logs of each fault, 47 for 1/5. To warn when either rule warns was tried and dropped: with 60 users it came alone in 379 of 1,457 right logs of *small*, 59 of 1,687 of *explore* and 99 of 1,668 of *account*. The cost: where one account has a fifth or more of a segment's pushes, a template never sent there gives no warning, and D105's rule saw it at a quarter in 40 of 40 logs without a rare template
 - The runs: `python ope/tests/target_rates.py`, seeds in the script, today's rule on the same logs beside each cell, output in `ope/tests/target_rates.txt`
-- Result, 2026-12-22, at commit 689f551 after a trial on 215 logs with other seeds: all 74 cells are met, so the column is released in 0.3.0. In (i) the new warning came alone in none of 84,910 logs, today's rule in up to 364 of 2,000 (*small*, kept, 60 users)
+- Result, 2026-12-22, at commit f73e698 after a trial on 215 logs with other seeds: all 74 cells are met, so the column is released in 0.3.0. In (i) the new warning came alone in none of 84,910 logs, today's rule in up to 364 of 2,000 (*small*, kept, 60 users)
 - Faults with 2,000 users and no outcome model: `target_better`/`target_worse`/`cannot_tell`/`unreadable`
 
 | With a template at 1% | Column | Today |
@@ -1158,7 +1158,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: (ii) with five pushes let through, 500 and 2,000 users; (iii) with 2,000 users
 - Known before, from a prototype outside the package with seeds that start with 990120 and 990121. A rule that asks for no push at all was dropped: with one push let through, 56, 54, 37 and 43 of 60 logs of the four faults stayed without a warning. The rule above left none, with none, one or five let through, and warned in none of 46,200 right logs. With five let through and 500 users it left 6, 20, 5 and 0 of 20
 - The runs: `python ope/tests/reach_rates.py`, seeds in the script, the rules of D106 and D105 on the same logs beside each cell, output in `ope/tests/reach_rates.txt`
-- Result, 2026-12-22, at commit 0114dd6 after a trial on 75 logs with other seeds: all 29 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 33,991 logs
+- Result, 2026-12-22, at commit 03ccfc9 after a trial on 75 logs with other seeds: all 29 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 33,991 logs
 - The logs of 100 with `target_worse` and no warning, 2,000 users and no push let through / one
 
 | Never sent, no outcome model | D107 | D106 | D105 |
@@ -1171,7 +1171,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The last fault is `unreadable` in all 100 logs with 5,000 users
 - What the column still takes away: with 500 users, about 100 of them in the segment, and five pushes let through, `target_worse` came without a warning in 27 of 100 logs with one account, 67 with four and 14 with uneven counts, where D105's rule left 0, 0 and 4; with one push of 1e-6 in none
-- Replaced 2026-12-22, before any release: the rule warns on right logs in which the number of a user's pushes depends on what was sent, since the mean of the column then depends on the draws. None of the cells above has such logs (D108). Its script and output repeat from a checkout of commit a2cbeb1
+- Replaced 2026-12-22, before any release: the rule warns on right logs in which the number of a user's pushes depends on what was sent, since the mean of the column then depends on the draws. None of the cells above has such logs (D108). Its script and output repeat from a checkout of commit 5992fef
 
 ## D108 The count of users reached, by each user's smallest probability
 - Date: 2026-12-22, registered before the rule is in the package and before any run of the check
@@ -1183,7 +1183,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: D107's rule on the same logs, its nine other fault cells, and a template sent less often than the 0.25 stated, 2,000 users and 100 logs each: with 0.05 and 0.1 where four accounts have 10% each of the active users' pushes, with 0.05 where one has 21%, and with 0.05, four accounts and another template at 1%. There the logs count in which `target_worse` comes without a warning, and in how many of them a second run without the column warns
 - Known before, from a prototype outside the package with seeds that start with 990130: in 520 logs of *follows* D107's rule warned in 406 and this one in none. In 480 logs with a template sent less often than stated the verdict was `target_worse` without a warning in 290. A run without the column gave `unreadable` in all 240 without a template at 1% and in one of the 240 with it
 - The runs: `python ope/tests/reach_rates.py`, which replaces D107's, seeds in the script, output in `ope/tests/reach_rates.txt`
-- Result, 2026-12-22, at commit ac2569f after a trial on 46 logs with other seeds: all 33 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 40,491 logs, D107's in 5,842 of the 6,500 of *follows* and in none of the others. In every fault cell the two rules warned in the same number of logs
+- Result, 2026-12-22, at commit c010eea after a trial on 46 logs with other seeds: all 33 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 40,491 logs, D107's in 5,842 of the 6,500 of *follows* and in none of the others. In every fault cell the two rules warned in the same number of logs
 - What stays silent: a template sent at a fifth of its stated share, or at two fifths, where a few accounts hold much of a segment. The logs of 100 with `target_worse` and no warning, and those of them that a second run without the column makes `unreadable`
 
 | 0.25 stated, 2,000 users | Silent | Second run warns |
