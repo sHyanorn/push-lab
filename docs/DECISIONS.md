@@ -109,8 +109,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | D103 | A verdict that rests on the estimators that weight the rounds, for both policies | Active; its check was met in all 26 cells, 2026-12-22; amended by D105 |
 | D104 | A release starts by hand on GitHub's Actions page too, and its run makes the tag | Active |
 | D105 | A warning when a mean weight lies away from 1, on the log or in a segment | Active; its check was met in all 68 comparisons, 2026-12-22; amended by D106 |
-| D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22 |
-| D107 | A warning when the target's action reached too few users | Pre-registered, 2026-12-22 |
+| D106 | A column with the sender's probability of the target's action | Active; its check was met in all 74 cells, 2026-12-22; amended by D107 |
+| D107 | A warning when the target's action reached too few users | Active; its check was met in all 29 cells, 2026-12-22 |
 
 ## D001 Python only, static report
 - Date: 2026-11-08
@@ -1145,6 +1145,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - With 3,000 users all 100 logs of the case above gave `unreadable`; today's rule gave `target_worse` in 99
 - What the column does not show, of 100 logs with 2,000 users: `target_worse` came without a warning in 100 of (ii) without `segment`, 100 of (v) with the user's segment in it, 71 where the target sends a 1% template and 96 with one account, where today's rule warned in all. A current policy that did not write the log gave a false warning alone in 7 of 2,000 with 60 users
 - Amended 2026-12-22: of the 2,000 logs with 60 users whose current policy did not write the log 603 stopped with an error, so the false warning came alone in 7 of 1,397
+- Amended 2026-12-22: a template that was never sent in a segment warns also where one account has a fifth or more of its pushes, by a count of the users who got it (D107)
 
 ## D107 A warning when the target's action reached too few users
 - Date: 2026-12-22, registered before the rule is in the package and before any run of the check
@@ -1156,3 +1157,16 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: (ii) with five pushes let through, 500 and 2,000 users; (iii) with 2,000 users
 - Known before, from a prototype outside the package with seeds that start with 990120 and 990121. A rule that asks for no push at all was dropped: with one push let through, 56, 54, 37 and 43 of 60 logs of the four faults stayed without a warning. The rule above left none, with none, one or five let through, and warned in none of 46,200 right logs. With five let through and 500 users it left 6, 20, 5 and 0 of 20
 - The runs: `python ope/tests/reach_rates.py`, seeds in the script, the rules of D106 and D105 on the same logs beside each cell, output in `ope/tests/reach_rates.txt`
+- Result, 2026-12-22, at commit 0114dd6 after a trial on 75 logs with other seeds: all 29 cells are met, so the rule is released in 0.3.0. In (i) the new warning came in none of 33,991 logs
+- The logs of 100 with `target_worse` and no warning, 2,000 users and no push let through / one
+
+| Never sent, no outcome model | D107 | D106 | D105 |
+|---|---|---|---|
+| one account with 21% | 0 / 0 | 83 / 83 | 0 / 0 |
+| four accounts with 10% each | 0 / 0 | 85 / 85 | 0 / 0 |
+| uneven push counts | 0 / 0 | 59 / 51 | 4 / 5 |
+| one push that states 1e-6 | 0 / 0 | 67 / 67 | 0 / 0 |
+| stated at 1%, sent by the target | 67 | 67 | 0 |
+
+- The last fault is `unreadable` in all 100 logs with 5,000 users
+- What the column still takes away: with 500 users, about 100 of them in the segment, and five pushes let through, `target_worse` came without a warning in 27 of 100 logs with one account, 67 with four and 14 with uneven counts, where D105's rule left 0, 0 and 4; with one push of 1e-6 in none
