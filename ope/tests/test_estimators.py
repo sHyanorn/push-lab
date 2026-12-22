@@ -686,6 +686,16 @@ def test_q_logged_stands_for_q_current_when_the_current_policy_wrote_the_log() -
     steady = replace(logged, reward=mean + rng.normal(0, 0.02, len(user)))
     exact, standing = est.evaluate(steady), est.evaluate(replace(steady, q_current=mean))
     assert _width(standing, "DR") > 1.3 * _width(exact, "DR")
+    # A target that differs from the current policy for 5% of the users only: the rounds of the
+    # others add 0 to the difference with q_current, and noise with q_logged in its place
+    changed = user % 20 < 1
+    few = replace(
+        logged,
+        weight=np.where(changed, logged.weight, 1.0),
+        q_target=np.where(changed, rate[segment, best], (rate @ b)[segment]),
+    )
+    exact, standing = est.evaluate(few), est.evaluate(replace(few, q_current=mean))
+    assert _width(standing, "DR") > 1.02 * _width(exact, "DR")
     # A current policy that sends template 0 to everyone did not write the log: DR is then off by
     # the mean prediction for the logged templates less that for template 0
     always = replace(logged, current_weight=(a == 0) / b[a], q_current=rate[segment, 0])
