@@ -46,6 +46,15 @@ def _rounds(
     return rows, logged
 
 
+def _with_segments(rows: list[list[str]], logged: est.Logged) -> tuple[list[str], est.Logged]:
+    """``rows`` with a segment as their last field and ``logged`` with the same segments. A user's
+    first rounds are in ``new`` and the later ones in ``10%, "vip"``, whose name needs quotes."""
+    names = np.array(["new", '10%, "vip"'])
+    segment = names[(np.arange(len(rows)) >= len(rows) // 3).astype(int)]
+    quoted = {"new": "new", '10%, "vip"': '"10%, ""vip"""'}
+    return [quoted[s] for s in segment.tolist()], replace(logged, segment=segment)
+
+
 def _write(path: Path, header: list[str], rows: list[list[str]]) -> Path:
     path.write_text(
         "\n".join(",".join(line) for line in [header, *rows]) + "\n", "utf-8", newline="\n"
@@ -62,6 +71,10 @@ def _assert_same(found: est.Clusters, expected: est.Logged | est.Clusters) -> No
         a, b = getattr(found, field.name), getattr(expected, field.name)
         if isinstance(b, est.Clusters):
             _assert_same(a, b)
+        elif isinstance(b, dict):
+            assert list(a) == list(b)
+            for name in b:
+                np.testing.assert_array_equal(a[name], b[name])
         else:
             np.testing.assert_array_equal(a, b)
 
@@ -148,6 +161,48 @@ def test_quotes_and_crlf_are_read_by_chunk_as_row_by_row(
     expected = logs._sums(path, logs._rounds)
     monkeypatch.setattr(logs, "_rounds", None)
     _assert_same(logs.read_logs(path), expected)
+
+
+@pytest.mark.parametrize("current", [False, True])
+def test_the_segments_are_read_by_chunk_and_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, current: bool
+) -> None:
+    # Chunks of 7 rounds, and a user's rounds of one segment spread over several of them
+    monkeypatch.setattr(logs, "ROWS", 7)
+    rows, logged = _rounds(600, current=current, users=120)
+    labels, expected = _with_segments(rows, logged)
+    header = [*HEADER, *(logs.CURRENT if current else ()), "segment"]
+    lines = [[*row, label] for row, label in zip(rows, labels, strict=True)]
+    path = _write(tmp_path / "logs.csv", header, lines)
+    found = logs.read_logs(path)
+    clusters = expected.clusters()
+    assert found.lowest == clusters.lowest
+    assert found.segments is not None and clusters.segments is not None
+    # Labels in the order of the text
+    assert list(found.segments) == list(clusters.segments) == ['10%, "vip"', "new"]
+    for name, sums in clusters.segments.items():
+        assert found.segments[name].shape == sums.shape == (len(sums), 2 + current)
+        np.testing.assert_allclose(found.segments[name], sums, rtol=1e-12)
+    monkeypatch.setattr(logs, "_chunks", logs._rounds)
+    _assert_same(logs.read_logs(path), found)
+
+
+def test_the_command_gives_a_line_to_a_segment(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows, logged = _rounds(600, current=True, users=120)
+    labels, expected = _with_segments(rows, logged)
+    # The column can stand anywhere
+    lines = [[label, *row] for row, label in zip(rows, labels, strict=True)]
+    path = _write(tmp_path / "logs.csv", ["segment", *HEADER, *logs.CURRENT], lines)
+    assert logs.main([str(path)]) == 0
+    out, err = capsys.readouterr()
+    found = json.loads(out)
+    assert found == est.evaluate(expected)
+    for name, segment in found["segments"].items():
+        assert f"\n  {json.dumps(name)}: {json.dumps(segment)}" in out
+        assert segment["rounds"] == {"new": 200}.get(name, 400)
+    assert err == f"push-lab-ope: warning: {found['warning']}\n"
 
 
 def test_a_row_with_a_field_too_many_next_to_one_with_a_field_too_few_is_named(
@@ -296,6 +351,7 @@ def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
 
 
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
+SEGMENT = [*HEADER, "segment"]
 SQUARE = "expected a weight target_prob / propensity whose square is a finite number"
 
 
@@ -305,6 +361,8 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (HEADER[:-1], GOOD[:-1], r"missing \['q_target'\]"),
         (HEADER, GOOD[:-1], "line 3: expected 6 fields, found 5"),
         (HEADER, ["", *GOOD[1:]], "line 3, cluster: expected an id"),
+        (SEGMENT, [*GOOD, ""], "^line 3, segment: expected a label, found an empty field$"),
+        (SEGMENT, GOOD, "^line 3: expected 7 fields, found 6$"),
         (HEADER, ["u", "yes", *GOOD[2:]], "line 3, reward: expected a number, found 'yes'"),
         (HEADER, ["u", "", *GOOD[2:]], "line 3, reward: expected a number, found ''"),
         (HEADER, [*GOOD[:4], "nan", GOOD[5]], "line 3, q_logged: expected a finite number"),
@@ -321,7 +379,8 @@ def test_read_logs_refuses_a_bad_file(
     tmp_path: Path, header: list[str], row: list[str], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD, row]))
+        good = [*GOOD, "new"] if header == SEGMENT else GOOD
+        logs.read_logs(_write(tmp_path / "logs.csv", header, [good, row]))
 
 
 def test_read_logs_refuses_a_column_named_twice(tmp_path: Path) -> None:
@@ -331,6 +390,9 @@ def test_read_logs_refuses_a_column_named_twice(tmp_path: Path) -> None:
     with pytest.raises(
         ValueError, match=r"expected each column once; found \['reward'\] twice or more"
     ):
+        logs.read_logs(path)
+    path = _write(tmp_path / "logs.csv", [*SEGMENT, "segment"], [[*GOOD, "new", "vip"]])
+    with pytest.raises(ValueError, match=r"found \['segment'\] twice or more"):
         logs.read_logs(path)
 
 
@@ -634,7 +696,7 @@ def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture
         logs.main(["--help"])
     assert stop.value.code == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert all(c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT))
+    assert all(c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT, logs.SEGMENT))
     assert all(v in out for v in ("target_better", "target_worse", "cannot_tell", "unreadable"))
     assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
 
