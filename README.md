@@ -11,7 +11,7 @@ An offline lab for push notification recommendation on public data. Each result 
 - **No Tier B result:** no off-policy estimator passed the registered check on the full Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing or gating, so these are compared only in the simulator.
 <!-- /results:summary -->
 
-To ask your own push log whether a new policy beats the one you run, start from [`ope/examples/push_log.py`](ope/examples/push_log.py) and [USAGE.md](USAGE.md).
+To ask your own push log whether a new policy beats the one you run, start from [`ope/examples/push_log.py`](ope/examples/push_log.py) and [USAGE.md](USAGE.md). An optional column `segment` makes it check the logged probabilities in each segment.
 
 ```mermaid
 flowchart LR
@@ -57,9 +57,9 @@ The project has no Tier B result: no estimator passed the check on the full Men'
 
 ## How it works
 
-Ranking is evaluated on KuaiRand random exposures, and uplift models on Hillstrom and Criteo. A simulator built from KuaiRand tables runs delivery policies that differ in volume, gating, timing and copy, each over a sensitivity sweep. Copy templates are generated once, rated, and chosen by a bandit in the simulator. On Duolingo's notification logs the same policy rule is scored offline on Duolingo's own templates, after a check that the logged template choice was uniform and a replication of the paper's offline results. Off-policy estimators are checked against a known policy value on the Open Bandit Dataset, and in the simulator, including estimators that carry a state across days and two more logging designs. A report step reads `results/*.json` and writes the report page and the generated blocks of this README ([D049](docs/DECISIONS.md)).
+Ranking is evaluated on KuaiRand random exposures, and uplift models on Hillstrom and Criteo. A simulator built from KuaiRand tables runs delivery policies that differ in volume, gating, timing and copy, each over a sensitivity sweep. Copy templates are generated once, rated, and chosen by a bandit in the simulator. On Duolingo's notification logs the same policy rule is scored on Duolingo's own templates, after a check that the logged choice was uniform and a replication of the paper's offline results. Off-policy estimators are checked against a known policy value on the Open Bandit Dataset, and in the simulator, including estimators that carry a state across days and two more logging designs. The report page and the generated blocks of this README come from `results/*.json` ([D049](docs/DECISIONS.md)).
 
-Each result in the evidence matrix carries a tier, simulator results are shown only with their sensitivity sweep, and post hoc analyses are labeled. Pre-registrations and results are in [docs/DECISIONS.md](docs/DECISIONS.md); formulas, assumptions and parameter ranges in [docs/METHODS.md](docs/METHODS.md).
+Post hoc analyses are labeled. Pre-registrations and results are in [docs/DECISIONS.md](docs/DECISIONS.md); formulas, assumptions and parameter ranges in [docs/METHODS.md](docs/METHODS.md).
 
 ## Run it
 
@@ -74,7 +74,7 @@ uv run python -m push_lab.data.prepare          # Parquet into data/processed
 uv run python -m push_lab.report.build          # report in site/ and the README numbers
 ```
 
-The off-policy estimators also run on logs of your own, without cloning: they are a package of their own, `push-lab-ope`, which needs Python 3.10 or later and NumPy only. It is not on PyPI yet, so the command below installs it from main, which needs [Git](https://git-scm.com/). [USAGE.md](USAGE.md) gives the install and the CSV format, and this installs them and runs them on a synthetic example:
+The off-policy estimators also run on your own logs, as the package `push-lab-ope`, which needs Python 3.10 or later and NumPy only. It is not on PyPI yet, so this installs it from main, which needs [Git](https://git-scm.com/), and runs it on a synthetic example; [USAGE.md](USAGE.md) gives the CSV format:
 
 ```bash
 pip install "push-lab-ope @ git+https://github.com/sHyanorn/push-lab#subdirectory=ope"
@@ -91,7 +91,7 @@ push-lab-ope --example
 - Crossing intervals cover user sampling with the grid's seeds fixed, not the interpolation or model-fit randomness (D034).
 - Per-setting verdicts rest on one model fit, so counts of settings won or lost are far less certain than their intervals (D034).
 - The simulator does not read the copy, so its results say nothing about which text works.
-- The Duolingo results cover one notification given the logged histories: a deployed policy would change later histories, and the logs show nothing about volume fatigue or long-term effects. With no user id, intervals are conservative across days and approximate within a day. They rest on uniform logged choice, the same kind of comparison as IPS on the uniform logs of OBD (below).
+- The Duolingo results cover one notification given the logged histories: a deployed policy would change later histories, and the logs show nothing about volume fatigue or long-term effects. With no user id, intervals are conservative across days and approximate within a day. They rest on uniform logged choice, the same kind of comparison as IPS on the uniform logs of OBD.
 - The data of finding 4 are video feed, e-mail, ads and e-commerce recommendations, so finding 4 says nothing about push. The OBD ratio measures the estimators, not the value of any push policy.
 - On the full Men's campaign of OBD, IPS and DR fall below the deployed policy's click rate under the registered intervals; the registered verdict stands, and no estimator is treated as validated (D063). The target is BTS with its fixed prior, which the deployed BTS was not, and the registered intervals resample impressions, which are not independent in these logs. These data do not show where the gap comes from; the [report](https://shyanorn.github.io/push-lab/#real-data) gives the post hoc block intervals and a separate registered study of the All and Women's campaigns (D063, D065).
 - The results reproduce exactly on the machine that produced them, apart from a rare last-bit deviation in the two-tower fit and the few numbers that follow from it ([D062](docs/DECISIONS.md)). On other machines the fitted models and what follows from them differ ([D053](docs/DECISIONS.md)).
