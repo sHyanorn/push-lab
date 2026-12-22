@@ -208,7 +208,10 @@ def test_the_propensity_of_the_targets_action_is_read_by_chunk_and_row_by_row(
     found, clusters = logs.read_logs(path), expected.clusters()
     assert found.known is not None and clusters.known is not None
     np.testing.assert_allclose(found.known, clusters.known, rtol=1e-12)
-    assert found.known[:, 2].sum() == ninth.sum()
+    assert found.known[:, 1].sum() == ninth.sum()
+    # The smallest probability of each user, whose rounds are spread over the chunks
+    smallest = [known[logged.cluster == user].min() for user in np.unique(logged.cluster)]
+    np.testing.assert_array_equal(found.known[:, -1], smallest)
     assert found.segments is not None and clusters.segments is not None
     for name, sums in clusters.segments.items():
         np.testing.assert_allclose(found.segments[name], sums, rtol=1e-12)

@@ -140,14 +140,14 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             propensity=propensity,
             propensity_target=col.get(KNOWN),
         )
-        totals = _add(totals, len(ids["cluster"]), logged.cluster, logged.terms())
+        totals = est.add(totals, len(ids["cluster"]), logged.cluster, logged.terms(), False)
         own = logged.known()
         if own is not None:
-            known = _add(known, len(ids["cluster"]), logged.cluster, own)
+            known = est.add(known, len(ids["cluster"]), logged.cluster, own, True)
         if len(labels) > 1:
             keys = map(pairs.__getitem__, ((labels[1] << 40) + labels[0]).tolist())
             pair = np.fromiter(keys, np.int64, len(propensity))
-            parts = _add(parts, len(pairs), pair, logged.mean_terms())
+            parts = est.add(parts, len(pairs), pair, logged.mean_terms(), own is not None)
         w = logged.weights()
         if weights is not None:
             largest = np.maximum(w[:, 2], weights[:, 2])
@@ -373,24 +373,6 @@ def _utf8(lines: Iterable[str]) -> Iterator[str]:
                     "save the file as UTF-8"
                 ) from None
         yield text
-
-
-def _add(
-    totals: est.FloatArray | None, k: int, cluster: est.IntArray, terms: est.FloatArray
-) -> est.FloatArray:
-    """``totals`` of ``k`` clusters, a row to a term, with the ``terms`` of rounds in
-    ``cluster`` added. Each cluster's total comes first in its new sum, so the totals equal the
-    sums over all rounds in one pass to the last bit."""
-    grown = np.zeros((terms.shape[1], k))
-    if totals is not None:
-        grown[:, : totals.shape[1]] = totals
-    # The clusters present and the place of each round's among them, as np.unique gives them
-    seen = np.bincount(cluster, minlength=k) > 0
-    present = np.flatnonzero(seen)
-    keys = np.concatenate([np.arange(len(present)), (np.cumsum(seen) - 1)[cluster]])
-    for j, (before, t) in enumerate(zip(grown[:, present], terms.T, strict=True)):
-        grown[j, present] = np.bincount(keys, weights=np.concatenate([before, t]))
-    return grown
 
 
 def _json(result: dict[str, object]) -> str:

@@ -33,7 +33,7 @@ ERRORS = 5
 # Leaves out probabilities rounded in the file
 ROUNDING = 0.001
 # The most logs with right propensities, as a share, that may warn that the target's action reached
-# too few clusters (D107)
+# too few clusters (D108)
 RARELY = 0.001
 # How far ``propensity_target`` may lie from the propensity of the same action, as a share of it
 SAME = 1e-6
@@ -137,9 +137,10 @@ class Logged:
         return np.array(out).T
 
     def known(self) -> FloatArray | None:
-        """Per round ``propensity_target`` and what follows from it (METHODS 14.1): the variance of
-        the target's weight, 1 where the logging policy could not pick the target's action, the
-        distance of the weight from 1 in standard deviations, 0 without variance, and its square."""
+        """Per round what follows from ``propensity_target`` (METHODS 14.1): the variance of the
+        target's weight, 1 where the logging policy could not pick the target's action, the distance
+        of the weight from 1 in standard deviations, 0 without variance, its square and, last,
+        ``propensity_target``."""
         p = self.propensity_target
         if p is None:
             return None
@@ -148,17 +149,18 @@ class Logged:
         # The weight is 1 / p where the target's action was logged and else 0
         below = np.divide(-1.0, deviation, out=np.zeros(len(p)), where=deviation > 0)
         distance = np.where(self.weight > 0, deviation, below)
-        return np.array([p, variance, p == 0, distance, distance**2]).T
+        return np.array([variance, p == 0, distance, distance**2, p]).T
 
     def mean_terms(self) -> FloatArray:
         """Per round the terms that the mean weights of a segment need: 1, the weight, with a
-        current policy its weight and with ``propensity_target`` the first three of ``known``."""
+        current policy its weight and with ``propensity_target`` the first two and the last of
+        ``known``."""
         out = [np.ones(len(self.weight)), self.weight]
         if self.current_weight is not None:
             out.append(self.current_weight)
         known = self.known()
         if known is not None:
-            out += [*known.T[:3]]
+            out += [*known.T[[0, 1, -1]]]
         return np.array(out).T
 
     def weights(self) -> FloatArray:
@@ -179,23 +181,45 @@ class Logged:
         """The rounds summed per cluster."""
         _, idx = np.unique(self.cluster, return_inverse=True)
         k = int(idx.max()) + 1
-
-        def summed(x: FloatArray) -> FloatArray:
-            return np.stack([np.bincount(idx, weights=t, minlength=k) for t in x.T], axis=1)
-
         known = self.known()
+        least = known is not None
         segments = None
         if self.segment is not None:
             labels, of = np.unique(self.segment.astype(str), return_inverse=True)
             pairs, pair = np.unique(of * k + idx, return_inverse=True)
-            columns = [np.bincount(pair, weights=t) for t in self.mean_terms().T]
-            segments = split(labels.tolist(), pairs // k, np.stack(columns, axis=1))
-        known = None if known is None else summed(known)
-        return Clusters.of(summed(self.terms()), self.weights(), self.lowest(), segments, known)
+            parts = add(None, len(pairs), pair, self.mean_terms(), least)
+            segments = split(labels.tolist(), pairs // k, parts.T)
+        known = None if known is None else add(None, k, idx, known, least).T
+        totals = add(None, k, idx, self.terms(), False).T
+        return Clusters.of(totals, self.weights(), self.lowest(), segments, known)
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
         return self.clusters().sums
+
+
+def add(
+    totals: FloatArray | None, k: int, cluster: IntArray, terms: FloatArray, least: bool
+) -> FloatArray:
+    """``totals`` of ``k`` clusters, a row to a term, with the ``terms`` of rounds in
+    ``cluster`` added. Each cluster's total comes first in its new sum, so the totals equal the
+    sums over all rounds in one pass to the last bit. With ``least`` the last term, a probability,
+    keeps its smallest value in place of the sum."""
+    grown = np.zeros((terms.shape[1], k))
+    if least:
+        grown[-1] = 1
+    if totals is not None:
+        grown[:, : totals.shape[1]] = totals
+    # The clusters present and the place of each round's among them, as np.unique gives them
+    seen = np.bincount(cluster, minlength=k) > 0
+    present = np.flatnonzero(seen)
+    keys = np.concatenate([np.arange(len(present)), (np.cumsum(seen) - 1)[cluster]])
+    for j in range(len(grown) - least):
+        weights = np.concatenate([grown[j, present], terms[:, j]])
+        grown[j, present] = np.bincount(keys, weights=weights)
+    if least:
+        np.minimum.at(grown[-1], cluster, terms[:, -1])
+    return grown
 
 
 def split(labels: list[str], segment: IntArray, sums: FloatArray) -> dict[str, FloatArray]:
@@ -222,7 +246,8 @@ class Clusters:
     ``differ`` the number of clusters in which the two policies' weights differ in some round.
     ``lowest`` is ``Logged.lowest`` and ``segments`` gives for each segment, in the order of the
     labels, a row to a cluster with the sums of ``Logged.mean_terms`` over its rounds there.
-    ``known`` is ``Logged.known`` summed per cluster."""
+    ``known`` is ``Logged.known`` summed per cluster. ``propensity_target``, the last column of
+    both, is the smallest of the cluster's rounds."""
 
     sums: FloatArray
     weight_sum: float
@@ -327,7 +352,7 @@ def _design_effect(data: Clusters) -> float:
     least 1: about the rounds per cluster when an action is drawn once per cluster and kept. With
     ``known`` the weights are measured from 1 in standard deviations."""
     if data.known is not None:
-        distance, squares = data.known[:, 3], float(data.known[:, 4].sum())
+        distance, squares = data.known[:, 2], float(data.known[:, 3].sum())
         return max(1.0, float((distance**2).sum()) / squares) if squares > 0 else 1.0
     rounds, weight = data.sums[:, 0], data.sums[:, 2]
     unit, mean = float(scale(data.max_weight)), data.weight_sum / rounds.sum()
@@ -588,7 +613,7 @@ def _segments(data: Clusters) -> dict[str, dict[str, Any]]:
     for name, x in (data.segments or {}).items():
         out[name] = {"rounds": int(x[:, 0].sum()), "clusters": len(x)}
         for i, (prefix, effect) in enumerate(effects, 1):
-            variance = float(x[:, -2].sum()) if i == 1 and data.known is not None else None
+            variance = float(x[:, -3].sum()) if i == 1 and data.known is not None else None
             mean, distance = _mean_and_distance(x[:, 0], x[:, i], data.lowest, effect, variance)
             out[name] |= {f"{prefix}mean_weight": mean, f"{prefix}warns_beyond": distance}
     return out
@@ -599,22 +624,23 @@ def _known_warnings(data: Clusters) -> tuple[list[str], set[str]]:
     then brings none."""
     if data.known is None:
         return [], set()
-    # Per cluster its rounds, the sum of their weights and the first three of ``known``
-    groups = {"on the whole log": np.column_stack([data.sums[:, [0, 2]], data.known[:, :3]])}
+    # Per cluster its rounds, the sum of their weights, the rounds in which the sender could not
+    # pick the target's action and the smallest probability of that action
+    groups = {"on the whole log": np.column_stack([data.sums[:, [0, 2]], data.known[:, [1, -1]]])}
     for name, x in (data.segments or {}).items():
-        groups[f"in segment {name}"] = x[:, [0, 1, -3, -2, -1]]
+        groups[f"in segment {name}"] = x[:, [0, 1, -2, -1]]
     few, none = {}, {}
     for where, x in groups.items():
         # The clusters that logged the target's action and the least number expected: a cluster logs
-        # it with at least the mean probability of its rounds
-        got, expected = int((x[:, 1] > 0).sum()), float((x[:, 2] / x[:, 0]).sum())
+        # it with at least the probability of its first round, which the smallest does not exceed
+        got, expected = int((x[:, 1] > 0).sum()), float(x[:, 3].sum())
         if got < expected:
             # So few have at most this probability, in logarithms (METHODS 14.1)
             bound = got - expected + (got * math.log(expected / got) if got else 0)
             if bound < math.log(RARELY / len(groups)):
                 few[where] = f"{got:,} of {len(x):,} {where} (at least {expected:,.0f} expected)"
-        if x[:, 4].any():
-            none[where] = f"{100 * x[:, 4].sum() / x[:, 0].sum():.3g}% {where}"
+        if x[:, 2].any():
+            none[where] = f"{100 * x[:, 2].sum() / x[:, 0].sum():.3g}% {where}"
     warnings = []
     if few:
         warnings.append(
@@ -642,7 +668,7 @@ def _mean_weight(policy: Clusters, lowest: float, draws: FloatArray) -> dict[str
     weights ``draws`` of the resamples, and the distance from 1 beyond which it warns."""
     low, high = np.percentile(draws, [2.5, 97.5])
     sums, effect = policy.sums, _design_effect(policy)
-    variance = None if policy.known is None else float(policy.known[:, 1].sum())
+    variance = None if policy.known is None else float(policy.known[:, 0].sum())
     _, distance = _mean_and_distance(sums[:, 0], sums[:, 2], lowest, effect, variance)
     value = float(from_sums(sums.sum(axis=0))[-1])
     return {
