@@ -15,7 +15,11 @@ with seed r. The first three parts give the verdicts under D103's rule and under
    everyone streak, which has the gain in every segment, and is better; the file states each
    template's share of all pushes as ``propensity``
 2. missing overlap: the sender never sends streak to active users, and the file is right; the target
-   is ``TARGET``, whose templates have the gain, and is better
+   is ``TARGET``, whose templates have the gain, and is better. The second world has two segments
+   with 90% and 10% of the users, who open template 0 with probability 0.14 and 0.30 and template 1
+   with 0.145 and 0.32, without user effects; the sender picks template 1 for the first segment with
+   probability 0.3 and never for the second, the target sends it to everyone and is better, and the
+   seeds have 6 in place of the part
 3. weights slightly off: ``target_prob`` times 0.9, with the true rates as the outcome model, in
    part 1's world of ``verdict_rates``; also the logs whose estimate is inconclusive while the
    verdict can be read
@@ -41,6 +45,8 @@ from verdict_rates import BASE, BEST, GAIN, LOGGING, VERDICTS, _expit, before
 SCRIPT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "examples" / "push_log.py"))
 BOUND = SCRIPT["BOUND"]
 PUSHES = 5
+# Stands for part 2 in its second world
+SECOND = 6
 SEGMENTS = ("new", "casual", "active")
 TEMPLATES = ("reminder", "tips", "streak", *(f"template {i}" for i in range(3, 20)))
 STREAK = np.array([2, 2, 2])
@@ -87,6 +93,17 @@ def draw(seed: list[int], sender: Table, best: est.IntArray, once: bool = False)
     effect = np.repeat(rng.normal(0.0, 1.0, users), PUSHES)
     opened = rng.random(len(a)) < _expit(logits(best)[segment, a] + effect)
     return segment, a, chances[np.arange(len(a)), a], opened.astype(np.float64)
+
+
+def draw_second(seed: list[int]) -> Pushes:
+    """``draw`` in the second world of part 2."""
+    rng, users = np.random.default_rng(seed), seed[2]
+    segment = np.repeat((rng.random(users) < 0.1).astype(np.int64), PUSHES)
+    chance = np.array([0.3, 0.0])[segment]
+    a = (rng.random(len(segment)) < chance).astype(np.int64)
+    rate = np.array([[0.14, 0.145], [0.30, 0.32]])[segment, a]
+    opened = (rng.random(len(a)) < rate).astype(np.float64)
+    return segment, a, np.where(a == 1, chance, 1 - chance), opened
 
 
 def shares(a: est.IntArray) -> est.FloatArray:
@@ -142,9 +159,12 @@ def verdicts(task: tuple[int, int, int]) -> dict[str, tuple[Any, ...]]:
     """Log ``r`` of parts 1 to 3: for each outcome model D103's verdict, D099's, whether the
     estimate is inconclusive and the target's mean weight."""
     part, _, r = task
-    target = STREAK if part == 1 else BEST
-    sender = {1: BY_SEGMENT, 2: NO_STREAK, 3: LOGGED}[part]
-    segment, a, p, opened = draw([104, *task], sender, target)
+    target = {1: STREAK, SECOND: np.array([1, 1])}.get(part, BEST)
+    if part == SECOND:
+        segment, a, p, opened = draw_second([104, *task])
+    else:
+        sender = {1: BY_SEGMENT, 2: NO_STREAK, 3: LOGGED}[part]
+        segment, a, p, opened = draw([104, *task], sender, target)
     pushes = segment, a, shares(a) if part == 1 else p, opened
     logs = {}
     if part == 3:
@@ -183,7 +203,7 @@ def lines(task: tuple[str, int, int]) -> list[list[str]]:
     out = []
     for bound in (BOUND, 4):
         SCRIPT["check"].__globals__["BOUND"] = bound
-        out.append([x for x in check(segment, a, p) if "never got" not in x])
+        out.append([x for x in check(segment, a, p) if "but the log says" in x])
     SCRIPT["check"].__globals__["BOUND"] = BOUND
     return out
 
@@ -206,14 +226,16 @@ def main() -> None:
     assert [TEMPLATES.index(SCRIPT["TARGET"][segment]) for segment in SEGMENTS] == BEST.tolist()
     with ProcessPoolExecutor(WORKERS) as pool:
         print(f"verdicts of {logs} logs: {' / '.join(VERDICTS)}")
-        for part, users in ((1, 2_000), (1, 20_000), (2, 2_000), (3, 2_000)):
+        second = ((SECOND, 2_000), (SECOND, 8_000))
+        for part, users in ((1, 2_000), (1, 20_000), (2, 2_000), *second, (3, 2_000)):
+            name = "part 2, second world" if part == SECOND else f"part {part}"
             found = list(pool.map(verdicts, [(part, users, r) for r in range(logs)]))
             for model in found[0]:
                 new, old, inconclusive, weights = zip(*(x[model] for x in found), strict=True)
                 counts = [" / ".join(str(Counter(x)[v]) for v in VERDICTS) for x in (new, old)]
                 read = sum(i and v != "unreadable" for i, v in zip(inconclusive, new, strict=True))
                 print(
-                    f"part {part}, {users} users, {model}: D103 {counts[0]}, D099 {counts[1]}, "
+                    f"{name}, {users} users, {model}: D103 {counts[0]}, D099 {counts[1]}, "
                     f"inconclusive and read {read}, mean weight {min(weights):.3f} to "
                     f"{max(weights):.3f}"
                 )

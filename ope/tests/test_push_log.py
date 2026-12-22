@@ -164,7 +164,10 @@ def test_the_check_needs_50_users_in_a_segment(example: dict[str, Any]) -> None:
         for _ in range(5)
     ]
     line = "new users got tips in 100% of pushes, but the log says 50%"
-    assert example["check"](log) == [line] and example["check"](log[5:]) == []
+    assert example["check"](log) == [line]
+    # With one user fewer the output says that the segment was not looked at
+    few = "49 new users are fewer than 50, so their shares are not compared"
+    assert example["check"](log[5:]) == [few]
 
 
 def test_the_check_gives_no_line_for_a_rare_template(example: dict[str, Any]) -> None:

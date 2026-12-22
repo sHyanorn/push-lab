@@ -104,8 +104,15 @@ def check(log: Log) -> list[str]:
     for segment in sorted({push["segment"] for push in log}):
         pushes = [push for push in log if push["segment"] == segment]
         templates = sorted({push["template"] for push in pushes})
+        users = {push["user"] for push in pushes}
+        if TARGET[segment] not in templates:
+            lines.append(f"{segment} users never got {TARGET[segment]}, the template of TARGET")
+        if len(users) < USERS:
+            few = f"{len(users)} {segment} users are fewer than {USERS}"
+            lines.append(f"{few}, so their shares are not compared")
+            continue
         for template in templates:
-            excess = dict.fromkeys((push["user"] for push in pushes), 0.0)
+            excess = dict.fromkeys(users, 0.0)
             for push in pushes:
                 same = push["template"] == template
                 excess[push["user"]] += same / float(push["probability"]) - 1
@@ -114,15 +121,13 @@ def check(log: Log) -> list[str]:
             share, stated = len(p) / n, len(p) / (n + total)
             # The variance between users, and at least that of drawing each push on its own at the
             # lowest probability, since a few sends leave almost all users with the same sum
-            between = sum(x**2 for x in excess.values()) - total**2 / len(excess)
+            between = sum(x**2 for x in excess.values()) - total**2 / len(users)
             error = max(between, n * (1 / min(p) - 1)) ** 0.5
-            if len(excess) >= USERS and abs(total) > BOUND * error:
+            if abs(total) > BOUND * error:
                 lines.append(
                     f"{segment} users got {template} in {100 * share:.3g}% of pushes, but the log "
                     f"says {100 * stated:.3g}%"
                 )
-        if TARGET[segment] not in templates:
-            lines.append(f"{segment} users never got {TARGET[segment]}, the template of TARGET")
     return lines
 
 
