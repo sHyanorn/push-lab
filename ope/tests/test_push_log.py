@@ -167,7 +167,8 @@ def test_the_columns_describe_the_two_policies(
     # The current policy wrote the log, so each of its weights is 1 and its value is the opening
     # rate of the log, also for DR, with q_logged in place of q_current
     opened = sum(int(push["opened"]) for push in push_log) / len(push_log)
-    assert out["current_mean_weight"] == {"value": 1.0, "ci_low": 1.0, "ci_high": 1.0}
+    current = out["current_mean_weight"]
+    assert (current["value"], current["ci_low"], current["ci_high"]) == (1, 1, 1)
     for name in ("IPS", "SNIPS", "DR"):
         assert out["estimates"][name]["current"] == pytest.approx(opened)
     assert out["mean_weight"]["ci_low"] < 1 < out["mean_weight"]["ci_high"]
