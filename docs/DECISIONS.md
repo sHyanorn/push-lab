@@ -1368,3 +1368,16 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - The effective number of $|d_i|$ times the distance of the reward from its median, with a bound of 20 and for either side, does not do for both costs: with up to 1% it leaves 27 wrong and 50 right verdicts of 1,000 with 1,000 users and a softmax sender, and 50 and 139 with the other one, since many small costs add up to a large effective number
 - Reported, not read: a policy hardly shown in two segments while the two policies differ in all of them (part 6), where D111's number is high and the rewards are opens, with 1,000 and 3,000 users and 2,000 logs each. In a trial of 1,000 and 600 logs 2.1% and 2.5% were wrong and 2.8% and 6.3% right, and no rule here takes them
 - The runs: `python ope/tests/direction_rates.py 5 6`, seeds that start with 111 and 5 or 6, after trials on logs with seeds that start with 990730
+- Result, 2026-12-23, at commit c3e90b1: all 12 comparisons are met. The logs of 2,000 with a wrong / the right verdict before D111, with D111 and D112, and with D114 too:
+
+| Sender | Users | up to 0.1%: before | D111, D112 | D114 | up to 1%: before | D111, D112 | D114 |
+|---|---|---|---|---|---|---|---|
+| softmax | 200 | 179 / 107 | 163 / 101 | 7 / 49 | 70 / 175 | 60 / 163 | 3 / 67 |
+| softmax | 1,000 | 191 / 108 | 188 / 108 | 11 / 40 | 95 / 183 | 95 / 183 | 6 / 64 |
+| softmax | 5,000 | 95 / 120 | 95 / 120 | 6 / 77 | 34 / 325 | 34 / 325 | 2 / 182 |
+| random with 0.1 | 200 | 25 / 43 | 7 / 13 | 0 / 1 | 19 / 47 | 6 / 13 | 0 / 1 |
+| random with 0.1 | 1,000 | 493 / 526 | 438 / 447 | 5 / 8 | 200 / 460 | 182 / 410 | 2 / 11 |
+| random with 0.1 | 5,000 | 371 / 428 | 367 / 419 | 2 / 4 | 203 / 469 | 201 / 460 | 1 / 32 |
+
+- Corrected 2026-12-23: the price in purchases was stated too high for costs of up to 1%. By the formula, with 0.3% purchases, it is about 200 times with costs of up to 0.1% and about 50 times with up to 1%
+- Part 6: with the two policies different in every segment and one hardly shown in two of them, the verdict was wrong in 28 and right in 47 of 2,000 logs with 1,000 users, and in 58 and 105 with 3,000. Before D111 44 and 82 were wrong. D111 took none and 4 of them, D112 16 and 20 and D114 none. USAGE gives these rates
