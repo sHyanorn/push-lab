@@ -1346,6 +1346,20 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Other rules did less or cost more, on 800 to 2,000 logs a cell of the earlier seeds, softmax and 5,000 users. The effective number by size alone, for either side: a bound of 20 leaves 2.8% and 2.6% of the logs wrong with a sigma of 1.6 and 2, and one of 40 leaves 1.6% and 1.2%, 92% of the right verdicts with 0.8, 41% with 1.6 and 13% with 2, and takes a third of the right ones from rewards of 0 and 1 with 1,000 users. The skewness of the sums per user against the direction, with Cochran's bound of 25 times its square on the number of users, leaves 3.4% and 4.9%: the large amounts that would show the skewness are the ones that are missing. For the losing side alone 20 effective rewards leave 1.8% and 1.7%, and take 61% of the right verdicts from rewards of 0 and 1 with the sender that picks at random
 - The price is the right verdicts against the policy that fewer pushes show. With a sigma of 2 it takes nearly all of those, and the log would need tens of thousands of purchases to give them back. A run with a reward of 1 for every purchase gives a direction sooner, on another question
 - The runs: `python ope/tests/direction_rates.py`, part 4, seeds that start with 111 and 4, and part 2, after trials on logs with seeds that start with 990710. Before and after are judged on the same logs and resamples
+- Result, 2026-12-23, at commit af45c6c: all 58 comparisons are met, so the rule is released in 0.4.0. In (i) the wrong verdicts fell from 1,317 of 76,800 logs under D112 to 196, in the worst cell from 11% to 2%, and the right ones from 2,795 to 1,725. With a sigma of 0.8, 5,000 users and a softmax sender all 282 right verdicts stay. In (ii) the rule took no direction. The logs with a wrong / the right verdict under D112 and with this rule too:
+
+| Sender | Users | Logs | sigma 0.8 | 1.2 | 1.6 | 2 | 2.5 | Pareto |
+|---|---|---|---|---|---|---|---|---|
+| softmax | 200 | 2,000 | 3 / 6, 0 / 6 | 1 / 7, 0 / 7 | 0 / 5, 0 / 4 | 2 / 1, 0 / 0 | 3 / 2, 0 / 1 | 1 / 4, 0 / 4 |
+| softmax | 1,000 | 2,000 | 23 / 83, 17 / 73 | 29 / 43, 4 / 30 | 31 / 42, 1 / 24 | 55 / 48, 0 / 23 | 84 / 38, 1 / 24 | 30 / 67, 11 / 52 |
+| softmax | 5,000 | 2,000 | 32 / 282, 32 / 282 | 48 / 239, 29 / 214 | 89 / 162, 5 / 109 | 91 / 113, 4 / 84 | 160 / 109, 7 / 56 | 44 / 218, 18 / 174 |
+| softmax | 20,000 | 400 | 2 / 120, 2 / 120 | 2 / 108, 1 / 101 | 12 / 62, 5 / 50 | 16 / 40, 1 / 26 | 20 / 28, 1 / 17 | 14 / 73, 6 / 68 |
+| random with 0.1 | 200 | 2,000 | 0 / 0, 0 / 0 | 0 / 0, 0 / 0 | 0 / 0, 0 / 0 | 0 / 0, 0 / 0 | 0 / 0, 0 / 0 | 0 / 0, 0 / 0 |
+| random with 0.1 | 1,000 | 2,000 | 0 / 1, 0 / 1 | 0 / 1, 0 / 0 | 1 / 2, 0 / 0 | 2 / 2, 0 / 0 | 2 / 3, 0 / 0 | 1 / 0, 0 / 0 |
+| random with 0.1 | 5,000 | 2,000 | 21 / 56, 18 / 53 | 50 / 78, 10 / 22 | 54 / 119, 0 / 4 | 93 / 119, 0 / 2 | 132 / 175, 1 / 0 | 32 / 83, 6 / 16 |
+| random with 0.1 | 20,000 | 400 | 7 / 27, 7 / 27 | 13 / 41, 8 / 33 | 23 / 41, 0 / 1 | 36 / 46, 0 / 1 | 44 / 63, 0 / 0 | 14 / 38, 1 / 16 |
+
+- Not read: with the sender that picks at random, a sigma of 0.8 and 5,000 users 53 of 56 right verdicts stay. In the cells of D112's (ii) with amounts the rule takes the wrong / right verdicts from 21 / 88 to 12 / 72 with 1,000 users and from 20 / 140 to 19 / 138 with 5,000 and a softmax sender, and from 10 / 29 to 8 / 28 with 5,000 and the other one. Every other count of D111 and D112 repeats, the rule changes none of them
 
 ## D115 The rule of D114 on rewards less the cost of a push
 - Date: 2026-12-23, registered before any run of the check, while that of D114 runs and before its result
