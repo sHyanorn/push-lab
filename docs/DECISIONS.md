@@ -961,6 +961,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-19
 - To learn from `push-lab-ope` whether the target beats the current policy, a reader had to apply a rule of 169 words in USAGE.md by hand: read the difference intervals of IPS and, with the outcome model, DR, and only when `inconclusive` is false and the output has no warning. With the current policy's columns, `evaluate`, `summarize` and the command now give the rule's answer first in the output as `verdict`: `unreadable` when the estimate is inconclusive or carries a warning, else `target_better` when every difference interval read lies above 0, `target_worse` when every one lies below 0 and `cannot_tell` otherwise. USAGE.md keeps the rule as the definition of the field. Every other field is the same byte for byte, on the example as it is and with two current-policy columns added, and output without the current policy's columns has no `verdict`, so `ope/tests/example.json` and every committed result are unchanged
 - Amended 2026-12-22: `verdict` is `unreadable` when the output carries a warning, and no longer because `inconclusive` is true. The intervals of IPS, SNIPS and, with the outcome model, DR that do not all overlap, for the target or the current policy, now add a warning; DM is no part of it (D103)
+- Amended 2026-12-23: `verdict` also reads the difference of SNIPS, and difference intervals on opposite sides of 0 add a warning (D109)
 - Released as 0.3.0
 
 ## D100 The mean weight of each policy, with its interval and no warning
@@ -1052,6 +1053,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Added 2026-12-22, after the result: the propensities can be checked per segment, which needs the segments and so is no part of the package. `check` in `ope/examples/push_log.py` compares, for each segment and template, the share of pushes sent with the probability stated, by the mean of 1{template sent} / probability over the segment's pushes, with an error from the sums per user and at least that of independent draws at the lowest probability stated. It names shares more than 5 errors off in segments of 50 users or more and says which segments are smaller. With 2,000 users it gave a line in all of 100 logs with shares of the log as `propensity`, with 1/3 written everywhere and with a template of the target never sent to a segment; after a change of the sender after two of five pushes it gave none on the whole log and lines in all 100 on the pushes before and after on their own. Of 13,000 logs with right probabilities, 10 passed 4 errors and none passed 5
 
 - Amended 2026-12-22: a mean weight away from 1 also makes `verdict` `unreadable`, and the package reads the segments, so `check` is no longer in the example (D105)
+- Amended 2026-12-23: `verdict` reads the differences of IPS, SNIPS and DR (D109)
 - Released as 0.3.0
 
 ## D104 A release starts by hand on GitHub's Actions page too, and its run makes the tag
@@ -1119,6 +1121,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - With right probabilities the warning can come alone in logs that part (i) does not have. One account with 95% of the pushes and one template: 100 of 100 logs with 3,000 users. Segments made from the opens within the log, none, one or more: 0 of 100 logs with 10,000 users and 2 of 40 with 30,000. A sender that picks one of four templates at random with probability 0.01 and else its best, 100 users: 3 of 1,000 logs with a draw for each push, and 170 of 1,000 with a draw kept for each user, since a log in which only the best template appears states no low probability. 1/3 written as 0.33: 1, 27 and 40 of 40 logs with 250,000, 500,000 and 1,000,000 pushes
 - The example prints again what `check` could tell without an error bound: the segments that never got the template of `TARGET` and, beside the share stated, the share of pushes that sent it, whose ratio is the mean weight.
 - Amended 2026-12-22: in a log with the column `propensity_target` the target's own probabilities take the place of the lowest in the log (D106)
+- Amended 2026-12-23: above 1 the lowest probability in the log no longer sets the least error of a mean weight where the weights show a smaller one (D110)
 - Released as 0.3.0
 
 ## D106 A column with the sender's probability of the target's action
@@ -1207,6 +1210,28 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Known before. On the trial's logs the first half of the rule alone took the wrong verdicts from 43, 70, 74 and 8 to 0, 0, 8 and 0, and the right ones without a fault from 92 and 90 to 91 and 90. The rule was thought of after a look at some of these logs, and they come from one world, one pair of policies and one perturbation. Exploration with seeds that start with 990201 to 990206 and 990221, 300 logs a cell in the last: with 6,000 users the wrong verdicts under the faults read fell from at most 31 to at most 3 without an outcome model, and the right ones without a fault from 137 to 132 and from 99 to 95. Noise on the logits of each round in place of each context turned no verdict in 450 logs
 - What stays, beside a small share of verdicts under another model's probabilities: a factor below 1 on the target's weights hides a gain, and the verdict is then `cannot_tell` or `unreadable`
 - The runs: `python ope/tests/factor_rates.py`, seeds in the script, the rule of 0.3.0 on the same logs and resamples beside each cell, output in `ope/tests/factor_rates.txt`
+- Result, 2026-12-23, at commit 8aa9e20: all 108 comparisons are met, so the rule is released in 0.4.0. A first start ended with a restart of its machine, before the script had printed a line. The second began again from the first log, with the same commit and seeds, kept each finished log on disk and took 43 minutes
+- With 6,000 users and no outcome model the wrong verdicts under the faults read were 5 to 123 of 1,200 under 0.3.0's rule and are 0 to 12, and with 1,000 users 19 to 194 and 9 to 25. With an outcome model they were 0 to 13 and 11 to 30, and are 0 to 10 and 9 to 23. The price without a fault and without an outcome model: 539 of 551 right verdicts stay with 6,000 users of 20 rounds, 335 of 356 with 5 rounds, 154 of 168 with 1,000 users and 55 of 72 with 200, while the wrong ones fall from 9, 12, 39 and 59 to 6, 11, 20 and 36. In D103's world 118 of 121 and 120 of 125 stay with 2,000 users and all with 20,000, and no verdict was wrong there
+- The logs with a wrong verdict / the right one / `cannot_tell` / `unreadable`, of 1,200 with 6,000 users of 20 rounds, without an outcome model and without `segment`. The last column has D110's rule too and is what 0.4.0 does
+
+| Fault | 0.3.0 | D109 | D109 and D110 |
+|---|---|---|---|
+| none | 9 / 551 / 637 / 3 | 6 / 539 / 652 / 3 | 6 / 539 / 652 / 3 |
+| another model, noise of 0.05 | 20 / 548 / 589 / 43 | 5 / 505 / 647 / 43 | 5 / 499 / 629 / 67 |
+| another model, noise of 0.1 | 22 / 527 / 486 / 165 | 4 / 473 / 552 / 171 | 4 / 396 / 500 / 300 |
+| another model, noise of 0.15 | 29 / 470 / 420 / 281 | 5 / 400 / 513 / 282 | 5 / 305 / 409 / 481 |
+| another model, noise of 0.2 | 23 / 423 / 337 / 417 | 5 / 338 / 437 / 420 | 2 / 227 / 323 / 648 |
+| another model, noise of 0.3 | 27 / 295 / 240 / 638 | 3 / 217 / 339 / 641 | 2 / 128 / 225 / 845 |
+| probabilities clipped at 0.05 | 26 / 400 / 449 / 325 | 7 / 382 / 483 / 328 | 7 / 382 / 483 / 328 |
+| `target_prob` times 0.9 | 76 / 59 / 213 / 852 | 3 / 54 / 288 / 855 | 3 / 54 / 288 / 855 |
+| `target_prob` times 0.95 | 67 / 187 / 441 / 505 | 4 / 171 / 512 / 513 | 4 / 171 / 512 / 513 |
+| `target_prob` times 1.05 | 10 / 472 / 230 / 488 | 2 / 321 / 388 / 489 | 1 / 149 / 229 / 821 |
+| `target_prob` times 1.1 | 5 / 272 / 99 / 824 | 0 / 147 / 229 / 824 | 0 / 78 / 108 / 1014 |
+| `propensity` times 0.95 | 7 / 391 / 269 / 533 | 2 / 294 / 371 / 533 | 1 / 125 / 192 / 882 |
+| `propensity` times 1.05 | 57 / 208 / 432 / 503 | 5 / 200 / 484 / 511 | 5 / 200 / 484 / 511 |
+
+- What stays. Under another model's probabilities the verdict is wrong without a warning in 0.4%, 0.3%, 0.4%, 0.2% and 0.2% of these logs for noise of 0.05, 0.1, 0.15, 0.2 and 0.3, and in 0.5% without a fault. These are shares over worlds, pairs of policies and perturbations. For one pair that is close in value and one perturbation the share can be far higher, as the 8 of 100 logs of the trial show. With `target_prob` times 0.95, 687 of the 1,200 logs carry no warning, and the right verdict comes in 171 in place of 539
+- Reported, not read. With the context as `segment` and D110's rule, another model's probabilities make 289, 761, 880, 967 and 1,062 of the 1,200 logs `unreadable`, and the wrong verdicts are 4, 1, 2, 1 and 1. A `propensity` a row off gives 21 wrong verdicts under 0.3.0's rule and 6, and `propensity` and `target_prob` swapped none. Rare rewards with few users turn verdicts without any fault: with 200 users of 5 rounds and a mean reward of 0.5% to 3%, 40 of 400 logs were wrong under 0.3.0's rule and 31 are, and with 1,000 users 24 and 14
 
 ## D110 A mean weight above 1 judged by the weights' own variance
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1217,4 +1242,6 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Criterion, D105's: a warning on a mean weight that 0.3.0 does not give, and no other warning, in at most 20 of 2,000 logs with 60 and 200 users, 4 of 2,000 with 1,000 and 5,000 and 1 of 500 with 20,000 in each cell of (i), and in at most 12 of 1,200 with 200 users and 2 of 1,200 with more in the logs of (ii) without a fault, with `segment` and without. And it sees what it is for: with 6,000 users of 20 rounds and no `segment`, `verdict` is `unreadable` in at least 720 of 1,200 logs with `target_prob` times 1.05 and in 900 with 1.1. If any of the 92 comparisons fails, the rule is not released, the cells are reported and no other rule is tried. D109 does not depend on it
 - Known before, from prototypes with seeds that start with 990210 to 990213 and 990220 to 990223. The first idea, the error of the sums per user alone, fails: with one draw per user it came alone in 82 of 100 right logs of *many* with 5,000 users and 297 of 909 of *account* with 200, since the sums are nearly equal when almost every user got a template that is sent with 0.95 or more. With D105's design effect in place of the correlation it came alone in 59 of 391 right logs of *account* with 1,000 users and one draw per user. The rule above came alone in none of 16,550 logs of (i), and made 210 of 300 logs with a factor of 1.05 and 256 with 1.1 `unreadable`, where 0.3.0 has 123 and 208
 - The runs: those of D109. Each log is judged with D109's rule alone and with both
+- Result, 2026-12-23, at commit 8aa9e20: all 92 comparisons are met, so the rule is released in 0.4.0. In (i) no log of the 132,679 that were judged, 3,321 having stopped with an error, carried a warning that 0.3.0 does not give, alone or with others, and neither did a log of (ii) without a fault. Below 1 every distance was 0.3.0's, and above 1 none was larger, which the script checks in every log
+- What it sees, of 1,200 logs with 6,000 users of 20 rounds, without an outcome model: `verdict` is `unreadable` in 821 with `target_prob` times 1.05 and in 1,014 with 1.1, where D109's rule alone has 489 and 824, and in 904 and 1,038 with the context as `segment`. With 5 rounds a user a factor of 1.05 makes 510 `unreadable`, and with 1,000 users 121. The price is the right verdicts among them: with a factor of 1.05 they fall from 321 to 149
 - The counts of the entries above that rest on today's outputs, those of D103 and D105 to D108, repeat from a checkout of commit b3e46ba
