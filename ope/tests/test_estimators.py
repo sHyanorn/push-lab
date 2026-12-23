@@ -732,6 +732,15 @@ def test_a_policy_that_the_log_hardly_shows_gives_no_direction() -> None:
     assert out["verdict"] == "cannot_tell" and "Least shown" not in out["reason"]
 
 
+def test_the_reason_names_the_segment_that_shows_a_policy_least() -> None:
+    # Of the 600 active users 300 are in segment b, and 2 of the 12 who got the target's action
+    logged, active = _hidden(12, 600), np.arange(2_100) - 1_500
+    b = ((active >= 0) & (active < 298)) | (active >= 598)
+    logged = replace(logged, segment=np.where(b, "b", np.where(active < 0, "new", "a")))
+    out: Any = est.evaluate(logged, samples=200)
+    assert out["reason"] == _reason(47, "target", "2 of 300").replace("active", "b")
+
+
 def test_an_action_that_was_never_logged_gives_no_direction() -> None:
     # None of 200 active users got the target's action, where 4 are expected: every weight that is
     # left is 0 or 1, and both differences lie below 0 by what the active users gave
@@ -782,21 +791,25 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
         assert out["verdict"] == "cannot_tell" and "warning" not in out
         assert out["reason"] == (
             "too few of the pushes that show how the two policies differ have a reward other than "
-            f"{other:g}: they count as about 19, and a direction needs 20. Log for longer, or take "
-            "a reward that varies more"
+            f"{other:g}: they count as about 19, and a direction needs 20. Log for longer"
         )
     # Two rewards on a weight of 4 beside one of 2 count as 2.7, and the text names no more than 2
     logged = _rewarded(2, ones, 0.0)
     sent = np.arange(400) < 100
     current = np.where(np.arange(400) < 200, 0.0, 2.0)
-    out = est.evaluate(replace(logged, weight=np.where(sent, 4.0, 0.0), current_weight=current))
+    logged = replace(logged, weight=np.where(sent, 4.0, 0.0), current_weight=current)
+    data = logged.clusters()
+    assert data.current is not None
+    assert est._apart(data, data.current) == pytest.approx((800 / 3, 8 / 3))
+    out = est.evaluate(logged)
     assert "about 2, and a direction needs 20" in out["reason"]
-    # Where every reward differs only the first is left out
+    # Of rewards that come equally often the lowest is left out, here one of 400 that all differ
     logged = _rewarded(19, ones, 0.0)
     logged = replace(logged, reward=logged.reward + np.random.default_rng(1).normal(0, 0.01, 400))
     assert est.evaluate(logged)["verdict"] == "target_better"
     data = logged.clusters()
     assert data.current is not None
+    assert data.usual == logged.reward.min()
     assert est._apart(data, data.current) == pytest.approx((400, 399))
 
 

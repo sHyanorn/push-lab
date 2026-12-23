@@ -419,7 +419,7 @@ def _too_few(data: Clusters, current: Clusters) -> str | None:
         return (
             f"too few of the pushes that show how the two policies differ have a reward other than "
             f"{data.usual:g}: they count as about {count:.0f}, and a "
-            f"direction needs {FEW_REWARDED}. Log for longer, or take a reward that varies more"
+            f"direction needs {FEW_REWARDED}. Log for longer"
         )
     return None
 
