@@ -959,12 +959,69 @@ def test_a_low_propensity_anywhere_widens_the_distance_and_the_output_shows_it()
     assert out["segments"]["vip"]["warns_beyond"] == pytest.approx(5 * np.sqrt(99 / 240))
 
 
+def test_above_1_a_low_propensity_of_another_action_does_not_widen_the_distance() -> None:
+    # 1,000 users got the target's action in 2 of 4 rounds at a propensity of 1/2, and a round of
+    # another action has 0.01. An action never logged cannot make the mean weight too high, so above
+    # 1 the weights give their own variance: a round's weight, 2 f with a factor f on target_prob
+    # or 0, has a variance of 2 f - 1 where its mean is 1
+    logged = _users([2] * 1_000, 0.5, 4, ["new"] * 500 + ["casual"] * 500)
+    rare = np.where(np.arange(4_000) == 3, 0.01, 0.5)
+    for factor, far in ((1.1, True), (0.9, False)):
+        off = replace(logged, weight=factor * logged.weight, propensity=rare)
+        assert off.current_weight is not None
+        out: Any = est.evaluate(off, samples=100)
+        swapped = replace(off, weight=off.current_weight, current_weight=off.weight)
+        other: Any = est.evaluate(swapped, samples=100)
+        variance = 2 * factor - 1 if far else 99
+        for x, policy, prefix in ((out, "target", ""), (other, "current", "current_")):
+            beyond = 5 * np.sqrt(variance / 4_000)
+            assert x[f"{prefix}mean_weight"]["warns_beyond"] == pytest.approx(beyond)
+            for segment in x["segments"].values():
+                beyond = 5 * np.sqrt(variance / 2_000)
+                assert segment[f"{prefix}warns_beyond"] == pytest.approx(beyond)
+            away = _away(policy, f"{factor:.4g} on the whole log (4,000 pushes, 1,000 users)")
+            assert (away in x.get("warning", "").split("; ")) == far
+
+
+def _kept(rounds: list[int], got: list[int], propensity: float) -> est.Logged:
+    """Users of ``rounds`` rounds each who got the target's action in all of them, at
+    ``propensity``, or, where ``got`` is 0, another action. One round of that has 0.001."""
+    user = np.repeat(np.arange(len(rounds)), rounds)
+    weight = np.repeat(got, rounds) / propensity
+    rare = np.where(np.arange(len(user)) == np.argmin(weight), 0.001, propensity)
+    ones = np.ones(len(user))
+    return est.Logged(0 * ones, weight, None, None, user, ones, propensity=rare)
+
+
+def test_above_1_users_with_many_rounds_and_one_draw_widen_the_distance() -> None:
+    # 150 users with 200 rounds and 1,000 with 5, an action drawn once per user at a propensity of
+    # 0.99 and kept: that all of the first got it happens in a fifth of the logs. Ten of the others
+    # did not, and the design effect of their rounds alone would put the mean weight 7 errors away
+    rounds = [200] * 150 + [5] * 1_000
+    logged = _kept(rounds, [1] * 1_140 + [0] * 10, 0.99)
+    out: Any = est.evaluate(logged, samples=100)
+    n, squares = sum(rounds), sum(x**2 for x in rounds)
+    beyond = 5 * np.sqrt(squares * (1 / 0.99 - 1)) / n
+    assert out["mean_weight"]["value"] == pytest.approx(34_950 / 0.99 / n)
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond)
+    assert "warning" not in out or "mean weight" not in out["warning"]
+    # Weights that are all equal do not show whether the draws were kept, and count as if they were
+    equal = replace(logged, weight=np.full(n, 1.05))
+    out = est.evaluate(equal, samples=100)
+    beyond = 5 * np.sqrt(squares * 0.05) / n
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond)
+
+
 def test_the_distance_is_a_finite_number_for_every_propensity() -> None:
     # 1 / 1e-320 is infinite, and Infinity is no JSON
-    logged = _users([1] * 60, 1.0)
+    logged = _users([1] * 60, 1.0, segment=["new"] * 60)
     tiny = np.where(np.arange(60) == 0, 1e-320, 1.0)
-    out: Any = est.evaluate(replace(logged, propensity=tiny), samples=100)
-    assert 1 < out["mean_weight"]["warns_beyond"] < np.inf
+    # The square of the weight 1e250 is infinite too
+    heavy = np.where(np.arange(60) == 0, 1e250, 1.0)
+    for off in (replace(logged, propensity=tiny), replace(logged, weight=heavy)):
+        out: Any = est.evaluate(off, samples=100)
+        for x in (out["mean_weight"], out["segments"]["new"]):
+            assert 1 < x["warns_beyond"] < np.inf
 
 
 def _segments(out: Any) -> dict[str, object]:

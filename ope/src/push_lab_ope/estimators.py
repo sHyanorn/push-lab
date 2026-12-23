@@ -157,12 +157,14 @@ class Logged:
         return np.array([variance, p == 0, distance, distance**2, p]).T
 
     def mean_terms(self) -> FloatArray:
-        """Per round the terms that the mean weights of a segment need: 1, the weight, with a
-        current policy its weight and with ``propensity_target`` the first two and the last of
-        ``known``."""
-        out = [np.ones(len(self.weight)), self.weight]
-        if self.current_weight is not None:
-            out.append(self.current_weight)
+        """Per round the terms that the mean weights of a segment need: 1, the weight and its
+        square, with a current policy the same two for it and with ``propensity_target`` the first
+        two and the last of ``known``."""
+        out = [np.ones(len(self.weight))]
+        for w in (self.weight, self.current_weight):
+            if w is not None:
+                # Squares of at most 1 / LEAST add up to finite numbers
+                out += [w, np.minimum(w, 1 / math.sqrt(LEAST)) ** 2]
         known = self.known()
         if known is not None:
             out += [*known.T[[0, 1, -1]]]
@@ -359,26 +361,51 @@ def _design_effect(data: Clusters) -> float:
     if data.known is not None:
         distance, squares = data.known[:, 2], float(data.known[:, 3].sum())
         return max(1.0, float((distance**2).sum()) / squares) if squares > 0 else 1.0
+    own, distance = _squares(data)
+    # 0 for weights that are all equal, or just below it by rounding
+    return max(1.0, float((distance**2).sum()) / own) if own > 0 else 1.0
+
+
+def _squares(data: Clusters) -> tuple[float, FloatArray]:
+    """In units of ``scale`` of the largest weight the sum of the squared distances of the rounds'
+    weights from their mean, and per cluster the sum of the distances."""
     rounds, weight = data.sums[:, 0], data.sums[:, 2]
     unit, mean = float(scale(data.max_weight)), data.weight_sum / rounds.sum()
-    # The sum of the squared distances of the rounds' weights from their mean
     own = data.square_sum - rounds.sum() * (mean / unit) ** 2
-    # 0 for weights that are all equal, or just below it by rounding
-    if own <= 0:
+    return own, (weight - mean * rounds) / unit
+
+
+def _correlation(data: Clusters) -> float:
+    """The correlation of the weights of two rounds of a cluster, by analysis of variance: 0 for
+    independent rounds and 1 when an action is drawn once per cluster and kept. Weights that are all
+    equal but for rounding, or one round per cluster, do not show it and give 1."""
+    rounds, (own, distance) = data.sums[:, 0], _squares(data)
+    chance = (len(rounds) - 1) / max(rounds.sum() - 1, 1)
+    if own <= 1e-9 * data.square_sum or chance >= 1:
         return 1.0
-    return max(1.0, (_norm(weight - mean * rounds) / unit) ** 2 / own)
+    between = float((distance**2 / rounds).sum()) / own
+    return float(np.clip((between - chance) / (1 - chance), 0, 1))
 
 
 def _mean_and_distance(
-    rounds: FloatArray, weight: FloatArray, lowest: float, effect: float, variance: float | None
+    rounds: FloatArray,
+    weight: FloatArray,
+    squares: float,
+    lowest: float,
+    effect: float,
+    correlation: float,
+    variance: float | None,
 ) -> tuple[float, float | None]:
     """The mean weight of a group from its rounds and weights summed per cluster, and the distance
     from 1 beyond which it warns, ``ERRORS`` standard errors or ``ROUNDING``, None with fewer than
     ``FEW_CLUSTERS``. The error (METHODS 14.1) is that of the sums per cluster, and at least that
     of independent rounds at the propensity ``lowest`` times the design effect ``effect``, since an
-    action hardly ever or never logged leaves the sums of almost all clusters equal. ``variance``,
-    the sum of the variances that ``propensity_target`` gives the rounds, takes the place of that
-    bound, and the sums per cluster are then measured from 1."""
+    action hardly ever or never logged leaves the sums of almost all clusters equal. Such an action
+    can only make the mean too low, so above 1 a second bound takes over where it is lower: the
+    variance that the weights themselves show, by the sum of their ``squares`` and the
+    ``correlation`` of the rounds of a cluster (D110). ``variance``, the sum of the variances that
+    ``propensity_target`` gives the rounds, takes the place of both, and the sums per cluster are
+    then measured from 1."""
     n = float(rounds.sum())
     mean = float(weight.sum()) / n
     if len(rounds) < FEW_CLUSTERS:
@@ -386,6 +413,9 @@ def _mean_and_distance(
     center, floor = mean, effect * n * (1 / max(lowest, LEAST) - 1)
     if variance is not None:
         center, floor = 1.0, effect * variance
+    elif mean > 1:
+        together = 1 + correlation * (float((rounds**2).sum()) / n - 1)
+        floor = min(floor, together * n * (max(squares / (mean * n), mean) - 1))
     error = max(_norm(weight - center * rounds), math.sqrt(floor)) / n
     return mean, max(ERRORS * error, ROUNDING)
 
@@ -623,13 +653,18 @@ def _segments(data: Clusters) -> dict[str, dict[str, Any]]:
     """What the output gives for each segment: its rounds and clusters and, for the target and the
     current policy, the mean weight and the distance from 1 beyond which it warns."""
     policies = (("", data), ("current_", data.current))
-    effects = [(prefix, _design_effect(p)) for prefix, p in policies if p is not None]
+    effects = [
+        (prefix, _design_effect(p), _correlation(p)) for prefix, p in policies if p is not None
+    ]
     out: dict[str, dict[str, Any]] = {}
     for name, x in (data.segments or {}).items():
         out[name] = {"rounds": int(x[:, 0].sum()), "clusters": len(x)}
-        for i, (prefix, effect) in enumerate(effects, 1):
-            variance = float(x[:, -3].sum()) if i == 1 and data.known is not None else None
-            mean, distance = _mean_and_distance(x[:, 0], x[:, i], data.lowest, effect, variance)
+        for i, (prefix, effect, correlation) in enumerate(effects):
+            variance = float(x[:, -3].sum()) if i == 0 and data.known is not None else None
+            weight, squares = x[:, 2 * i + 1], float(x[:, 2 * i + 2].sum())
+            mean, distance = _mean_and_distance(
+                x[:, 0], weight, squares, data.lowest, effect, correlation, variance
+            )
             out[name] |= {f"{prefix}mean_weight": mean, f"{prefix}warns_beyond": distance}
     return out
 
@@ -682,9 +717,17 @@ def _mean_weight(policy: Clusters, lowest: float, draws: FloatArray) -> dict[str
     """The mean weight of a policy on the whole log with its 95% percentile interval over the mean
     weights ``draws`` of the resamples, and the distance from 1 beyond which it warns."""
     low, high = np.percentile(draws, [2.5, 97.5])
-    sums, effect = policy.sums, _design_effect(policy)
+    sums, unit = policy.sums, float(scale(policy.max_weight))
     variance = None if policy.known is None else float(policy.known[:, 0].sum())
-    _, distance = _mean_and_distance(sums[:, 0], sums[:, 2], lowest, effect, variance)
+    _, distance = _mean_and_distance(
+        sums[:, 0],
+        sums[:, 2],
+        policy.square_sum * unit * unit,
+        lowest,
+        _design_effect(policy),
+        _correlation(policy),
+        variance,
+    )
     value = float(from_sums(sums.sum(axis=0))[-1])
     return {
         "value": value,

@@ -181,7 +181,7 @@ def test_the_segments_are_read_by_chunk_and_row_by_row(
     # Labels in the order of the text
     assert list(found.segments) == list(clusters.segments) == ['10%, "vip"', "new"]
     for name, sums in clusters.segments.items():
-        assert found.segments[name].shape == sums.shape == (len(sums), 2 + current)
+        assert found.segments[name].shape == sums.shape == (len(sums), 3 + 2 * current)
         np.testing.assert_allclose(found.segments[name], sums, rtol=1e-12)
     monkeypatch.setattr(logs, "_chunks", logs._rounds)
     _assert_same(logs.read_logs(path), found)
