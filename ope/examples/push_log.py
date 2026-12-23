@@ -152,7 +152,8 @@ def main() -> None:
         print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")
     for model, out in outputs.items():
         print(f"{'with' if model else 'without'} an outcome model: {out['verdict']}")
-        for name in ("IPS", "DR") if model else ("IPS",):
+        # The differences that the verdict reads
+        for name in ("IPS", "SNIPS", "DR") if model else ("IPS", "SNIPS"):
             difference = out["estimates"][name]["difference"]
             print(f"  opens a push, {name}: {_interval(difference, '+.4f')}")
         if "warning" in out:
@@ -160,6 +161,9 @@ def main() -> None:
 
 
 def _interval(x: dict[str, float], form: str) -> str:
+    # SNIPS has none when some resamples hold no push with the template of ``TARGET``
+    if x["ci_low"] is None:
+        return f"{x['value']:{form}} (no interval)"
     return f"{x['value']:{form}} ({x['ci_low']:{form}} to {x['ci_high']:{form}})"
 
 

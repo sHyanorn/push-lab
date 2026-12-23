@@ -468,9 +468,9 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
     Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
     with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even an action that was never logged
-    warns. With ``propensity_target`` a round in which the logging
-    policy could not pick the target's action adds a warning too, and so do too few clusters that
-    logged it. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
+    warns. With ``propensity_target`` a round in which the logging policy could not pick the
+    target's action adds a warning too, and so do too few clusters that logged it. ``samples`` below
+    ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
@@ -492,10 +492,11 @@ def summarize(
     ``FEW_CLUSTERS`` clusters, an effective sample size below ``FEW_EFFECTIVE`` of the target or
     the current policy, with a current policy fewer than ``FEW_CLUSTERS`` clusters in which its
     weights differ from the target's in some round, intervals of IPS, SNIPS and DR that do not all
-    overlap for either policy, an empty one left out, a mean weight of either policy more than
-    ``ERRORS`` standard errors from 1 on the log or in a segment, or resamples without SNIPS add a
-    one-line ``warning``. ``boot`` or ``current`` with another number of columns than ``bootstrap``
-    gives, one per estimator and the mean weight, stops it with an error that names it."""
+    overlap for either policy, an empty one left out, difference intervals of theirs on opposite
+    sides of 0, a mean weight of either policy more than ``ERRORS`` standard errors from 1 on the
+    log or in a segment, or resamples without SNIPS add a one-line ``warning``. ``boot`` or
+    ``current`` with another number of columns than ``bootstrap`` gives, one per estimator and the
+    mean weight, stops it with an error that names it."""
     for name, draws in (("boot", boot), ("current", current)):
         if draws is not None and draws.shape[1] != len(ESTIMATORS) + 1:
             raise ValueError(
