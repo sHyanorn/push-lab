@@ -21,7 +21,7 @@ The example is synthetic: 200 users with 5 rounds each. The logging policy picks
 ```json
 {
  "verdict": "cannot_tell",
- "reason": "the difference intervals do not all lie on one side of 0. The widest, that of IPS, goes from -0.057 to 0.078 and is 0.135 wide. Four times as many users would halve it",
+ "reason": "no verdict; the difference can lie on either side of 0. Four times as many users would halve its widest interval. Now that of IPS goes from -0.057 to 0.078 and is 0.135 wide",
  "inconclusive": false,
  "estimates": {
   "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707,
@@ -111,8 +111,8 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 - `current_effective_size`, `current_max_weight` and `current_mean_weight`: the same for the current policy, whose weights are `current_prob / propensity`.
 - `warns_beyond`: 5 standard errors of the mean weight, `null` with fewer than 50 users. Fewer pushes widen it, as do users with a large share of them and, for a mean weight below 1, one low `propensity` anywhere in the log: if the sender picks any template with less than 10%, add `propensity_target`, which takes its place for the target. Without the column, a template that was never sent warns in a segment of more than 100 pushes at a lowest propensity of 0.2, or 2,475 at 0.01, and more when a user's template is drawn once and kept. With it the users who got it are counted too: one of three segments warns from 34 users on at 0.25, or 830 at 0.01 ([D108](docs/DECISIONS.md)). A template sent at a fifth of its stated share can stay silent where a few accounts hold much of a segment: where `warns_beyond` is above 0.5, run once more without the column, which shows this unless a low `propensity` hides it.
 - `segments`: for each `segment` its `rounds`, `clusters` and mean weights, each with its `warns_beyond`.
-- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, on which side of 0 the difference intervals lie and what the log lacks.
-- `note`: a mean weight below 1 within `warns_beyond` that chance does not explain. Either the log hardly ever shows some of that policy's templates, or its column is too low; the verdict does not read it ([D119](docs/DECISIONS.md)).
+- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, to which side it leans, what to do and why. `lacks`: each count of the log that falls short, with the number needed.
+- `note`: a mean weight below 1 within `warns_beyond` that chance does not explain, and how to tell its two causes apart: a template that the log lacks, or a column that is too low. The verdict does not read it ([D119](docs/DECISIONS.md)).
 - `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
 
 ### The verdict
@@ -126,13 +126,14 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 | `cannot_tell` | The log leaves the question open. It does not say that the policies are equal | Read the `reason`: log for as long as it says, or compare policies that differ more |
 | `unreadable` | A `warning` says what makes the numbers unreliable | See [After a warning](#after-a-warning) |
 
-The `reason` first says on which side of 0 the intervals lie. That is a hint and no direction. Then it says what is missing:
+"It leans to `target_worse`" means that all these intervals lie below 0. That is a hint and no direction. The `reason` names the count that is furthest from enough, and `lacks` holds all that fall short:
 
-- **Pushes or rewards**, where the two policies differ: 50 pushes and 20 rewards other than the most common one. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
-- **Rewards by size**, for a direction against the policy that fewer pushes show, mostly the new one. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. The direction comes when the rewards count by size as 20 equal ones, or earlier when that policy's own count as 12 and the difference holds against the spread of all amounts in the log ([D114, D117](docs/DECISIONS.md)).
-- **Nothing**, when an interval simply holds 0. Four times as many users halve its width.
+- `pushes` and `rewards`, where the two policies differ: 50 pushes and 20 rewards other than the most common one. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
+- `rewards_by_size`, for a direction against the policy that fewer pushes show, mostly the new one. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. The direction comes when the rewards count by size as 20 equal ones, or earlier when that policy's own count as 12 and the difference holds against the spread of all amounts in the log ([D114, D117](docs/DECISIONS.md)).
 
-"About 5 times as long" was right within a factor of two in 89% of simulated logs. For rewards by size it says "at least": often the difference shrinks as the log grows ([D118](docs/DECISIONS.md)). Fix how long you log, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
+Without `lacks` an interval simply holds 0, and four times as many users halve its width.
+
+"About 5 times as much log" was right within a factor of two in 89% of simulated logs. For rewards by size it says "at least": often the difference shrinks as the log grows ([D118](docs/DECISIONS.md)). Fix how long you log, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
 
 A run with a reward of 1 for every purchase answers whether more people buy. It says nothing about revenue: a policy that sells more and smaller can win there and lose money.
 
@@ -149,7 +150,8 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | The same, 5,000 x 5 | 0.5% | 4.3% |
 | Right, amounts in 0.1% to 0.5% of pushes, with their cost in `cost`, 5,000 x 5 | 0.1% to 0.9% | 3.1% to 6.0% |
 | Right, one team's revenue, a new policy that earns 10% less, 2,000 x 10 | 0% | 5% to 20% |
-| The same, a new policy that sells fewer and larger and earns 10% more | 0.2% to 1.8% | 0.2% to 9% |
+| The same, a new policy that sells fewer and larger and earns 10% more | 0.2% to 2.0% | 0.3% to 9% |
+| The same, one that sells fewer and larger and earns up to 21% more or less, with amounts close to each other | 2.5% | 15% |
 | The same, a new policy that earns the same | 1.5% to 5.9% | |
 | Right, one policy's templates hardly sent in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
 | Right, one policy's templates hardly sent in two segments and the policies different in all, 1,000 x 5 | 1.4% | 2.4% |

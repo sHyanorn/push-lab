@@ -1514,3 +1514,17 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The cell with 0.8 and 2,000 users has 3.0% wrong, more than the limit, and as many under 0.4.0. That is why it is read against D114: taking D117 out would not change it. USAGE says so. The cell with 1.6 and 20,000 users lies close to the limit, so its logs go from 400 to 1,000
 - The runs: `python ope/tests/direction_rates.py 9 10`, seeds that start with 111 and 9 or 10, which no run has read
+- Result, 2026-12-23, at commit d945ab7: all 16 comparisons are met, so D117's rule is released in 0.5.0. In (ii) at most 39 of 2,000 logs were wrong, 2.0%, against 10 under D114 and 389 of the plain comparison. In (i), wrong / right:
+
+| Sigma | Users | Logs | D114 | D117 | Plain |
+|---|---|---|---|---|---|
+| 0.8 | 2,000 | 2,000 | 50 / 295 | 50 / 295 | 61 / 293 |
+| 1.2 | 2,000 | 2,000 | 9 / 54 | 25 / 116 | 81 / 289 |
+| 1.6 | 2,000 | 2,000 | 2 / 14 | 7 / 30 | 106 / 259 |
+| 2 | 2,000 | 2,000 | 2 / 8 | 2 / 8 | 123 / 252 |
+| 0.8 | 20,000 | 1,000 | 3 / 441 | 3 / 441 | 4 / 440 |
+| 1.2 | 20,000 | 1,000 | 9 / 316 | 9 / 316 | 8 / 312 |
+| 1.6 | 20,000 | 1,000 | 4 / 96 | 20 / 202 | 25 / 210 |
+| 2 | 20,000 | 1,000 | 2 / 18 | 17 / 121 | 28 / 171 |
+
+- The lines of this run stand in `direction_rates.txt` behind those of D117's, where a run of all parts prints them

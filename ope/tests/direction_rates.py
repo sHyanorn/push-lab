@@ -3,7 +3,7 @@ the log hardly shows one of the two, or holds a handful of rewards or a few larg
 right verdicts the rules cost where it shows both, and whether the checks are met.
 
 ``python ope/tests/direction_rates.py`` prints a line for each cell, committed as
-``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 70
+``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 60
 minutes on 4 cores. Every probability is right, a world
 and a pair of policies are drawn for each log, and a user has 5 pushes on average. The parts:
 
