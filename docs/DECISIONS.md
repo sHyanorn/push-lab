@@ -1459,6 +1459,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - What it costs, of 500 logs with 2,000 users where the target sells fewer and larger and is 10% better: wrong in 2 to 9 with 0.7 purchases for one and in 1 to 5 with 0.4, against 0 to 2 and 0 to 4 under D114 and 5 to 32 and 15 to 99 of the plain comparison. Without a difference `target_worse` or `target_better` came in up to 31, against 13 and 46
 - With 2,000 users the verdict still finds about half of the losses that the plain comparison finds, and with a long tail a sixth. That is the price of fewer wrong ones where the policies are equal
 - Every count of the parts of D111, D112, D114 and D115 repeats
+- Added 2026-12-23: the limit on wrong verdicts did not cover the teams whose target sells fewer and larger. D120 sets one there, and the rule is released only if that is met too
 
 ## D118 What `cannot_tell` says
 - Date: 2026-12-23, registered before the texts are in the package and before any run of the check
@@ -1487,3 +1488,26 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | 0.9 | 269 / 50 / 81 | 234 / 139 / 27 | 60 / 138 / 2 |
 
 - What stays silent: a target far from the sender, whose weights vary so much that 5% is within their error, and a log whose rarest action can explain the distance
+
+## D120 The rule of D117 where the new policy sells fewer and larger
+- Date: 2026-12-23, registered after the result of D117 and before any run of this check
+- Why: D117 put the teams whose target sells fewer and larger under "reported, not read". They are the worlds in which its rule can do harm: the policy that it calls worse may earn more, by large purchases that the log lacks. A rule that gives directions back needs a limit there too, fixed before the run
+- The rule stays that of D117. If this check fails it is taken out before 0.5.0, D114's stands alone, and no other rule is tried
+- (i) Ordinary teams of D116 whose policies differ for 30% of the users. Each log draws its world: the target sells 0.3 to 0.9 purchases for one of the current policy's, all larger or by a longer tail, and earns there as much more as less, so that the true difference is between -21% and 21%. The amounts have a sigma of 0.8, 1.2, 1.6 or 2. 2,000 users with 2,000 logs a cell and 20,000 with 1,000. (ii) The eight cells of D117 with 0.7 and 0.4 purchases for one and a target that is 10% better, 2,000 users and 2,000 logs
+- Criterion, read from the package's rules together, with the contexts as `segment`: the verdict is wrong in at most 2.5% of the logs of each cell of (ii) and of (i) with a sigma of 1.2, 1.6 and 2. With 0.8, where D114 stops next to nothing, D117 adds at most 2 of 2,000 and 1 of 1,000 wrong verdicts to D114's. 16 comparisons, and all have to be met
+- Not under the limit: policies that earn exactly the same. There every direction counts as wrong, and an ordinary 95% interval gives one in 5% of logs. In D117's run they came in up to 31 of 500 logs with fewer and larger purchases, against 13 under D114 and 46 of the plain comparison, and under 0.4.0 already in 59 of 1,000 of the teams that differ for all users
+- Known before: D117's run, with at most 9 of 500 wrong in the cells of (ii), and a trial with seeds that start with 990910. In (ii) at most 40 of 2,000 were wrong, with 0.7 purchases for one, a longer tail and a sigma of 1.2, where D114 has 10 and the plain comparison 116. In (i), wrong / right:
+
+| Sigma | Users | Logs | D114 | D117 | Plain |
+|---|---|---|---|---|---|
+| 0.8 | 2,000 | 2,000 | 60 / 304 | 60 / 304 | 75 / 310 |
+| 1.2 | 2,000 | 2,000 | 9 / 56 | 22 / 103 | 87 / 256 |
+| 1.6 | 2,000 | 2,000 | 2 / 17 | 6 / 31 | 100 / 272 |
+| 2 | 2,000 | 2,000 | 5 / 14 | 5 / 19 | 89 / 208 |
+| 0.8 | 20,000 | 400 | 5 / 169 | 5 / 169 | 6 / 165 |
+| 1.2 | 20,000 | 400 | 5 / 133 | 5 / 133 | 5 / 127 |
+| 1.6 | 20,000 | 400 | 0 / 38 | 9 / 73 | 10 / 70 |
+| 2 | 20,000 | 400 | 0 / 8 | 3 / 55 | 6 / 82 |
+
+- The cell with 0.8 and 2,000 users has 3.0% wrong, more than the limit, and as many under 0.4.0. That is why it is read against D114: taking D117 out would not change it. USAGE says so. The cell with 1.6 and 20,000 users lies close to the limit, so its logs go from 400 to 1,000
+- The runs: `python ope/tests/direction_rates.py 9 10`, seeds that start with 111 and 9 or 10, which no run has read
