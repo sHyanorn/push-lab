@@ -132,12 +132,14 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | Right probabilities, 6,000 x 20 | 0.4% | 44% |
 | Right, a reward in 0.5% to 3% of pushes, 200 x 5 | 0.2% | 0.3% |
 | The same, 1,000 x 5 | 0.9% | 4.9% |
+| Right, amounts in 0.5% to 3% of pushes, a few of them far above the rest, 1,000 x 5 | 3.6% | 2.0% |
+| The same, 5,000 x 5 | 5.5% | 5.7% |
 | Right, one policy's templates hardly sent in some segments, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
 | Another model's probabilities, with odds typically 5% to 35% off, 6,000 x 20 | 0.2% to 0.3% | 10% to 41% |
 | `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
 | `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
 
-The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning.
+The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction from amounts can rest on a few large ones: run once more with a reward of 1 for every purchase, which asks which policy brings more of them.
 
 ### After a warning
 
