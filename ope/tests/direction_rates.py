@@ -1,9 +1,9 @@
-"""The runs of D111 and D112: how often the verdict names the wrong policy where the log hardly
-shows one of the two or holds a handful of rewards, how many right verdicts the two rules cost where
-it shows both, and whether the two checks are met.
+"""The runs of D111, D112 and D114: how often the verdict names the wrong policy where the log
+hardly shows one of the two, or holds a handful of rewards or a few large ones, how many right
+verdicts the three rules cost where it shows both, and whether the three checks are met.
 
 ``python ope/tests/direction_rates.py`` prints a line for each cell, committed as
-``direction_rates.txt``. It takes about 15 minutes on 4 cores. Every probability is right, a world
+``direction_rates.txt``. It takes about 40 minutes on 4 cores. Every probability is right, a world
 and a pair of policies are drawn for each log, and a user has 5 pushes on average. The parts:
 
 1. one policy hardly shown (``hidden``): the sender picks any template at random with probability
@@ -14,10 +14,12 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
    medium or common and with normal rewards, which all differ
 3. a handful of rewards, ``FEW``: the worlds of ``factor_rates`` and those of a sender that picks at
    random with 0.1 (``greedy``)
+4. a few large rewards: the worlds of part 3 with amounts in 0.5% to 3% of the pushes, whose sizes
+   have the tails in ``TAILS``
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
-resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, which is
-the package's.
+resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, and by
+that with D114 too, which is the package's.
 """
 
 import os
@@ -46,13 +48,16 @@ FEW = {
     "97% to 99.5%": (0.97, 0.995),
 }
 FAMILIES = ("softmax", "greedy")
+# The amounts of part 4: lognormal with this sigma or, for "Pareto", with a tail index of 1.5
+TAILS = {"0.8": 0.8, "1.2": 1.2, "1.6": 1.6, "2": 2.0, "2.5": 2.5, "Pareto": 1.5}
 # The users of a cell, the rounds of a user and the logs, by part
 SIZES = {
     1: ((100, 5, 2_000), (200, 5, 2_000), (500, 5, 2_000), (1_000, 5, 2_000), (2_000, 5, 2_000)),
     2: ((200, 5, 2_000), (1_000, 5, 2_000), (6_000, 5, 400), (6_000, 20, 400)),
     3: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 1_000)),
+    4: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 2_000), (20_000, 5, 400)),
 }
-RULES = ("before", "D111", "D112", "both")
+RULES = ("before", "D111", "D112", "both", "D114")
 # The first number of every seed; another one tries the script
 SEED = 111
 
@@ -108,8 +113,17 @@ def greedy(rng: np.random.Generator, reward: tuple[float, float]) -> World:
     return World(share, np.log(sender), sender, rate, pair[side], pair[1 - side])
 
 
+def amounts(rng: np.random.Generator, tail: str, size: int) -> est.FloatArray:
+    """The size of each purchase, with a median of about 20 and one of ``TAILS``."""
+    if tail == "Pareto":
+        out: est.FloatArray = 12.6 * (1 + rng.pareto(TAILS[tail], size))
+    else:
+        out = np.exp(rng.normal(3.0, TAILS[tail], size))
+    return out.round(2)
+
+
 def drawn(task: Task) -> tuple[est.Logged, bool]:
-    """The log of a task and whether the target is better. A quarter of the logs of parts 2 and 3
+    """The log of a task and whether the target is better. A quarter of the logs of parts 2 to 4
     keep one draw per user."""
     part, kind, other, users, rounds, r = task
     rng, kept = np.random.default_rng([SEED, *task]), r % 4 == 3
@@ -117,17 +131,36 @@ def drawn(task: Task) -> tuple[est.Logged, bool]:
         (epsilon, reward), kept = HIDDEN[kind // 2], bool(other)
         w = hidden(rng, epsilon, kind % 2)
     else:
-        reward, mean = list((WELL if part == 2 else FEW).items())[kind]
+        kinds = WELL if part == 2 else FEW
+        reward, mean = ("tail", FEW["amounts"]) if part == 4 else list(kinds.items())[kind]
         # ``world`` takes the range of the mean reward by its name
         factor_rates.REWARDS[reward] = mean
         w = greedy(rng, mean) if other else factor_rates.world(rng, reward)
     user, x, a, value = factor_rates.draw(rng, w, users, rounds, kept)
     if reward == "amounts":
         value = value * np.exp(rng.normal(3.0, 0.8, len(a))).round(2)
+    elif reward == "tail":
+        value = value * amounts(rng, list(TAILS)[kind], len(a))
     elif reward == "normal":
         value = value + rng.normal(size=len(a))
     weight, current, p = factor_rates.written(rng, w, x, a, "none", 0.0)
     return est.Logged(value, weight, None, None, user, current, segment=x, propensity=p), w.better()
+
+
+def large_ones_missing(log: est.Logged, worse: bool) -> bool:
+    """D114's rule from the rounds, for a direction that calls the target worse or with ``worse``
+    False better."""
+    assert log.current_weight is not None
+    apart, away = log.weight - log.current_weight, log.reward - log.usual()
+    loser, winner = np.maximum(apart, 0), np.maximum(-apart, 0)
+    if not worse:
+        loser, winner = winner, loser
+    if est.effective_size(loser) >= est.effective_size(winner):
+        return False
+    share = est.effective_size(np.abs(away)) / (away != 0).sum()
+    user = np.bincount(np.unique(log.cluster, return_inverse=True)[1], weights=apart * away)
+    squares = max(((apart * away) ** 2).sum(), (user**2).sum())
+    return bool(share < 1 - 1e-9 and np.abs(apart * away).sum() ** 2 / squares * share < 20)
 
 
 def judged(log: est.Logged, better: bool, seed: int) -> list[str]:
@@ -141,15 +174,19 @@ def judged(log: est.Logged, better: bool, seed: int) -> list[str]:
     warned = any(not w.startswith(factor_rates.OPPOSITE) for w in _warnings(out))
     before = factor_rates._read(sides, warned or sides[0] * sides[1] < 0)
     found = []
-    for few in (False, size < 50, rewarded < 20, min(size / 50, rewarded / 20) < 1):
-        found.append("cannot_tell" if few and not warned else before)
-    if found[3] != out["verdict"] or found[3] not in (before, "cannot_tell"):
-        raise ValueError(f"the package says {out['verdict']} and not {found[3]}, before {before}")
+    both = min(size / 50, rewarded / 20) < 1
     right, wrong = ("target_better", "target_worse")[:: 1 if better else -1]
     said = {right: "right", wrong: "wrong"}
+    large = before in said and large_ones_missing(log, before == "target_worse")
+    for few in (False, size < 50, rewarded < 20, both, both or large):
+        found.append("cannot_tell" if few and not warned else before)
+    if found[4] != out["verdict"] or found[4] not in (before, "cannot_tell"):
+        raise ValueError(f"the package says {out['verdict']} and not {found[4]}, before {before}")
     marks = [f"log {rule} {said.get(v, v)}" for rule, v in zip(RULES, found, strict=True)]
     # What D112 takes of what D111 leaves
-    return marks + ["further"] * (found[1] in said and found[3] not in said)
+    marks += ["further"] * (found[1] in said and found[3] not in said)
+    # What D114 takes of what both leave
+    return marks + ["large"] * (found[3] in said and found[4] not in said)
 
 
 def _warnings(out: Any) -> list[str]:
@@ -172,6 +209,7 @@ def tasks() -> Iterator[Task]:
         1: [(k, kept) for k in range(2 * len(HIDDEN)) for kept in (0, 1)],
         2: [(k, 0) for k in range(len(WELL))],
         3: [(k, family) for k in range(len(FEW)) for family in (0, 1)],
+        4: [(k, family) for k in range(len(TAILS)) for family in (0, 1)],
     }
     cells = [(p, *k, *size) for p, sizes in SIZES.items() for k in kinds[p] for size in sizes]
     for *cell, logs in sorted(cells, key=lambda c: -c[3] * c[4]):
@@ -179,8 +217,8 @@ def tasks() -> Iterator[Task]:
 
 
 def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
-    """What the criteria of D111 and D112 ask of a cell and whether its counts meet it."""
-    part, kind, _, users, rounds, _ = task
+    """What the criteria of D111, D112 and D114 ask of a cell and whether its counts meet it."""
+    part, kind, other, users, rounds, _ = task
     logs = next(n for u, m, n in SIZES[part] if (u, m) == (users, rounds))
     out, most = [], logs // 40
     if part == 1 and HIDDEN[kind // 2][0] == 0.01:
@@ -189,6 +227,12 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
     handful = part == 1 and HIDDEN[kind // 2][1] != "normal"
     if handful or (part == 3 and (users < 5_000 or kind == 0)):
         out.append(("D112", f"wrong <= {most}", count["log D112 wrong"] <= most))
+    if part == 4:
+        out.append(("D114", f"wrong <= {most}", count["log D114 wrong"] <= most))
+    # Beside D112, where both policies are well shown
+    if (part == 2 and users >= 1_000) or (part == 4 and (kind, other, users) == (0, 0, 5_000)):
+        least = 0.95 * count["log both right"]
+        out.append(("D114", f"right >= {least:.1f}", count["log D114 right"] >= least))
     if part != 2:
         return out
     if users >= 1_000:
@@ -207,6 +251,8 @@ def title(task: Task) -> str:
     if part == 1:
         epsilon, reward = HIDDEN[kind // 2]
         name = f"hidden, {SIDES[kind % 2]}, epsilon {epsilon}, {DRAWS[other]}, rewards {reward}"
+    elif part == 4:
+        name = f"{FAMILIES[other]}, amounts, tail {list(TAILS)[kind]}"
     else:
         name = f"{FAMILIES[other]}, rewards {list(WELL if part == 2 else FEW)[kind]}"
     return f"({part}) {name}, {users:,} users x {rounds}"
@@ -220,8 +266,8 @@ def main() -> None:
         for task, marks in pool.map(run, tasks(), chunksize=16):
             totals.setdefault((*task[:5], 0), Counter()).update(["logs", *marks])
     print("counts: wrong / right / cannot_tell / unreadable under each rule; further: a direction")
-    print("that D111 leaves and D112 takes")
-    results: dict[str, list[bool]] = {"D111": [], "D112": []}
+    print("that D111 leaves and D112 takes; large: one that both leave and D114 takes")
+    results: dict[str, list[bool]] = {"D111": [], "D112": [], "D114": []}
     for cell in sorted(totals):
         count, checks = totals[cell], asked(cell, totals[cell])
         for decision, _, met in checks:
@@ -232,7 +278,8 @@ def main() -> None:
         )
         stopped = f", {count['stopped']} stopped" * (count["stopped"] > 0)
         print(
-            f"{title(cell)}, {count['logs']} logs{stopped} | {rules}; further {count['further']} | "
+            f"{title(cell)}, {count['logs']} logs{stopped} | {rules}; further {count['further']}, "
+            f"large {count['large']} | "
             f"{said or 'reported'}"
         )
     for decision, met_ in results.items():
