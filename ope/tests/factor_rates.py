@@ -13,7 +13,7 @@ weight above 1 comes out with right probabilities, and whether the two checks ar
    judged with ``segment`` and without ``propensity_target``
 
 Every log is judged by four rules on the same resamples: that of version 0.3.0, the same with
-D109's change, with D110's too, and the package's, which has those of D111 to D117 too. The
+D109's change, with D110's too, and the package's, which has those of D111, D112 and D114 too. The
 checks of D109 and D110 are read from their own rules. The bound of D105 is computed here.
 """
 

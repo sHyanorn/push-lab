@@ -4,7 +4,7 @@ as its ``reason`` says.
 ``python ope/tests/longer_rates.py`` prints a line for each cell, committed as ``longer_rates.txt``.
 It takes about 4 minutes on 4 cores. Every probability is right, and a world and a pair of policies
 are drawn for each log, as in ``direction_rates``. Of each log that the counts of D111, D112 and
-D117 stop, the script reads the number in "about 5 times as much log" and makes the log longer,
+D114 stop, the script reads the number in "about 5 times as much log" and makes the log longer,
 with more users of the same world. The number is right within a factor of two when a log half that
 long still lacks something and one twice as long does not, for the side of 0 on which the difference
 intervals of the first log lie. Where a few large rewards stop the direction the reason says "at

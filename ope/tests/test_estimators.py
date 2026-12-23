@@ -1,6 +1,5 @@
 from dataclasses import replace
 from itertools import product
-from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -865,59 +864,8 @@ def test_a_few_large_rewards_give_no_direction_against_the_policy_shown_less() -
                 assert out["reason"] == (
                     f"{_leans(-1 if verdict == 'target_worse' else 1)}It takes at least 1.1 times "
                     "as much log, and often far more. Now its rewards count by size as about 18 "
-                    "equal ones, where 20 would do"
+                    "equal ones, where 20 are needed"
                 )
-
-
-def _tail(bought: int, others: int, sigma: float) -> est.Logged:
-    """8,000 users with one round each, 1,600 of whom got the target's action, at a propensity of
-    0.2. ``bought`` of them and ``others`` of the rest paid amounts at even quantiles of a lognormal
-    distribution with this ``sigma``."""
-    normal = NormalDist(3, sigma)
-    reward = np.zeros(8_000)
-    for start, n in ((0, bought), (1_600, others)):
-        reward[start : start + n] = [np.exp(normal.inv_cdf((i + 0.5) / n)) for i in range(n)]
-    sent = np.arange(8_000) < 1_600
-    target, current = np.where(sent, 5.0, 0.0), np.where(sent, 0.0, 1.25)
-    return est.Logged(reward, target, None, None, np.arange(8_000), current_weight=current)
-
-
-@pytest.mark.parametrize(
-    ("logged", "far", "own", "verdict"),
-    [
-        # Both numbers do, though the rewards count by size as 12 of the 20 of D114
-        (_tail(50, 360, 1.4), 2.20, 12.6, "target_worse"),
-        # The target's own rewards are too few
-        (_tail(42, 420, 1.4), 3.46, 10.9, "cannot_tell"),
-        # The amounts vary too much for the difference
-        (_tail(36, 240, 1.2), 1.92, 12.5, "cannot_tell"),
-    ],
-)
-def test_the_spread_of_all_rewards_and_the_losers_own_can_give_a_direction(
-    logged: est.Logged, far: float, own: float, verdict: str
-) -> None:
-    assert logged.current_weight is not None
-    apart, reward = logged.weight - logged.current_weight, logged.reward
-    square = (reward[reward > 0] ** 2).mean() * (apart[reward > 0] ** 2).sum()
-    assert -(apart * reward).sum() / np.sqrt(square) == pytest.approx(far, abs=0.005)
-    assert est.effective_size(reward[:1_600]) == pytest.approx(own, abs=0.05)
-    assert _equal(logged) < 20
-    for x, side in ((logged, -1), (_swapped(logged), 1)):
-        out: Any = est.evaluate(x)
-        for name in ("IPS", "SNIPS"):
-            difference = out["estimates"][name]["difference"]
-            assert side * difference["ci_low"] > 0 or side * difference["ci_high"] > 0
-        better = {"target_worse": "target_better"}.get(verdict, verdict)
-        assert out["verdict"] == (verdict if side < 0 else better)
-        assert ("reason" in out) is (verdict == "cannot_tell")
-
-
-def test_rounds_of_a_user_with_rewards_in_each_count_together_for_the_loser() -> None:
-    # The same rewards from half as many users: the target's own count as 7 and not as 13
-    logged = _tail(50, 420, 1.4)
-    assert est.evaluate(logged)["verdict"] == "target_worse"
-    out: Any = est.evaluate(replace(logged, cluster=np.arange(8_000) // 2))
-    assert out["verdict"] == "cannot_tell" and list(out["lacks"]) == ["rewards_by_size"]
 
 
 def test_the_reason_names_the_count_furthest_from_enough_and_lacks_gives_all() -> None:
@@ -931,7 +879,7 @@ def test_the_reason_names_the_count_furthest_from_enough_and_lacks_gives_all() -
     assert equal < 4
     assert out["reason"] == (
         f"{_leans(-1)}It takes at least {20 / equal:.0f} times as much log, and often far more. "
-        f"Now its rewards count by size as about {equal:.0f} equal ones, where 20 would do"
+        f"Now its rewards count by size as about {equal:.0f} equal ones, where 20 are needed"
     )
     assert out["lacks"] == {
         "rewards": {"count": pytest.approx(4.8), "needed": 20},

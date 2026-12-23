@@ -30,11 +30,8 @@ FEW_EFFECTIVE = 50
 # Below this effective number of rounds in which the two policies differ and the reward is not the
 # most common one, or below ``FEW_EFFECTIVE`` whatever the reward, the log gives no direction (D111,
 # D112). Rewards that count as fewer equal ones than this give none against the policy that fewer
-# rounds show (D114), unless its own count as ``FEW_OWN`` and the difference is ``NORMAL`` errors
-# when the rewards of both policies vary as those of the whole log (D117)
+# rounds show (D114)
 FEW_REWARDED = 20
-FEW_OWN = 12
-NORMAL = 1.96
 # A mean weight further than this many standard errors and further than ``ROUNDING`` from 1, on the
 # log or in a segment of ``FEW_CLUSTERS`` or more, carries a warning (D105)
 ERRORS = 5
@@ -195,11 +192,11 @@ class Logged:
 
     def weights(self, usual: float) -> FloatArray:
         """The sum of the weights, the sum of their squares in units of ``scale`` of the largest
-        squared, and the largest, a row for the target and, with a current policy, one for it. Nine
+        squared, and the largest, a row for the target and, with a current policy, one for it. Seven
         more rows then hold the same of how far the target's weight lies above the current policy's,
         how far below it, how far from it where the reward is not ``usual``, that times the distance
-        of the reward from ``usual``, 1 where the reward is not ``usual``, its distance, 1 where
-        such a reward is below 0, and the first two rows times the distance."""
+        of the reward from ``usual``, 1 where the reward is not ``usual``, its distance, and 1
+        where such a reward is below 0."""
         rows = [self.weight]
         if self.current_weight is not None:
             apart = self.weight - self.current_weight
@@ -209,7 +206,7 @@ class Logged:
             with np.errstate(over="ignore", invalid="ignore"):
                 away = np.abs(self.reward - usual)
                 rows += [np.abs(apart) * other, np.abs(apart) * away, other, away]
-                rows += [other * (self.reward < 0), rows[2] * away, rows[3] * away]
+            rows.append(other * (self.reward < 0))
         with np.errstate(over="ignore", invalid="ignore"):
             return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
 
@@ -453,28 +450,6 @@ def _reward_apart(data: Clusters, current: Clusters) -> FloatArray:
     return out
 
 
-def _large_rewards(data: Clusters, current: Clusters, side: int) -> tuple[float, float]:
-    """``_equal_rewards`` and how many times as long the log would have to be so that a few large
-    rewards do not turn a direction against the policy that fewer rounds show (METHODS 14.1), the
-    target where ``side`` is -1; 0 where they do not turn it now."""
-    equal = _equal_rewards(data, current)
-    assert data.apart is not None
-    if equal >= FEW_REWARDED:
-        return equal, 0.0
-    _, _, other, sizes, count, away, _, *own = data.apart
-    unit, size = float(scale(sizes[2])), float(scale(away[2]))
-    difference = _reward_apart(data, current) / unit
-    # How many times the variance of independent rounds the rewards of a user have together
-    effect = max(1.0, float((difference**2).sum()) / float(sizes[1]))
-    # The variance of the difference when the rewards of both policies vary as those of the log
-    variance = effect * float(other[1]) * float(away[1]) / float(count[0])
-    error = math.sqrt(variance) * float(scale(other[2])) * (size / unit)
-    far = abs(float(difference.sum())) / error
-    shown = _effective_size(*own[0 if side < 0 else 1]) / effect
-    longer = max((NORMAL / far) ** 2, FEW_OWN / shown) if far > 0 and shown > 0 else math.inf
-    return equal, 0.0 if longer <= 1 else min(longer, FEW_REWARDED / equal)
-
-
 def _lacks(
     data: Clusters, current: Clusters, side: int
 ) -> tuple[str, dict[str, dict[str, float]]] | None:
@@ -484,26 +459,27 @@ def _lacks(
     else 0."""
     size, rewarded = _apart(data, current)
     assert data.apart is not None
-    above, below, other, _, count, _, lost, *_ = data.apart
+    above, below, other, _, count, _, lost = data.apart
     # A few rewards on large weights can count as more than there are; the text names no more
     named = min(rewarded, _effective_size(*other))
     # A log without the largest rewards understates the policy that fewer rounds show
     against = side * (_effective_size(*below) - _effective_size(*above)) < 0 and named > 0
-    equal, longer = _large_rewards(data, current, side) if against else (math.inf, 0.0)
+    equal = _equal_rewards(data, current) if against else math.inf
     # Each count, the number needed and how many times as much log would reach it
     found = {}
     if size < FEW_EFFECTIVE:
         found["pushes"] = size, FEW_EFFECTIVE, FEW_EFFECTIVE / max(size, 1e-9)
     if rewarded < FEW_REWARDED:
         found["rewards"] = named, FEW_REWARDED, FEW_REWARDED / max(named, 1e-9)
-    if longer:
-        found["rewards_by_size"] = equal, FEW_REWARDED, longer
+    large = equal < FEW_REWARDED
+    if large:
+        found["rewards_by_size"] = equal, FEW_REWARDED, FEW_REWARDED / equal
     if not found:
         return None
     lacks = {name: {"count": x, "needed": needed} for name, (x, needed, _) in found.items()}
     leans = {1: "target_better", -1: "target_worse", 0: "neither side"}[side]
     # Rewards below 0 that are most of the rewards hide the others, as costs taken off them do
-    hidden = longer > 0 and bool(lost[0] > count[0] / 2)
+    hidden = large and bool(lost[0] > count[0] / 2)
     rounds = float(data.sums[:, 0].sum())
     if hidden and data.usual < 0 and rounds - count[0] >= rounds / 20:
         return (
@@ -517,11 +493,11 @@ def _lacks(
         "pushes": "it holds about {} pushes in which the two policies differ, where {} are needed",
         "rewards": f"it holds about {{}} rewards other than {data.usual:g} where the two policies "
         "differ, and {} are needed",
-        "rewards_by_size": "its rewards count by size as about {} equal ones, where {} would do",
+        "rewards_by_size": "its rewards count by size as about {} equal ones, where {} are needed",
     }[worst].format(f"{min(x, needed - 1):.0f}", needed)
     return (
         f"too little log for a verdict; it leans to {leans}. "
-        f"{_step(times, size < FEW_EFFECTIVE, longer > 0)}. Now {now}"
+        f"{_step(times, size < FEW_EFFECTIVE, large)}. Now {now}"
         f"{_least_shown(data) if worst == 'pushes' else ''}"
         + ". If reward holds the cost of the pushes, take it out and put it into cost"
         * hidden
