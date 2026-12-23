@@ -46,7 +46,7 @@ SAME = 1e-6
 LEAST = 1e-200
 # The columns of ``Logged.terms`` as errors name them, for the target and the current policy
 TERMS = ("rounds", "reward", "weight", "q_target", "q_logged")
-CURRENT_TERMS = ("rounds", "reward", "current_weight", "q_current", "q_logged", "rounds")
+CURRENT_TERMS = ("rounds", "reward", "current_weight", "q_current", "q_logged", "rounds", "cost")
 
 
 @dataclass(frozen=True)
@@ -64,10 +64,12 @@ class Logged:
     over the largest weight. ``propensity_target``, for a target that picks one action, is the
     probability with which the logging policy would have picked that action in the round, whatever
     it logged; the error of the target's mean weight then uses it in place of the lowest value.
+    ``cost`` is what each round cost, known when it was sent: the estimates are then of the reward
+    less the cost, and the rewards are counted by ``reward`` alone (D116).
     Every array given has one dimension and the length of ``reward``, every one but ``cluster`` and
-    ``segment`` holds finite numbers, kept as float64, the weights are 0 or more, the propensities
-    in (0, 1] and ``propensity_target`` in [0, 1] and one over ``weight`` where that is above 0;
-    otherwise the constructor stops with an error that names the field.
+    ``segment`` holds finite numbers, kept as float64, the weights and costs are 0 or more, the
+    propensities in (0, 1] and ``propensity_target`` in [0, 1] and one over ``weight`` where that is
+    above 0; otherwise the constructor stops with an error that names the field.
     Arrays are read by position, so a pandas Series is read in its order whatever its index; a list
     stops it with a TypeError."""
 
@@ -81,6 +83,7 @@ class Logged:
     segment: npt.NDArray[np.generic] | None = None
     propensity: FloatArray | None = None
     propensity_target: FloatArray | None = None
+    cost: FloatArray | None = None
 
     def __post_init__(self) -> None:
         if (self.q_logged is None) != (self.q_target is None):
@@ -112,7 +115,7 @@ class Logged:
                 )
             if name not in ("cluster", "segment"):
                 _refuse(name, values, ~np.isfinite(values), "finite numbers")
-            if name.endswith("weight"):
+            if name.endswith("weight") or name == "cost":
                 _refuse(name, values, values < 0, "0 or more")
             if name == "propensity":
                 _refuse(name, values, (values <= 0) | (values > 1), "(0, 1]")
@@ -126,13 +129,18 @@ class Logged:
         """The current policy on the same rounds, or None without one."""
         if self.current_weight is None:
             return None
-        return Logged(self.reward, self.current_weight, self.q_logged, self.q_current, self.cluster)
+        return Logged(self.gain(), self.current_weight, self.q_logged, self.q_current, self.cluster)
+
+    def gain(self) -> FloatArray:
+        """The reward of each round less its cost."""
+        return self.reward if self.cost is None else self.reward - self.cost
 
     def terms(self) -> FloatArray:
         """Per round the terms that ``clusters`` adds up: [1, w r, w, q_target,
         w (r - q_logged)], the last two NaN without an outcome model, and, with a current
-        policy, the same five for it and 1 where the two policies' weights differ."""
-        w, r = self.weight, self.reward
+        policy, the same five for it, 1 where the two policies' weights differ and, with
+        ``cost``, the cost times the distance of the two weights. r is the reward less the cost."""
+        w, r = self.weight, self.gain()
         # Products too large for a float are refused by ``Clusters.of``
         with np.errstate(over="ignore", invalid="ignore"):
             if self.q_logged is None or self.q_target is None:
@@ -143,6 +151,8 @@ class Logged:
         policy = self.current()
         if policy is not None:
             out += [*policy.terms().T, (w != policy.weight).astype(np.float64)]
+            if self.cost is not None:
+                out.append((w - policy.weight) * self.cost)
         # A row to a term, so that each term lies in one block of memory
         return np.array(out).T
 
@@ -182,10 +192,11 @@ class Logged:
 
     def weights(self, usual: float) -> FloatArray:
         """The sum of the weights, the sum of their squares in units of ``scale`` of the largest
-        squared, and the largest, a row for the target and, with a current policy, one for it. Six
+        squared, and the largest, a row for the target and, with a current policy, one for it. Seven
         more rows then hold the same of how far the target's weight lies above the current policy's,
         how far below it, how far from it where the reward is not ``usual``, that times the distance
-        of the reward from ``usual``, 1 where the reward is not ``usual``, and its distance."""
+        of the reward from ``usual``, 1 where the reward is not ``usual``, its distance, and 1 where
+        such a reward is below 0."""
         rows = [self.weight]
         if self.current_weight is not None:
             apart = self.weight - self.current_weight
@@ -195,6 +206,7 @@ class Logged:
             with np.errstate(over="ignore", invalid="ignore"):
                 away = np.abs(self.reward - usual)
                 rows += [np.abs(apart) * other, np.abs(apart) * away, other, away]
+            rows.append(other * (self.reward < 0))
         with np.errstate(over="ignore", invalid="ignore"):
             return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
 
@@ -278,8 +290,8 @@ class Clusters:
     labels, a row to a cluster with the sums of ``Logged.mean_terms`` over its rounds there.
     ``known`` is ``Logged.known`` summed per cluster. ``propensity_target``, the last column of
     both, is the smallest of the cluster's rounds. ``apart`` holds the rows of ``Logged.weights`` on
-    the distance of the two policies' weights and on the rewards, and ``usual`` the most common
-    reward."""
+    the distance of the two policies' weights and on the rewards, ``usual`` the most common reward
+    and ``cost``, for a log with costs, the last of ``Logged.terms``."""
 
     sums: FloatArray
     weight_sum: float
@@ -292,6 +304,7 @@ class Clusters:
     known: FloatArray | None = None
     apart: FloatArray | None = None
     usual: float = 0.0
+    cost: FloatArray | None = None
 
     @classmethod
     def of(
@@ -310,7 +323,7 @@ class Clusters:
         # A resample adds up at most len(totals) sums of a column; a quarter of the largest
         # float leaves room for the estimates, their differences and their intervals
         limit = sys.float_info.max / (4 * len(totals))
-        names = TERMS if totals.shape[1] == 5 else TERMS + CURRENT_TERMS
+        names = (TERMS + CURRENT_TERMS)[: totals.shape[1]]
         for name, column in zip(names, totals.T, strict=True):
             # Without an outcome model its columns are NaN in every cluster
             found = float(np.abs(column).max())
@@ -333,7 +346,10 @@ class Clusters:
         if totals.shape[1] == 5:
             return target
         differ = int((totals[:, 10] > 0).sum())
-        return replace(target, current=policy(1), differ=differ, apart=weights[2:], usual=usual)
+        cost = totals[:, 11] if totals.shape[1] > 11 else None
+        return replace(
+            target, current=policy(1), differ=differ, apart=weights[2:], usual=usual, cost=cost
+        )
 
 
 def from_sums(totals: FloatArray) -> FloatArray:
@@ -430,12 +446,14 @@ def _equal_rewards(data: Clusters, current: Clusters) -> float:
     are those that a log is most likely still to lack, so the number is lowered once more by the
     share of the log's rewards that count."""
     assert data.apart is not None
-    *_, sizes, other, away = data.apart
+    sizes, other, away = data.apart[3:6]
     share = _effective_size(*away) / float(other[0])
     if share > 1 - 1e-9:
         return math.inf
     unit = float(scale(sizes[2]))
     difference = data.sums[:, 1] - current.sums[:, 1]
+    if data.cost is not None:
+        difference = difference + data.cost
     difference = difference - data.usual * (data.sums[:, 2] - current.sums[:, 2])
     # At least what the rounds of a cluster give together, since they can depend on each other
     squares = max(float(sizes[1]), float(((difference / unit) ** 2).sum()))

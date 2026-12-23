@@ -235,6 +235,27 @@ def test_the_propensity_of_the_targets_action_is_read_by_chunk_and_row_by_row(
     _assert_same(logs.read_logs(path), found)
 
 
+def test_the_costs_are_read_by_chunk_and_row_by_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "ROWS", 7)
+    rows, logged = _rounds(600, current=True, users=120)
+    cost = np.random.default_rng(1).uniform(0, 0.1, 600)
+    path = _write(
+        tmp_path / "logs.csv",
+        [*HEADER, "cost", *logs.CURRENT],
+        [[*row[:6], repr(c), *row[6:]] for row, c in zip(rows, cost.tolist(), strict=True)],
+    )
+    found, clusters = logs.read_logs(path), replace(logged, cost=cost).clusters()
+    assert found.cost is not None and clusters.cost is not None and found.usual == 0
+    assert found.apart is not None and clusters.apart is not None
+    np.testing.assert_allclose(found.cost, clusters.cost, rtol=1e-12)
+    np.testing.assert_allclose(found.sums, clusters.sums, rtol=1e-12)
+    np.testing.assert_allclose(found.apart, clusters.apart, rtol=1e-12)
+    monkeypatch.setattr(logs, "_chunks", logs._rounds)
+    _assert_same(logs.read_logs(path), found)
+
+
 def test_blanks_around_a_label_are_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Two labels, and two ids, that differ in a blank stay apart in both ways to read a file
     rows = [[c, *GOOD[1:], s] for c, s in (("u", "vip"), ("u ", " vip"), ("v", "vip "))]
@@ -412,6 +433,7 @@ def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
 SEGMENT = [*HEADER, "segment"]
 KNOWN = [*HEADER, "propensity_target"]
+COST = [*HEADER, "cost"]
 FILL = "; fill it in or leave the round out"
 # Many logs leave the reward empty where there was none
 FILL_REWARD = (
@@ -471,6 +493,13 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
             "^line 3, target_prob: expected 0 or 1, since propensity_target is for a target that "
             "always picks one action, found 0.6$",
         ),
+        (COST, [*GOOD, ""], "^line 3, cost: .* empty field; write 0 where the push cost nothing$"),
+        (
+            COST,
+            [*GOOD, "-0.02"],
+            "^line 3, cost: expected 0 or more, found -0.02; write what the push cost, and the "
+            "command takes it off the reward$",
+        ),
     ],
 )
 def test_read_logs_refuses_a_bad_file(
@@ -478,7 +507,7 @@ def test_read_logs_refuses_a_bad_file(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         # The propensity of the target's action may differ in the seventh digit
-        last = {"segment": ["new"], "propensity_target": ["0.5000001"]}
+        last = {"segment": ["new"], "propensity_target": ["0.5000001"], "cost": ["0"]}
         good = [*GOOD, *last.get(header[-1], [])]
         logs.read_logs(_write(tmp_path / "logs.csv", header, [good, row]))
 
@@ -807,9 +836,8 @@ def test_the_help_names_every_column_and_the_usage(capsys: pytest.CaptureFixture
         logs.main(["--help"])
     assert stop.value.code == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert all(
-        c in out for c in (*logs.COLUMNS, *logs.MODEL, *logs.CURRENT, logs.SEGMENT, logs.KNOWN)
-    )
+    optional = (*logs.MODEL, *logs.CURRENT, logs.SEGMENT, logs.KNOWN, f"With {logs.COST}")
+    assert all(c in out for c in (*logs.COLUMNS, *optional))
     assert all(v in out for v in ("target_better", "target_worse", "cannot_tell", "unreadable"))
     assert "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md" in out
 
