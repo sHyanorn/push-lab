@@ -1,9 +1,10 @@
-"""The runs of D111, D112 and D114: how often the verdict names the wrong policy where the log
+"""The runs of D111, D112, D114 and D115: how often the verdict names the wrong policy where the log
 hardly shows one of the two, or holds a handful of rewards or a few large ones, how many right
-verdicts the three rules cost where it shows both, and whether the three checks are met.
+verdicts the three rules cost where it shows both, and whether the checks are met.
 
 ``python ope/tests/direction_rates.py`` prints a line for each cell, committed as
-``direction_rates.txt``. It takes about 40 minutes on 4 cores. Every probability is right, a world
+``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 50
+minutes on 4 cores. Every probability is right, a world
 and a pair of policies are drawn for each log, and a user has 5 pushes on average. The parts:
 
 1. one policy hardly shown (``hidden``): the sender picks any template at random with probability
@@ -16,6 +17,9 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
    random with 0.1 (``greedy``)
 4. a few large rewards: the worlds of part 3 with amounts in 0.5% to 3% of the pushes, whose sizes
    have the tails in ``TAILS``
+5. rewards less the cost of a push, ``COSTS``: the worlds of part 3 with amounts in 0.1% to 0.5% of
+   the pushes
+6. one policy hardly shown in two segments and well in the others (``partly``)
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
 resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, and by
@@ -23,9 +27,11 @@ that with D114 too, which is the package's.
 """
 
 import os
+import sys
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -50,12 +56,18 @@ FEW = {
 FAMILIES = ("softmax", "greedy")
 # The amounts of part 4: lognormal with this sigma or, for "Pareto", with a tail index of 1.5
 TAILS = {"0.8": 0.8, "1.2": 1.2, "1.6": 1.6, "2": 2.0, "2.5": 2.5, "Pareto": 1.5}
+# The most that a push costs in part 5, as a share of the mean amount: a template costs half of this
+# to all of it, and the amounts are lognormal with a sigma of ``SPREAD``
+COSTS = {"0.1%": 0.001, "1%": 0.01}
+SPREAD = 0.7
 # The users of a cell, the rounds of a user and the logs, by part
 SIZES = {
     1: ((100, 5, 2_000), (200, 5, 2_000), (500, 5, 2_000), (1_000, 5, 2_000), (2_000, 5, 2_000)),
     2: ((200, 5, 2_000), (1_000, 5, 2_000), (6_000, 5, 400), (6_000, 20, 400)),
     3: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 1_000)),
     4: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 2_000), (20_000, 5, 400)),
+    5: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 2_000)),
+    6: ((1_000, 5, 2_000), (3_000, 5, 2_000)),
 }
 RULES = ("before", "D111", "D112", "both", "D114")
 # The first number of every seed; another one tries the script
@@ -113,6 +125,24 @@ def greedy(rng: np.random.Generator, reward: tuple[float, float]) -> World:
     return World(share, np.log(sender), sender, rate, pair[side], pair[1 - side])
 
 
+def partly(rng: np.random.Generator) -> World:
+    """3 to 12 segments and 3 to 7 templates. One policy sends each segment one template, which is
+    not the one that the sender sends most there. In two segments the sender picks at random with
+    0.01 and else its own, and that template is the one they open most; in the others the sender is
+    a softmax."""
+    segments, templates = int(rng.integers(3, 13)), int(rng.integers(3, 8))
+    rate = rates(rng, WELL["medium"], (segments, templates))
+    sender = factor_rates.softmax(rng.normal(size=rate.shape))
+    own = sender.argmax(axis=1)
+    sent = (own + rng.integers(1, templates, segments)) % templates
+    sent[:2] = rate[:2].argmax(axis=1)
+    own[:2] = (sent[:2] + rng.integers(1, templates, 2)) % templates
+    sender[:2] = explore(0.01, own[:2], templates)
+    pair = [np.eye(templates)[sent], policies(rng, sender, own)]
+    side, share = int(rng.integers(0, 2)), rng.dirichlet(np.full(segments, 2.0))
+    return World(share, np.log(sender), sender, rate, pair[side], pair[1 - side])
+
+
 def amounts(rng: np.random.Generator, tail: str, size: int) -> est.FloatArray:
     """The size of each purchase, with a median of about 20 and one of ``TAILS``."""
     if tail == "Pareto":
@@ -123,27 +153,36 @@ def amounts(rng: np.random.Generator, tail: str, size: int) -> est.FloatArray:
 
 
 def drawn(task: Task) -> tuple[est.Logged, bool]:
-    """The log of a task and whether the target is better. A quarter of the logs of parts 2 to 4
+    """The log of a task and whether the target is better. A quarter of the logs of parts 2 to 6
     keep one draw per user."""
     part, kind, other, users, rounds, r = task
     rng, kept = np.random.default_rng([SEED, *task]), r % 4 == 3
     if part == 1:
         (epsilon, reward), kept = HIDDEN[kind // 2], bool(other)
         w = hidden(rng, epsilon, kind % 2)
+    elif part == 6:
+        reward, w = "medium", partly(rng)
     else:
-        kinds = WELL if part == 2 else FEW
-        reward, mean = ("tail", FEW["amounts"]) if part == 4 else list(kinds.items())[kind]
+        few = {4: "amounts", 5: "0.1% to 0.5%"}.get(part)
+        kinds = {few: FEW[few]} if few else WELL if part == 2 else FEW
+        reward, mean = list(kinds.items())[0 if few else kind]
         # ``world`` takes the range of the mean reward by its name
         factor_rates.REWARDS[reward] = mean
         w = greedy(rng, mean) if other else factor_rates.world(rng, reward)
     user, x, a, value = factor_rates.draw(rng, w, users, rounds, kept)
-    if reward == "amounts":
-        value = value * np.exp(rng.normal(3.0, 0.8, len(a))).round(2)
-    elif reward == "tail":
+    if part == 4:
         value = value * amounts(rng, list(TAILS)[kind], len(a))
+    elif reward == "amounts":
+        value = value * np.exp(rng.normal(3.0, 0.8, len(a))).round(2)
     elif reward == "normal":
         value = value + rng.normal(size=len(a))
     weight, current, p = factor_rates.written(rng, w, x, a, "none", 0.0)
+    if part == 5:
+        amount = np.exp(3.0 + SPREAD**2 / 2)
+        cost = amount * list(COSTS.values())[kind] * rng.uniform(0.5, 1.0, w.rate.shape[1])
+        value = value * np.exp(rng.normal(3.0, SPREAD, len(a))).round(2) - cost[a]
+        # The value of a push, for the policy that is the better one
+        w = replace(w, rate=w.rate * amount - cost)
     return est.Logged(value, weight, None, None, user, current, segment=x, propensity=p), w.better()
 
 
@@ -203,21 +242,23 @@ def run(task: Task) -> tuple[Task, list[str]]:
         return task, ["stopped"]
 
 
-def tasks() -> Iterator[Task]:
-    """Every log of every part, the largest first."""
+def tasks(parts: list[int]) -> Iterator[Task]:
+    """Every log of ``parts``, the largest first."""
     kinds = {
         1: [(k, kept) for k in range(2 * len(HIDDEN)) for kept in (0, 1)],
         2: [(k, 0) for k in range(len(WELL))],
         3: [(k, family) for k in range(len(FEW)) for family in (0, 1)],
         4: [(k, family) for k in range(len(TAILS)) for family in (0, 1)],
+        5: [(k, family) for k in range(len(COSTS)) for family in (0, 1)],
+        6: [(0, 0)],
     }
-    cells = [(p, *k, *size) for p, sizes in SIZES.items() for k in kinds[p] for size in sizes]
+    cells = [(p, *k, *size) for p in parts for k in kinds[p] for size in SIZES[p]]
     for *cell, logs in sorted(cells, key=lambda c: -c[3] * c[4]):
         yield from ((*cell, r) for r in range(logs))  # type: ignore[misc]
 
 
 def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
-    """What the criteria of D111, D112 and D114 ask of a cell and whether its counts meet it."""
+    """What the criteria of D111 to D115 ask of a cell and whether its counts meet it."""
     part, kind, other, users, rounds, _ = task
     logs = next(n for u, m, n in SIZES[part] if (u, m) == (users, rounds))
     out, most = [], logs // 40
@@ -229,6 +270,8 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
         out.append(("D112", f"wrong <= {most}", count["log D112 wrong"] <= most))
     if part == 4:
         out.append(("D114", f"wrong <= {most}", count["log D114 wrong"] <= most))
+    if part == 5:
+        out.append(("D115", f"wrong <= {most}", count["log D114 wrong"] <= most))
     # Beside D112, where both policies are well shown
     if (part == 2 and users >= 1_000) or (part == 4 and (kind, other, users) == (0, 0, 5_000)):
         least = 0.95 * count["log both right"]
@@ -253,6 +296,10 @@ def title(task: Task) -> str:
         name = f"hidden, {SIDES[kind % 2]}, epsilon {epsilon}, {DRAWS[other]}, rewards {reward}"
     elif part == 4:
         name = f"{FAMILIES[other]}, amounts, tail {list(TAILS)[kind]}"
+    elif part == 5:
+        name = f"{FAMILIES[other]}, amounts less a cost of up to {list(COSTS)[kind]}"
+    elif part == 6:
+        name = "one policy hardly shown in two segments, all segments differ"
     else:
         name = f"{FAMILIES[other]}, rewards {list(WELL if part == 2 else FEW)[kind]}"
     return f"({part}) {name}, {users:,} users x {rounds}"
@@ -261,13 +308,14 @@ def title(task: Task) -> str:
 def main() -> None:
     # One thread to a worker, read by the numpy that each worker imports
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    parts = [int(part) for part in sys.argv[1:]] or list(SIZES)
     totals: dict[Task, Counter[str]] = {}
     with ProcessPoolExecutor(WORKERS) as pool:
-        for task, marks in pool.map(run, tasks(), chunksize=16):
+        for task, marks in pool.map(run, tasks(parts), chunksize=16):
             totals.setdefault((*task[:5], 0), Counter()).update(["logs", *marks])
     print("counts: wrong / right / cannot_tell / unreadable under each rule; further: a direction")
     print("that D111 leaves and D112 takes; large: one that both leave and D114 takes")
-    results: dict[str, list[bool]] = {"D111": [], "D112": [], "D114": []}
+    results: dict[str, list[bool]] = {"D111": [], "D112": [], "D114": [], "D115": []}
     for cell in sorted(totals):
         count, checks = totals[cell], asked(cell, totals[cell])
         for decision, _, met in checks:
@@ -283,7 +331,8 @@ def main() -> None:
             f"{said or 'reported'}"
         )
     for decision, met_ in results.items():
-        print(f"{decision}'s check: {sum(met_)} of {len(met_)} met")
+        if met_:
+            print(f"{decision}'s check: {sum(met_)} of {len(met_)} met")
 
 
 SAID = ("wrong", "right", "cannot_tell", "unreadable")
