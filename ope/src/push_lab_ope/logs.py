@@ -12,9 +12,10 @@ rounds, the clusters and the mean weights of each segment. With ``propensity_tar
 target's mean weight by the variance of each round's own weight. Logs with fewer than two clusters
 give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies'
 weights differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR
-that do not all overlap for either policy, a mean weight of either policy that lies away from 1 on
-the log or in a segment, or a ``propensity_target`` of 0 or too high for the few clusters that
-logged the target's action add a warning, also printed to stderr. Resamples whose weights sum to 0
+that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a
+mean weight of either policy that lies away from 1 on the log or in a segment, or a
+``propensity_target`` of 0 or too high for the few clusters that logged the target's action add a
+warning, also printed to stderr. Resamples whose weights sum to 0
 leave SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an
 error.
 Any warning makes the verdict "unreadable". The weight of a round is ``target_prob / propensity``.

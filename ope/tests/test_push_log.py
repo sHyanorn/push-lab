@@ -64,6 +64,11 @@ def test_the_example_ends_at_a_verdict_with_and_without_a_model(
     )
     found = re.findall(r"^(with|without) an outcome model: (\w+)$", out, re.M)
     assert found == [("with", "target_better"), ("without", "target_better")]
+    # The differences that the verdict reads, all above 0
+    read = re.findall(
+        r"^  opens a push, (\w+): \+0\.\d{4} \(\+0\.\d{4} to \+0\.\d{4}\)$", out, re.M
+    )
+    assert read == ["IPS", "SNIPS", "DR", "IPS", "SNIPS"]
     # The same log read from a file gives the same output
     header, first = ",".join(push_log[0]), ",".join(push_log[0].values())
     assert f"    {header}\n    {first}\n" in SCRIPT.read_text("utf-8")
@@ -77,6 +82,19 @@ def test_the_example_prints_the_warnings(push_log: Log, tmp_path: Path) -> None:
     assert out.count("\n  warning: 40 clusters: intervals over fewer than 50 ") == 2
     # Segments of so few users give no warning, and their lines say so
     assert re.match(r"(\w+ users got .*, too few users to warn \(.*\)\n){3}mean weight of", out)
+
+
+def test_the_example_prints_a_difference_without_an_interval(push_log: Log, tmp_path: Path) -> None:
+    # Three users got the template of TARGET, and some resamples hold none of them
+    target = runpy.run_path(str(SCRIPT))["TARGET"]
+    got = sorted({push["user"] for push in push_log if push["template"] == target[push["segment"]]})
+    log = [
+        push
+        for push in push_log
+        if push["user"] in got[:3] or push["template"] != target[push["segment"]]
+    ]
+    out = _run(_file(tmp_path, log))
+    assert len(re.findall(r"^  opens a push, SNIPS: [+-]0\.\d{4} \(no interval\)$", out, re.M)) == 2
 
 
 def _warnings(out: str) -> list[str]:
