@@ -236,7 +236,8 @@ class Logged:
         known = None if known is None else add(None, k, idx, known, least).T
         totals = add(None, k, idx, self.terms(), False).T
         usual = self.usual()
-        return Clusters.of(totals, self.weights(usual), usual, self.lowest(), segments, known)
+        paid = None if self.cost is None else float(self.cost.sum())
+        return Clusters.of(totals, self.weights(usual), usual, self.lowest(), segments, known, paid)
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
@@ -294,7 +295,8 @@ class Clusters:
     ``known`` is ``Logged.known`` summed per cluster. ``propensity_target``, the last column of
     both, is the smallest of the cluster's rounds. ``apart`` holds the rows of ``Logged.weights`` on
     the distance of the two policies' weights and on the rewards, ``usual`` the most common reward
-    and ``cost``, for a log with costs, the last of ``Logged.terms``."""
+    and, for a log with costs, ``cost`` the last of ``Logged.terms`` and ``paid`` the sum of all
+    costs."""
 
     sums: FloatArray
     weight_sum: float
@@ -308,6 +310,7 @@ class Clusters:
     apart: FloatArray | None = None
     usual: float = 0.0
     cost: FloatArray | None = None
+    paid: float | None = None
 
     @classmethod
     def of(
@@ -318,9 +321,11 @@ class Clusters:
         lowest: float,
         segments: dict[str, FloatArray] | None,
         known: FloatArray | None,
+        paid: float | None,
     ) -> Clusters:
         """From ``Logged.terms`` summed per cluster, ``Logged.weights`` for the reward ``usual``,
-        ``Logged.lowest``, the sums per segment and ``Logged.known`` summed per cluster. A sum per
+        ``Logged.lowest``, the sums per segment, ``Logged.known`` summed per cluster and the sum of
+        the costs. A sum per
         cluster too large for the estimates to be finite numbers stops it with an error that names
         the column."""
         # A resample adds up at most len(totals) sums of a column; a quarter of the largest
@@ -345,7 +350,7 @@ class Clusters:
                 "reward: expected distances from the most common reward that add up to a finite "
                 "number, times the weights too"
             )
-        target = replace(policy(0), lowest=lowest, segments=segments, known=known)
+        target = replace(policy(0), lowest=lowest, segments=segments, known=known, paid=paid)
         if totals.shape[1] == 5:
             return target
         differ = int((totals[:, 10] > 0).sum())
@@ -747,7 +752,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     }
     clusters = len(data.sums)
     size = _effective_size(data.weight_sum, data.square_sum, data.max_weight)
-    out: dict[str, object] = {
+    out: dict[str, object] = {} if data.paid is None else {"cost_per_push": data.paid / rounds}
+    out |= {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive.
         # The verdict does not read it (D103)
         "inconclusive": bool(low[shown].max() > high[shown].min()),

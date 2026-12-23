@@ -1052,7 +1052,13 @@ def test_the_estimates_are_of_the_reward_less_the_cost() -> None:
     cost = np.random.default_rng(0).uniform(0, 0.2, len(logged.reward))
     column: Any = est.evaluate(replace(logged, cost=cost))
     taken_off: Any = est.evaluate(replace(logged, reward=logged.reward - cost))
+    # The output says how much it took off, so that costs taken off twice are seen
+    assert column.pop("cost_per_push") == pytest.approx(cost.mean())
     assert column == taken_off
+    alone: Any = est.evaluate(
+        replace(logged, cost=cost, current_weight=None, q_current=None), samples=200
+    )
+    assert alone["cost_per_push"] == pytest.approx(cost.mean())
     assert set(column["estimates"]) == set(est.ESTIMATORS)
     assert column["estimates"] != est.evaluate(logged)["estimates"]
 
