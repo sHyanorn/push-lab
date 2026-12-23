@@ -1111,7 +1111,8 @@ def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
         out: Any = est.evaluate(logged)
         # Two policies with the same weight in every round carry the warning for that too
         same = "0 clusters with different weights: difference intervals over fewer than 50 such "
-        prefix = same + "clusters can be too narrow; " if all(off) else ""
+        narrow = "clusters can be too narrow. Log more users, or compare policies that differ for "
+        prefix = f"{same}{narrow}more of them; " if all(off) else ""
         found = "; ".join(_disagree(*p, "IPS, SNIPS and DR") for p in policies)
         # A mean weight of 3 lies away from 1 too
         three = "3 on the whole log (2,500 pushes, 500 users)"

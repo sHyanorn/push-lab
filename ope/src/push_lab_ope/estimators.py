@@ -762,7 +762,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     if clusters < FEW_CLUSTERS:
         warnings.append(
             f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
-            "can be too narrow"
+            "can be too narrow. Log more users, since more pushes to the same ones hardly help"
         )
     if size < FEW_EFFECTIVE:
         warnings.append(
@@ -784,7 +784,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         if data.differ < FEW_CLUSTERS:
             warnings.append(
                 f"{data.differ} clusters with different weights: difference intervals over "
-                f"fewer than {FEW_CLUSTERS} such clusters can be too narrow"
+                f"fewer than {FEW_CLUSTERS} such clusters can be too narrow. Log more users, or "
+                "compare policies that differ for more of them"
             )
         values = _point(data.current.sums)
         d_low, d_high = np.percentile(boot - current, [2.5, 97.5], axis=0)
