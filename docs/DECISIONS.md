@@ -1361,6 +1361,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - Not read: with the sender that picks at random, a sigma of 0.8 and 5,000 users 53 of 56 right verdicts stay. In the cells of D112's (ii) with amounts the rule takes the wrong / right verdicts from 21 / 88 to 12 / 72 with 1,000 users and from 20 / 140 to 19 / 138 with 5,000 and a softmax sender, and from 10 / 29 to 8 / 28 with 5,000 and the other one. Every other count of D111 and D112 repeats, the rule changes none of them
 - The logs of D109 and D110 again with this rule in the package, 2026-12-23: their rewards are 0 and 1, and every line of `ope/tests/factor_rates.txt` repeats
+- Amended 2026-12-23: a direction that this rule takes stands all the same where the spread of the whole log's rewards and the losing policy's own ones support it (D117)
 
 ## D115 The rule of D114 on rewards less the cost of a push
 - Date: 2026-12-23, registered before any run of the check, while that of D114 runs and before its result
@@ -1396,6 +1397,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - Corrected 2026-12-23: the price in purchases was stated too high for costs of up to 1%. By the formula, with 0.3% purchases, it is about 200 times with costs of up to 0.1% and about 50 times with up to 1%
 - Part 6: with the two policies different in every segment and one hardly shown in two of them, the verdict was wrong in 28 and right in 47 of 2,000 logs with 1,000 users, and in 58 and 105 with 3,000. Before D111 44 and 82 were wrong. D111 took none and 4 of them, D112 16 and 20 and D114 none. USAGE gives these rates
+- Amended 2026-12-23: a cost has a column of its own, `cost`, and need not be added up apart (D116)
 
 ## D116 A column for the cost of a push
 - Date: 2026-12-23, registered before the column is in the package and before any run of the check
@@ -1406,6 +1408,19 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Known before, from exploration with seeds that start with 990810 and 990830 and a trial of the script with 990899. In (i) at most 8 of 1,000 logs were wrong with the column. With 5,000 users and a softmax sender it gave 26 and 59 right verdicts, and the logs without costs 27 and 33. With fewer users it gave 3 in 8,000 logs: about 0.3% of the pushes have a purchase, and D112 finds too few. There 0.4.0 gives more right verdicts with the cost in the reward, up to 38 of 1,000, since it counts the costs as rewards. In (ii) with a cost for each template and 20,000 users 57 of 60 logs were right, where 0.4.0 has none and the plain comparison 57
 - Not covered: a cost that depends on what the user does, such as a discount that is paid with a purchase. It belongs into `reward`
 - The runs: `python ope/tests/direction_rates.py`, parts 5 and 7, seeds that start with 111 and the part
+- Result, 2026-12-23, at commit 7e64d6b: all 20 comparisons are met, so the column is released in 0.5.0. In (i) the verdict was wrong in 19 of 24,000 logs with the cost in `cost`, at most 18 of 2,000 in a cell, and right in 185. Without costs it was wrong in 37 and right in 133. In (ii), logs with the right verdict of 1,000 with 2,000 users and of 200 with 20,000:
+
+| Teams | Users | 0.4.0, cost in `reward` | `cost` | Without costs | Plain |
+|---|---|---|---|---|---|
+| one cost, 30% differ, -10% | 2,000 | 69 | 172 | 173 | 340 |
+| the same | 20,000 | 179 | 179 | 179 | 182 |
+| a cost for each template, 30% differ, -10% | 2,000 | 0 | 188 | 174 | 366 |
+| the same | 20,000 | 4 | 183 | 167 | 186 |
+| a cost for each template, all differ, -20% | 2,000 | 0 | 265 | 190 | 295 |
+| the same | 20,000 | 184 | 184 | 149 | 187 |
+
+- One log with 2,000 users and a cost for each template had a wrong verdict, under 0.4.0 and without costs too
+- Where purchases are rare and the costs larger than the revenue, the column gives fewer directions than the costs in the reward. In (i) with costs of up to 1%, 5,000 users and a softmax sender, 119 right ones against 216 with D117. The column waits for 20 purchases, which could still turn what the costs say
 
 ## D117 The rule on large rewards once more, for the policy that loses money
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1430,6 +1445,20 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Other rules did less or cost more, on the logs of the exploration. A bound of 10 on $A$ left up to 3.5% wrong in a cell. The rewards of the losing policy alone by size: a bound of 20 left up to 4.6%, and one of 40 found no loss of 10% with 2,000 users. A bootstrap-t interval left up to 11%: it does not see the rewards that are missing either. One more purchase for the losing policy, half as large as the log's largest, found 18% of the losses of 10% with 2,000 users and a sigma of 1.2, where D114 finds 8% and this rule 25%
 - The purchases counted as 1 each on the same side of 0 look best in (i), at most 2.7% wrong and a fifth more right verdicts, since amounts there never depend on the template. Where the target sells fewer and larger that was wrong in up to 27% of the logs without a difference, against 0.3% under D114. $T$ alone does the same, in up to 24% against 1.4%, and $B$ is there for it
 - The runs: `python ope/tests/direction_rates.py`, parts 4, 5, 7 and 8, seeds that start with 111 and the part. Each log is judged with D114's rule and with this one. The script computes both from the rounds and stops where the package says something else
+- Result, 2026-12-23, at commit 7e64d6b: all 125 comparisons are met, so the rule is released in 0.5.0. In (i) the wrong verdicts went from 196 to 222 of 76,800 logs and the right ones from 1,725 to 1,799, in (ii) from 45 to 55 and from 536 to 600 of 24,000. It added at most 8 wrong ones of 2,000 and 2 of 400 in a cell, and no cell has more than 2%. The worlds of D114 hold few logs that it helps; ordinary teams hold many. Of 1,000 logs with 2,000 users and 200 with 20,000, wrong / right where the policies differ and every direction where they do not:
+
+| Teams, 30% differ | Users | D114 | This rule | Plain |
+|---|---|---|---|---|
+| -10%, sigma 1.2 | 2,000 | 0 / 76 | 0 / 200 | 0 / 375 |
+| -10%, sigma 1.2 | 20,000 | 0 / 183 | 0 / 183 | 0 / 185 |
+| -10%, sigma 1.6 | 2,000 | 0 / 0 | 0 / 48 | 0 / 294 |
+| -10%, sigma 1.6 | 20,000 | 0 / 68 | 0 / 127 | 0 / 138 |
+| no difference, sigma 1.2 | 2,000 | 37 | 49 | 71 |
+| no difference, sigma 1.6 | 2,000 | 8 | 15 | 51 |
+
+- What it costs, of 500 logs with 2,000 users where the target sells fewer and larger and is 10% better: wrong in 2 to 9 with 0.7 purchases for one and in 1 to 5 with 0.4, against 0 to 2 and 0 to 4 under D114 and 5 to 32 and 15 to 99 of the plain comparison. Without a difference `target_worse` or `target_better` came in up to 31, against 13 and 46
+- With 2,000 users the verdict still finds about half of the losses that the plain comparison finds, and with a long tail a sixth. That is the price of fewer wrong ones where the policies are equal
+- Every count of the parts of D111, D112, D114 and D115 repeats
 
 ## D118 What `cannot_tell` says
 - Date: 2026-12-23, registered before the texts are in the package and before any run of the check
