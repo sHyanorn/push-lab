@@ -1528,3 +1528,12 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | 2 | 20,000 | 1,000 | 2 / 18 | 17 / 121 | 28 / 171 |
 
 - The lines of this run stand in `direction_rates.txt` behind those of D117's, where a run of all parts prints them
+
+## D121 The rule of D117 where two policies earn the same
+- Date: 2026-12-23, registered after the result of D120 and before any run of this check
+- Why: D120 left policies that earn exactly the same without a limit and only reported them. There every direction is wrong. The PM set the limit below at 20:46 UTC, before D120's result was read, and it reached this session after it. D120's run holds no such log, so the check needs a run of its own. No log of it has been read
+- The rule stays that of D117. If a comparison fails it is taken out before 0.5.0, D114's stands alone, and no other rule is tried
+- The logs: ordinary teams of D116 whose policies differ for 30% of the users. The target sells 0.7 or 0.4 purchases for one of the current policy's, all larger or by a longer tail, and earns exactly as much. Amounts with a sigma of 0.8, 1.2, 1.6 and 2, 2,000 users with 2,000 logs a cell and 20,000 with 1,000: 32 cells
+- Criterion, read from the package's rules together, with the contexts as `segment`. With a sigma of 1.2, 1.6 and 2 the verdict gives a direction in at most 7.5% of the logs of each cell, and in no more of them than the plain comparison does on the same logs. An ordinary 95% interval gives one in 5%, and the 2.5 points above it are the margin of the other limits. With 0.8, where D114 stops next to nothing, D117 adds at most 2 of 2,000 and 1 of 1,000 directions to D114's. 56 comparisons, and all have to be met
+- Known before: the limit was set after D117's run had shown directions in up to 31 of 500 such logs with 2,000 users, 6.2%, and 46 of the plain comparison. It does not name the number of users. That run had none with 20,000, and the exploration of D117, seeds that start with 990803 and 140 logs a cell, points to a failure there. With 0.4 purchases for one, a longer tail and a sigma of 1.6 the rule of D117 gave a direction in 21 of the 140 logs, 15%, where D114 gave 2 and no rule on large rewards 21. With a sigma of 1.2 it gave 15 of 140, 10.7%, and D114 the same 15. With 2,000 users and a sigma of 0.8 that world has directions in 21% of 700 logs, under 0.4.0 as well
+- The run: `python ope/tests/direction_rates.py 11`, seeds that start with 111 and 11, which no run has read
