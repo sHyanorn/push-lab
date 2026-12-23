@@ -19,8 +19,8 @@ warning, also printed to stderr. Resamples whose weights sum to 0
 leave SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an
 error.
 Any warning makes the verdict "unreadable". Too few pushes that tell the two policies apart, or a
-handful of rewards among them, make it "cannot_tell" and add a line ``reason``. The weight of a
-round is ``target_prob / propensity``.
+handful of rewards among them, or a few large ones that can turn the result, make it "cannot_tell"
+and add a line ``reason``. The weight of a round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """

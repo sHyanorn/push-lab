@@ -29,7 +29,8 @@ FEW_CLUSTERS = 50
 FEW_EFFECTIVE = 50
 # Below this effective number of rounds in which the two policies differ and the reward is not the
 # most common one, or below ``FEW_EFFECTIVE`` whatever the reward, the log gives no direction (D111,
-# D112)
+# D112). Rewards that count as fewer equal ones than this give none against the policy that fewer
+# rounds show (D114)
 FEW_REWARDED = 20
 # A mean weight further than this many standard errors and further than ``ROUNDING`` from 1, on the
 # log or in a segment of ``FEW_CLUSTERS`` or more, carries a warning (D105)
@@ -181,22 +182,29 @@ class Logged:
 
     def weights(self, usual: float) -> FloatArray:
         """The sum of the weights, the sum of their squares in units of ``scale`` of the largest
-        squared, and the largest, a row for the target and, with a current policy, one for it. Three
+        squared, and the largest, a row for the target and, with a current policy, one for it. Six
         more rows then hold the same of how far the target's weight lies above the current policy's,
-        how far below it, and how far from it where the reward is not ``usual``."""
+        how far below it, how far from it where the reward is not ``usual``, that times the distance
+        of the reward from ``usual``, 1 where the reward is not ``usual``, and its distance."""
         rows = [self.weight]
         if self.current_weight is not None:
             apart = self.weight - self.current_weight
             rows += [self.current_weight, np.maximum(apart, 0), np.maximum(-apart, 0)]
-            rows.append(np.abs(apart) * (self.reward != usual))
-        return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
+            other = (self.reward != usual).astype(np.float64)
+            # Distances too large for a float are refused by ``Clusters.of``
+            with np.errstate(over="ignore", invalid="ignore"):
+                away = np.abs(self.reward - usual)
+                rows += [np.abs(apart) * other, np.abs(apart) * away, other, away]
+        with np.errstate(over="ignore", invalid="ignore"):
+            return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
 
     def lowest(self) -> float:
         """The lowest propensity or, without propensities, one over the largest weight of either
         policy, which is no lower."""
         if self.propensity is not None:
             return float(self.propensity.min())
-        return 1 / max(1.0, float(self.weights(0.0)[:, 2].max()))
+        policies = [w for w in (self.weight, self.current_weight) if w is not None]
+        return 1 / max(1.0, float(np.max(policies)))
 
     def clusters(self) -> Clusters:
         """The rounds summed per cluster."""
@@ -270,7 +278,8 @@ class Clusters:
     labels, a row to a cluster with the sums of ``Logged.mean_terms`` over its rounds there.
     ``known`` is ``Logged.known`` summed per cluster. ``propensity_target``, the last column of
     both, is the smallest of the cluster's rounds. ``apart`` holds the rows of ``Logged.weights`` on
-    the distance of the two policies' weights and ``usual`` the reward they leave out."""
+    the distance of the two policies' weights and on the rewards, and ``usual`` the most common
+    reward."""
 
     sums: FloatArray
     weight_sum: float
@@ -315,6 +324,11 @@ class Clusters:
             total, squares, largest = map(float, weights[i])
             return cls(np.ascontiguousarray(totals[:, 5 * i : 5 * i + 5]), total, squares, largest)
 
+        if not np.isfinite(weights).all():
+            raise ValueError(
+                "reward: expected distances from the most common reward that add up to a finite "
+                "number, times the weights too"
+            )
         target = replace(policy(0), lowest=lowest, segments=segments, known=known)
         if totals.shape[1] == 5:
             return target
@@ -375,7 +389,7 @@ def _apart(data: Clusters, current: Clusters) -> tuple[float, float]:
     hardly ever or never logged, one of the two sums lacks a part, so the lower one counts."""
     if data.apart is None:
         raise ValueError("apart: found None; build the Clusters again from the rounds")
-    above, below, other = data.apart
+    above, below, other = data.apart[:3]
     unit = float(scale(max(above[2], below[2])))
     squares = sum(float(x[1] * (scale(x[2]) / unit) ** 2) for x in (above, below))
     # At least what the rounds of a cluster give together, since they can depend on each other
@@ -408,6 +422,40 @@ def _too_few(data: Clusters, current: Clusters) -> str | None:
             f"direction needs {FEW_REWARDED}. Log for longer, or take a reward that varies more"
         )
     return None
+
+
+def _equal_rewards(data: Clusters, current: Clusters) -> float:
+    """How many equal rewards those of the rounds in which the two policies differ count as (METHODS
+    14.1), infinity for rewards of a single size, as 0 and 1, which D112 counts. The largest rewards
+    are those that a log is most likely still to lack, so the number is lowered once more by the
+    share of the log's rewards that count."""
+    assert data.apart is not None
+    *_, sizes, other, away = data.apart
+    share = _effective_size(*away) / float(other[0])
+    if share > 1 - 1e-9:
+        return math.inf
+    unit = float(scale(sizes[2]))
+    difference = data.sums[:, 1] - current.sums[:, 1]
+    difference = difference - data.usual * (data.sums[:, 2] - current.sums[:, 2])
+    # At least what the rounds of a cluster give together, since they can depend on each other
+    squares = max(float(sizes[1]), float(((difference / unit) ** 2).sum()))
+    return float(sizes[0] / unit) ** 2 / squares * share
+
+
+def _few_large(data: Clusters, current: Clusters, worse: bool) -> str | None:
+    """Why the log gives no direction although its intervals do, with ``worse`` against the target,
+    or None: a log without the largest rewards understates the policy that fewer rounds show."""
+    assert data.apart is not None
+    above, below = (_effective_size(*row) for row in data.apart[:2])
+    equal = _equal_rewards(data, current)
+    if equal >= FEW_REWARDED or (above >= below if worse else below >= above):
+        return None
+    return (
+        "a few large rewards can turn the result: by size the rewards count as about "
+        f"{min(equal, FEW_REWARDED - 1):.0f} equal ones, and a direction against the policy that "
+        f"fewer pushes show needs {FEW_REWARDED}. Log for longer, or run once more with a reward "
+        "of 1 for every purchase, which asks another question: which policy brings more of them"
+    )
 
 
 def _least_shown(data: Clusters) -> str:
@@ -542,7 +590,8 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     SNIPS and, with an outcome model, DR all lie above 0, "target_worse" when they all lie below 0,
     and "cannot_tell" otherwise; two of them on opposite sides of 0 carry a warning. Where too few
     rounds tell the two policies apart, or too few of those have another reward than the most common
-    one, it is "cannot_tell" too, with a ``reason`` that says so and in place of that warning.
+    one, it is "cannot_tell" too, with a ``reason`` that says so and in place of that warning. So is
+    a direction against the policy that fewer rounds show where a few large rewards can turn it.
     ``inconclusive``, which also compares DM for the target, does not decide it. With ``segment`` in
     ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
     Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
@@ -683,6 +732,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
                 "or its templates were hardly ever sent somewhere: check propensity, target_prob "
                 "and current_prob, then the mean weights of the segments"
             )
+        if verdict != "cannot_tell":
+            reason = _few_large(data, data.current, verdict == "target_worse")
+            verdict = verdict if reason is None else "cannot_tell"
     segments = _segments(data)
     if segments:
         out["segments"] = segments

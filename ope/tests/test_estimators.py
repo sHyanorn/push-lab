@@ -282,6 +282,20 @@ def test_sums_too_large_for_finite_estimates_are_refused() -> None:
         est.evaluate(logged)
 
 
+@pytest.mark.filterwarnings("error")
+def test_rewards_too_far_apart_are_refused() -> None:
+    # Neither policy picks the rounds with them, so the estimates alone are finite
+    logged = replace(
+        _two_policies(500, 0.1), q_logged=None, q_target=None, q_current=None, segment=None
+    )
+    assert logged.current_weight is not None
+    reward, neither = logged.reward.copy(), np.arange(len(logged.reward)) < 2
+    reward[:2] = 1.7e308, -1.7e308
+    weights = {x: np.where(neither, 0, getattr(logged, x)) for x in ("weight", "current_weight")}
+    with pytest.raises(ValueError, match=r"^reward: expected distances from the most common"):
+        est.evaluate(replace(logged, reward=reward, propensity=None, **weights))
+
+
 def test_cluster_bootstrap_resamples_whole_clusters() -> None:
     # Two clusters with constant rewards 0 and 1: every resample mean is 0, 0.5 or 1
     r = np.array([0.0, 0.0, 1.0, 1.0])
@@ -784,6 +798,85 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
     data = logged.clusters()
     assert data.current is not None
     assert est._apart(data, data.current) == pytest.approx((400, 399))
+
+
+def _amounts(large: float) -> est.Logged:
+    """1,000 users with one round each, 200 of whom got the target's action, at a propensity of 0.2,
+    and 800 the current policy's. 10 of the 200 and 160 of the 800 bought something, all for 1 but
+    for 20 of the 160, who paid ``large``."""
+    sent = np.arange(1_000) < 200
+    reward = np.zeros(1_000)
+    reward[:10] = reward[200:340] = 1
+    reward[340:360] = large
+    target, current = np.where(sent, 5.0, 0.0), np.where(sent, 0.0, 1.25)
+    return est.Logged(reward, target, None, None, np.arange(1_000), current_weight=current)
+
+
+def _equal(logged: est.Logged) -> float:
+    data = logged.clusters()
+    assert data.current is not None
+    return est._equal_rewards(data, data.current)
+
+
+def test_a_few_large_rewards_give_no_direction_against_the_policy_shown_less() -> None:
+    # With 11 for a large one the rewards count as 18.4 equal ones, with 10 as 21.0. Their number
+    # is 80 for D112's rule, whatever they paid
+    assert _equal(_amounts(11.0)) == pytest.approx(
+        (10 * 5 + 1.25 * 360) ** 2 / (10 * 25 + 1.25**2 * 2_560) * 370**2 / 2_570 / 170
+    )
+    for large, reason in ((1.0, False), (10.0, False), (11.0, True)):
+        logged = _amounts(large)
+        for x, verdict in ((logged, "target_worse"), (_swapped(logged), "target_better")):
+            out: Any = est.evaluate(x)
+            for name in ("IPS", "SNIPS"):
+                difference = out["estimates"][name]["difference"]
+                ends = difference["ci_low"], difference["ci_high"]
+                assert max(ends) < 0 if verdict == "target_worse" else min(ends) > 0
+            assert "warning" not in out and ("reason" in out) is reason
+            assert out["verdict"] == ("cannot_tell" if reason else verdict)
+            if reason:
+                assert out["reason"] == (
+                    "a few large rewards can turn the result: by size the rewards count as about "
+                    "18 equal ones, and a direction against the policy that fewer pushes show "
+                    "needs 20. Log for longer, or run once more with a reward of 1 for every "
+                    "purchase, which asks another question: which policy brings more of them"
+                )
+
+
+def test_a_few_large_rewards_may_speak_for_the_policy_shown_less() -> None:
+    # 60 of the target's 200 users bought, 6 of them for 30, and 40 of the other 800 for 1
+    reward = np.where(np.arange(1_000) < 60, 1.0, 0.0)
+    reward[:6], reward[200:240] = 30, 1
+    logged = replace(_amounts(1.0), reward=reward)
+    assert _equal(logged) < 20
+    out: Any = est.evaluate(logged)
+    assert out["verdict"] == "target_better" and "reason" not in out
+
+
+def test_rewards_of_a_single_size_are_counted_and_not_weighed() -> None:
+    # 60 rewards from 10 users who got the current policy's action. By size they would count as 10
+    user = np.where(np.arange(1_000) >= 940, 940 + np.arange(1_000) % 10, np.arange(1_000))
+    logged = replace(_amounts(1.0), reward=(user >= 940).astype(np.float64), cluster=user)
+    assert _equal(logged) == np.inf
+    out: Any = est.evaluate(logged)
+    assert out["verdict"] == "target_worse" and "reason" not in out
+
+
+def test_the_error_of_a_mean_weight_does_not_depend_on_the_rewards() -> None:
+    # Without propensities the least error comes from the largest weight, 5 here, for amounts too
+    ones, amounts = (est.evaluate(_amounts(large)) for large in (1.0, 1_000.0))
+    for name in ("mean_weight", "current_mean_weight"):
+        assert ones[name] == amounts[name]
+
+
+def test_large_rewards_of_one_user_count_together() -> None:
+    # The 20 large ones come from two users with 10 rounds each
+    logged = _amounts(10.0)
+    user = np.where(logged.reward == 10, 340 + np.arange(1_000) % 2, np.arange(1_000))
+    squares = 10 * 25 + 1.25**2 * (140 + 2 * 100**2)
+    assert _equal(replace(logged, cluster=user)) == pytest.approx(
+        (10 * 5 + 1.25 * 340) ** 2 / squares * 350**2 / 2_150 / 170
+    )
 
 
 def test_the_verdict_is_unreadable_with_a_warning() -> None:
