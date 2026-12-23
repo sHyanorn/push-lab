@@ -1,5 +1,6 @@
 {
  "verdict": "cannot_tell",
+ "reason": "the difference intervals do not all lie on one side of 0. The widest, that of IPS, goes from -0.057 to 0.078 and is 0.135 wide. Four times as many users would halve it",
  "inconclusive": false,
  "estimates": {
   "DM": {
