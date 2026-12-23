@@ -470,10 +470,13 @@ def _large_rewards(data: Clusters, current: Clusters, side: int) -> tuple[float,
     return equal, 0.0 if longer <= 1 else min(longer, FEW_REWARDED / equal)
 
 
-def _lacks(data: Clusters, current: Clusters, side: int) -> str | None:
-    """What the log lacks for a direction even if its probabilities are right, and how much longer
-    it would have to be, or None. ``side`` is 1 where every difference interval lies above 0, -1
-    where every one lies below 0, else 0."""
+def _lacks(
+    data: Clusters, current: Clusters, side: int
+) -> tuple[str, dict[str, dict[str, float]]] | None:
+    """Why the log gives no direction even if its probabilities are right, what to do and the count
+    that is furthest from enough, and every count that falls short with the number needed, or None.
+    ``side`` is 1 where every difference interval lies above 0, -1 where every one lies below 0,
+    else 0."""
     size, rewarded = _apart(data, current)
     assert data.apart is not None
     above, below, other, _, count, _, lost, *_ = data.apart
@@ -482,58 +485,61 @@ def _lacks(data: Clusters, current: Clusters, side: int) -> str | None:
     # A log without the largest rewards understates the policy that fewer rounds show
     against = side * (_effective_size(*below) - _effective_size(*above)) < 0 and named > 0
     equal, longer = _large_rewards(data, current, side) if against else (math.inf, 0.0)
-    if size >= FEW_EFFECTIVE and rewarded >= FEW_REWARDED and not longer:
-        return None
-    looks = {
-        1: "the difference intervals lie above 0, so the target looks better, but ",
-        -1: "the difference intervals lie below 0, so the target looks worse, but ",
-        0: "the difference intervals do not all lie on one side of 0, and ",
-    }[side]
-    if longer and lost[0] > count[0] / 2:
-        return (
-            f"{looks}reward already holds the cost of the pushes, which hides how few rewards "
-            "there are. Take the cost out of reward and put it into cost"
-        )
-    found = []
+    # Each count, the number needed and how many times as much log would reach it
+    found = {}
     if size < FEW_EFFECTIVE:
-        found.append(
-            "the pushes in which the two policies differ count as about "
-            f"{min(size, FEW_EFFECTIVE - 1):.0f} of the {FEW_EFFECTIVE} needed"
-        )
-    # Named beside too few pushes only where the rewards need the longer log
-    if rewarded < FEW_REWARDED and (not found or size * FEW_REWARDED > named * FEW_EFFECTIVE):
-        where = "them" if found else "the pushes in which the two policies differ"
-        found.append(
-            f"the rewards other than {data.usual:g} among {where} count as about "
-            f"{min(named, FEW_REWARDED - 1):.0f} of the {FEW_REWARDED} needed"
-        )
-    lacking = "the log holds too little for a direction"
+        found["pushes"] = size, FEW_EFFECTIVE, FEW_EFFECTIVE / max(size, 1e-9)
+    if rewarded < FEW_REWARDED:
+        found["rewards"] = named, FEW_REWARDED, FEW_REWARDED / max(named, 1e-9)
     if longer:
-        by_size = (
-            f"about {min(equal, FEW_REWARDED - 1):.0f} equal ones, where {FEW_REWARDED} would do"
-        )
-        if not found:
-            lacking = "a few large rewards can still turn that"
-        found.append(f"by size the rewards count as {by_size}")
-    needs = [longer, FEW_EFFECTIVE / max(size, 1e-9), FEW_REWARDED / max(named, 1e-9)]
-    least = _least_shown(data) if size < FEW_EFFECTIVE else ""
-    return f"{looks}{lacking}: {_listed(found)}.{least} {_step(max(needs), size, longer > 0)}"
+        found["rewards_by_size"] = equal, FEW_REWARDED, longer
+    if not found:
+        return None
+    lacks = {name: {"count": x, "needed": needed} for name, (x, needed, _) in found.items()}
+    leans = {1: "target_better", -1: "target_worse", 0: "neither side"}[side]
+    # Rewards below 0 that are most of the rewards hide the others, as costs taken off them do
+    hidden = longer > 0 and bool(lost[0] > count[0] / 2)
+    rounds = float(data.sums[:, 0].sum())
+    if hidden and data.usual < 0 and rounds - count[0] >= rounds / 20:
+        return (
+            f"no verdict yet; it leans to {leans}. Take the cost of the pushes out of reward and "
+            f"put it into cost. Now most pushes have a reward below 0, {data.usual:g} most often, "
+            "which hides how few purchases there are"
+        ), lacks
+    worst = max(found, key=lambda name: found[name][2])
+    x, needed, times = found[worst]
+    now = {
+        "pushes": "it holds about {} pushes in which the two policies differ, where {} are needed",
+        "rewards": f"it holds about {{}} rewards other than {data.usual:g} where the two policies "
+        "differ, and {} are needed",
+        "rewards_by_size": "its rewards count by size as about {} equal ones, where {} would do",
+    }[worst].format(f"{min(x, needed - 1):.0f}", needed)
+    return (
+        f"too little log for a verdict; it leans to {leans}. "
+        f"{_step(times, size < FEW_EFFECTIVE, longer > 0)}. Now {now}"
+        f"{_least_shown(data) if worst == 'pushes' else ''}"
+        + ". If reward holds the cost of the pushes, take it out and put it into cost"
+        * hidden
+    ), lacks
 
 
-def _step(times: float, size: float, large: bool) -> str:
+def _step(times: float, pushes: bool, large: bool) -> str:
     """What to do about a log that lacks something for a direction and would have to be ``times`` as
-    long. The number is no finer than a few rewards tell, and with ``large`` rewards only the least:
-    their count by size grows slowly, and often the difference shrinks as the log grows (D118)."""
+    long, with too few ``pushes`` or not. The number is no finer than a few rewards tell, and with
+    ``large`` rewards only the least: their count by size grows slowly, and often the difference
+    shrinks as the log grows (D118)."""
     said = (
         f"{max(times, 1.1):.1f}" if times < 3 else f"{round(times, -1 if times >= 20 else 0):.0f}"
     )
     if large:
-        return f"It takes a log at least {said} times as long, and often one far longer"
+        return f"It takes at least {said} times as much log, and often far more"
     said = f"about {said}" if times <= 100 else "more than 100"
-    other = (
-        "Send the templates in which they differ more often, or a" if size < FEW_EFFECTIVE else "A"
-    )
-    return f"{other} log {said} times as long would hold enough"
+    if pushes:
+        return (
+            f"Send the templates in which the policies differ more often, or log {said} times as "
+            "much"
+        )
+    return f"{said[0].upper()}{said[1:]} times as much log would hold enough"
 
 
 def _least_shown(data: Clusters) -> str:
@@ -548,7 +554,7 @@ def _least_shown(data: Clusters) -> str:
             size = weight * (weight / squares) if squares > 0 else 0.0
             said = f"the {policy} policy in segment {name}, by about {size:,.0f} of {rounds:,.0f}"
             shown.append((rounds**2 / max(size, 1.0), said))
-    return f" Least shown is {max(shown)[1]} pushes." if shown else ""
+    return f". Least shown is {max(shown)[1]} pushes" if shown else ""
 
 
 def _norm(x: FloatArray) -> float:
@@ -670,7 +676,8 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     rounds tell the two policies apart, or too few of those have another reward than the most common
     one, it is "cannot_tell" too, in place of that warning. So is a direction against the policy
     that fewer rounds show where a few large rewards can turn it. A ``reason`` beside "cannot_tell"
-    says on which side of 0 the intervals lie and what the log lacks. A ``note`` names a mean weight
+    says to which side it leans, what to do and why, and ``lacks`` gives each count that falls short
+    with the number needed. A ``note`` names a mean weight
     below 1 that brings no warning and that chance does not explain; no verdict reads it.
     ``inconclusive``, which also compares DM for the target, does not decide it. With ``segment`` in
     ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
@@ -759,6 +766,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     warnings: list[str] = []
     notes: list[str] = []
     verdict = reason = None
+    lacks: dict[str, dict[str, float]] = {}
     if clusters < FEW_CLUSTERS:
         warnings.append(
             f"{clusters} clusters: intervals over fewer than {FEW_CLUSTERS} clusters "
@@ -803,7 +811,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         # Where too few pushes tell the policies apart, intervals beyond 0 give no direction and
         # opposite ones do not point to the probabilities (D111, D112)
         side = int(len(above) == len(weigh)) - int(len(below) == len(weigh))
-        verdict, reason = "cannot_tell", _lacks(data, data.current, side)
+        verdict, stopped = "cannot_tell", _lacks(data, data.current, side)
+        reason, lacks = stopped or (None, {})
         if reason is None and side:
             verdict = "target_better" if side > 0 else "target_worse"
         elif reason is None and above and below:
@@ -816,9 +825,10 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         elif reason is None:
             wide = max(weigh, key=lambda i: float(d_high[i] - d_low[i]))
             reason = (
-                "the difference intervals do not all lie on one side of 0. The widest, that of "
-                f"{names[wide]}, goes from {d_low[wide]:.3g} to {d_high[wide]:.3g} and is "
-                f"{d_high[wide] - d_low[wide]:.3g} wide. Four times as many users would halve it"
+                "no verdict; the difference can lie on either side of 0. Four times as many users "
+                f"would halve its widest interval. Now that of {names[wide]} goes from "
+                f"{d_low[wide]:.3g} to {d_high[wide]:.3g} and is "
+                f"{d_high[wide] - d_low[wide]:.3g} wide"
             )
     segments = _segments(data)
     if segments:
@@ -869,7 +879,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     if warnings:
         out["warning"] = "; ".join(warnings)
     if verdict is not None:
-        why = {} if reason is None or warnings else {"reason": reason}
+        why: dict[str, object] = {} if reason is None or warnings else {"reason": reason}
+        why |= {"lacks": lacks} if lacks and not warnings else {}
         why |= {"note": "; ".join(notes)} if notes else {}
         out = {"verdict": "unreadable" if warnings else verdict, **why, **out}
     elif notes:
@@ -891,24 +902,27 @@ def _left_out(data: Clusters, policy: str) -> list[str]:
     effect, correlation, off = _design_effect(own), _correlation(own), []
     for where, rounds, weight in groups:
         n = float(rounds.sum())
-        lacks = 1 - float(weight.sum()) / n
+        short = 1 - float(weight.sum()) / n
         # How many rounds of the rarest action are missing at least, counted as independent ones
         together = max(effect, 1 + correlation * (float((rounds**2).sum()) / n - 1))
-        missing = lacks * n * data.lowest / together
+        missing = short * n * data.lowest / together
         if (
             len(rounds) >= FEW_CLUSTERS
-            and lacks > max(ERRORS * _norm(weight - rounds) / n, ROUNDING)
+            and short > max(ERRORS * _norm(weight - rounds) / n, ROUNDING)
             and missing > math.log(len(groups) / RARELY)
         ):
-            off.append((lacks, f"{1 - lacks:.4g} {where}"))
+            off.append((short, f"{1 - short:.4g} {where}"))
     if not off:
         return []
     return [
         f"the mean weight of the {policy} policy is {_listed([said for _, said in off])}, and "
-        "chance does not explain what it lacks to 1. Either the log hardly ever shows templates "
-        f"to which the {policy} policy gives about {100 * off[0][0]:.2g}% of its pushes, or "
-        f"{policy}_prob is too low by as much. Look first at the template with the lowest "
-        f"propensity, {data.lowest:.3g}"
+        "chance does not explain what it lacks to 1. Either a template that this policy sends is "
+        f"hardly ever in the log, or {policy}_prob is too low. To tell, add up {policy}_prob / "
+        "propensity over the pushes of each template, divide by the number of all pushes, and put "
+        "it beside the share of pushes that the policy gives the template, shares that add up to "
+        "1. If one template falls far short, the log lacks it; if all fall short by the same "
+        "factor, about "
+        f"{1 - off[0][0]:.2g}, {policy}_prob is too low"
     ]
 
 

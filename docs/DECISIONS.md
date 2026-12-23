@@ -1470,6 +1470,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Known before, from trials with seeds that start with 990840: "about" was true in 88% of 1,825 logs, and a number for large rewards within a factor of two only in 18% of 197 logs, 160 of which needed more. The counts by size grew 3.6 times in logs 32 times as long. 92% of 519 such logs needed at least what the text says, and 64% were not enough at 32 times, since the difference that had looked clear was mostly chance
 - The run: `python ope/tests/longer_rates.py`, seeds that start with 118
 - Result, 2026-12-23, at commit 7e64d6b: all 22 comparisons are met, so the texts are released in 0.5.0. "About" was true in 3,925 of 4,424 logs, 89%, in the worst cell that is read in 62%, where the log needed more than twice as much in 25 of 71. "At least" was true in 510 of 545, 94%. Not judged are 308 logs whose text says "more than 100 times" and 457 whose check would have needed more than 60 times the users
+- Amended 2026-12-23, after the result: `reason` now starts with the conclusion, then says what to do, and gives last the one count that is furthest from enough. A field `lacks` holds every count that falls short with the number needed. The numbers and where they stand are the same, and `longer_rates.txt` repeats
+- Amended 2026-12-23: `reason` says that `reward` holds costs only where most pushes have a reward below 0 and one such reward comes in at least 5% of them. Where rewards below 0 are most of the rewards and that is not so, as with refunds, it says "if"
 
 ## D119 A note on a mean weight below 1 that brings no warning
 - Date: 2026-12-23, registered before the note is in the package and before any run of the check
@@ -1488,6 +1490,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | 0.9 | 269 / 50 / 81 | 234 / 139 / 27 | 60 / 138 / 2 |
 
 - What stays silent: a target far from the sender, whose weights vary so much that 5% is within their error, and a log whose rarest action can explain the distance
+- Amended 2026-12-23, after the result: the note no longer points at the lowest propensity in the log, which misleads where the whole column is too low. It says how to tell the two causes apart, by the weights that each template adds up to (METHODS 14.1). When it comes does not change
 
 ## D120 The rule of D117 where the new policy sells fewer and larger
 - Date: 2026-12-23, registered after the result of D117 and before any run of this check

@@ -90,7 +90,7 @@ def test_the_example_prints_what_the_log_lacks(push_log: Log, tmp_path: Path) ->
     log = [push | {"opened": str(int(i in opened))} for i, push in enumerate(push_log)]
     out = _run(_file(tmp_path, log))
     assert out.count("an outcome model: cannot_tell\n") == 2
-    found = "in which the two policies differ count as about 8 of the 20 needed. A log about 2.7 "
+    found = "About 2.7 times as much log would hold enough. Now it holds about 8 rewards other "
     assert out.count(found) == 2
 
 
