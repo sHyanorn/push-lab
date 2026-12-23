@@ -450,11 +450,13 @@ def _few_large(data: Clusters, current: Clusters, worse: bool) -> str | None:
     equal = _equal_rewards(data, current)
     if equal >= FEW_REWARDED or (above >= below if worse else below >= above):
         return None
+    policy = "target" if worse else "current policy"
     return (
         "a few large rewards can turn the result: by size the rewards count as about "
-        f"{min(equal, FEW_REWARDED - 1):.0f} equal ones, and a direction against the policy that "
-        f"fewer pushes show needs {FEW_REWARDED}. Log for longer, or run once more with a reward "
-        "of 1 for every purchase, which asks another question: which policy brings more of them"
+        f"{min(equal, FEW_REWARDED - 1):.0f} equal ones, and a direction against the {policy}, "
+        f"which fewer pushes show, needs {FEW_REWARDED}. Log for longer, or run once more with a "
+        "reward of 1 for every purchase, which asks another question: which policy brings more of "
+        "them"
     )
 
 

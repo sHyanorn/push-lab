@@ -848,10 +848,11 @@ def test_a_few_large_rewards_give_no_direction_against_the_policy_shown_less() -
             assert "warning" not in out and ("reason" in out) is reason
             assert out["verdict"] == ("cannot_tell" if reason else verdict)
             if reason:
+                policy = "target" if verdict == "target_worse" else "current policy"
                 assert out["reason"] == (
                     "a few large rewards can turn the result: by size the rewards count as about "
-                    "18 equal ones, and a direction against the policy that fewer pushes show "
-                    "needs 20. Log for longer, or run once more with a reward of 1 for every "
+                    f"18 equal ones, and a direction against the {policy}, which fewer pushes "
+                    "show, needs 20. Log for longer, or run once more with a reward of 1 for every "
                     "purchase, which asks another question: which policy brings more of them"
                 )
 
