@@ -708,19 +708,17 @@ def _swapped(logged: est.Logged) -> est.Logged:
     return replace(logged, weight=logged.current_weight, current_weight=logged.weight)
 
 
-LOOKS = {
-    1: "the difference intervals lie above 0, so the target looks better, but ",
-    -1: "the difference intervals lie below 0, so the target looks worse, but ",
-    0: "the difference intervals do not all lie on one side of 0, and ",
-}
+def _leans(side: int) -> str:
+    to = {1: "target_better", -1: "target_worse", 0: "neither side"}[side]
+    return f"too little log for a verdict; it leans to {to}. "
 
 
 def _reason(size: int, policy: str, shown: str, side: int, longer: str) -> str:
     return (
-        f"{LOOKS[side]}the log holds too little for a direction: the pushes in which the two "
-        f"policies differ count as about {size} of the 50 needed. Least shown is the {policy} "
-        f"policy in segment active, by about {shown} pushes. Send the templates in which they "
-        f"differ more often, or a log {longer} times as long would hold enough"
+        f"{_leans(side)}Send the templates in which the policies differ more often, or log "
+        f"{longer} times as much. Now it holds about {size} pushes in which the two policies "
+        f"differ, where 50 are needed. Least shown is the {policy} policy in segment active, by "
+        f"about {shown} pushes"
     )
 
 
@@ -797,7 +795,7 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
     ):
         out: Any = est.evaluate(_rewarded(20, value, other))
         assert out["verdict"] == verdict
-        assert "of the 20 needed" not in out.get("reason", "")
+        assert "lacks" not in out
         out = est.evaluate(_rewarded(19, value, other))
         if verdict == "target_better":
             differences = [out["estimates"][name]["difference"] for name in ("IPS", "SNIPS")]
@@ -805,10 +803,10 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
         assert out["verdict"] == "cannot_tell" and "warning" not in out
         side = 1 if verdict == "target_better" else 0
         assert out["reason"] == (
-            f"{LOOKS[side]}the log holds too little for a direction: the rewards other than "
-            f"{other:g} among the pushes in which the two policies differ count as about 19 of the "
-            "20 needed. A log about 1.1 times as long would hold enough"
+            f"{_leans(side)}About 1.1 times as much log would hold enough. Now it holds about 19 "
+            f"rewards other than {other:g} where the two policies differ, and 20 are needed"
         )
+        assert out["lacks"] == {"rewards": {"count": pytest.approx(19), "needed": 20}}
     # Two rewards on a weight of 4 beside one of 2 count as 2.7, and the text names no more than 2
     logged = _rewarded(2, ones, 0.0)
     sent = np.arange(400) < 100
@@ -818,7 +816,7 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
     assert data.current is not None
     assert est._apart(data, data.current) == pytest.approx((800 / 3, 8 / 3))
     out = est.evaluate(logged)
-    assert "about 2 of the 20 needed. A log about 10 times as long " in out["reason"]
+    assert "About 10 times as much log would hold enough. Now it holds about 2 " in out["reason"]
     # Of rewards that come equally often the lowest is left out, here one of 400 that all differ
     logged = _rewarded(19, ones, 0.0)
     logged = replace(logged, reward=logged.reward + np.random.default_rng(1).normal(0, 0.01, 400))
@@ -865,9 +863,9 @@ def test_a_few_large_rewards_give_no_direction_against_the_policy_shown_less() -
             assert out["verdict"] == ("cannot_tell" if reason else verdict)
             if reason:
                 assert out["reason"] == (
-                    f"{LOOKS[-1 if verdict == 'target_worse' else 1]}a few large rewards can still "
-                    "turn that: by size the rewards count as about 18 equal ones, where 20 would "
-                    "do. It takes a log at least 1.1 times as long, and often one far longer"
+                    f"{_leans(-1 if verdict == 'target_worse' else 1)}It takes at least 1.1 times "
+                    "as much log, and often far more. Now its rewards count by size as about 18 "
+                    "equal ones, where 20 would do"
                 )
 
 
@@ -919,24 +917,27 @@ def test_rounds_of_a_user_with_rewards_in_each_count_together_for_the_loser() ->
     logged = _tail(50, 420, 1.4)
     assert est.evaluate(logged)["verdict"] == "target_worse"
     out: Any = est.evaluate(replace(logged, cluster=np.arange(8_000) // 2))
-    assert out["verdict"] == "cannot_tell" and "a few large rewards can still" in out["reason"]
+    assert out["verdict"] == "cannot_tell" and list(out["lacks"]) == ["rewards_by_size"]
 
 
-def test_the_reason_names_both_counts_that_a_log_misses() -> None:
+def test_the_reason_names_the_count_furthest_from_enough_and_lacks_gives_all() -> None:
     # 12 purchases, two of them far above the rest. All are the current policy's, whose weights are
-    # the smaller ones, so they count as 5
+    # the smaller ones, so they count as 5, and by size as fewer
     reward = np.where(np.arange(1_000) >= 988, 1.0, 0.0)
     reward[998:] = 9
     logged = replace(_amounts(1.0), reward=reward)
     out: Any = est.evaluate(logged)
-    longer = 20 / _equal(logged)
-    assert longer > 3
+    equal = _equal(logged)
+    assert equal < 4
     assert out["reason"] == (
-        f"{LOOKS[-1]}the log holds too little for a direction: the rewards other than 0 among the "
-        "pushes in which the two policies differ count as about 5 of the 20 needed and by size "
-        f"the rewards count as about {20 / longer:.0f} equal ones, where 20 would do. It takes a "
-        f"log at least {longer:.0f} times as long, and often one far longer"
+        f"{_leans(-1)}It takes at least {20 / equal:.0f} times as much log, and often far more. "
+        f"Now its rewards count by size as about {equal:.0f} equal ones, where 20 would do"
     )
+    assert out["lacks"] == {
+        "rewards": {"count": pytest.approx(4.8), "needed": 20},
+        "rewards_by_size": {"count": pytest.approx(equal), "needed": 20},
+    }
+    assert list(out)[:3] == ["verdict", "reason", "lacks"]
 
 
 def test_a_reward_that_holds_costs_is_told_to_put_them_into_cost() -> None:
@@ -945,14 +946,33 @@ def test_a_reward_that_holds_costs_is_told_to_put_them_into_cost() -> None:
     out: Any = est.evaluate(replace(logged, reward=logged.reward - cost))
     assert out["verdict"] == "cannot_tell"
     assert out["reason"] == (
-        f"{LOOKS[-1]}reward already holds the cost of the pushes, which hides how few rewards "
-        "there are. Take the cost out of reward and put it into cost"
+        "no verdict yet; it leans to target_worse. Take the cost of the pushes out of reward and "
+        "put it into cost. Now most pushes have a reward below 0, -0.02 most often, which hides "
+        "how few purchases there are"
     )
     # In their own column, or the same for every push, they hide nothing
     same = np.full(1_000, 0.02)
     for x in (replace(logged, cost=cost), replace(logged, reward=logged.reward - same)):
         out = est.evaluate(x)
-        assert "by size the rewards count as" in out["reason"]
+        assert "Now its rewards count by size as" in out["reason"]
+        assert "the cost of the pushes" not in out["reason"]
+
+
+def test_refunds_are_not_taken_for_costs() -> None:
+    logged = _amounts(20.0)
+    # 60 of the 160 purchases of the current policy's pushes were paid back later
+    some = np.where((np.arange(1_000) >= 280) & (np.arange(1_000) < 340), -1.0, logged.reward)
+    # All but the large ones were, so that most rewards lie below 0 and most pushes have none
+    most = np.where((np.arange(1_000) >= 200) & (np.arange(1_000) < 340), -0.1, logged.reward)
+    for reward, unsure in ((some, False), (most, True)):
+        out: Any = est.evaluate(replace(logged, reward=reward))
+        assert out["verdict"] == "cannot_tell" and "rewards_by_size" in out["lacks"]
+        assert "Take the cost" not in out["reason"] and "hides" not in out["reason"]
+        assert ("If reward holds the cost of the pushes, take it out" in out["reason"]) is unsure
+    # Rewards with noise lie below 0 in half of the pushes, and no two are equal
+    noise = np.random.default_rng(0).normal(0, 1e-3, 1_000) - 1e-3
+    out = est.evaluate(replace(logged, reward=logged.reward + noise))
+    assert "Take the cost" not in out.get("reason", "")
 
 
 @pytest.mark.parametrize(
@@ -987,7 +1007,10 @@ def test_a_log_with_costs_and_without_a_reward_has_no_direction() -> None:
     out: Any = est.evaluate(logged)
     assert out["estimates"]["IPS"]["difference"]["ci_high"] < 0
     assert out["verdict"] == "cannot_tell"
-    assert "count as about 0 of the 20 needed. A log more than 100 times as long" in out["reason"]
+    assert out["reason"] == (
+        f"{_leans(-1)}More than 100 times as much log would hold enough. Now it holds about 0 "
+        "rewards other than 0 where the two policies differ, and 20 are needed"
+    )
 
 
 def test_without_a_rule_that_stops_it_the_reason_gives_the_widest_interval() -> None:
@@ -998,10 +1021,11 @@ def test_without_a_rule_that_stops_it_the_reason_gives_the_widest_interval() -> 
     low, high = differences[name]["ci_low"], differences[name]["ci_high"]
     assert low < 0 < high and out["verdict"] == "cannot_tell"
     assert out["reason"] == (
-        f"the difference intervals do not all lie on one side of 0. The widest, that of {name}, "
-        f"goes from {low:.3g} to {high:.3g} and is {high - low:.3g} wide. Four times as many users "
-        "would halve it"
+        "no verdict; the difference can lie on either side of 0. Four times as many users would "
+        f"halve its widest interval. Now that of {name} goes from {low:.3g} to {high:.3g} and is "
+        f"{high - low:.3g} wide"
     )
+    assert "lacks" not in out
 
 
 def test_a_few_large_rewards_may_speak_for_the_policy_shown_less() -> None:
@@ -1499,12 +1523,15 @@ def _mixed(factor: float) -> est.Logged:
     )
 
 
-def _note(policy: str, means: str, share: str) -> str:
+def _note(policy: str, means: str, factor: str) -> str:
     return (
         f"the mean weight of the {policy} policy is {means}, and chance does not explain what it "
-        f"lacks to 1. Either the log hardly ever shows templates to which the {policy} policy "
-        f"gives about {share}% of its pushes, or {policy}_prob is too low by as much. Look first "
-        "at the template with the lowest propensity, 0.1"
+        "lacks to 1. Either a template that this policy sends is hardly ever in the log, or "
+        f"{policy}_prob is too low. To tell, add up {policy}_prob / propensity over the pushes of "
+        "each template, divide by the number of all pushes, and put it beside the share of pushes "
+        "that the policy gives the template, shares that add up to 1. If one template falls far "
+        "short, the log lacks it; if all fall short by the same factor, about "
+        f"{factor}, {policy}_prob is too low"
     )
 
 
@@ -1517,7 +1544,7 @@ def test_a_mean_weight_below_1_that_chance_does_not_explain_has_a_note() -> None
     # The bound for the action sent with 0.1 is too wide to warn
     assert 1 - whole["value"] < whole["warns_beyond"] and "warning" not in out
     means = f"{whole['value']:.4g} on the whole log and {b['mean_weight']:.4g} in segment b"
-    share = f"{100 * (1 - whole['value']):.2g}"
+    share = f"{whole['value']:.2g}"
     # Segment a lacks as much, and with its 500 users chance can still explain it
     assert 1 - a["mean_weight"] > 0.05
     assert out["note"] == _note("target", means, share)
@@ -1529,6 +1556,31 @@ def test_a_mean_weight_below_1_that_chance_does_not_explain_has_a_note() -> None
     # Without a current policy there is no verdict, and the note comes last
     alone: Any = est.evaluate(replace(logged, current_weight=None), samples=200)
     assert "verdict" not in alone and list(alone)[-1] == "note" and alone["note"] == out["note"]
+
+
+def test_the_way_to_tell_that_the_note_gives_tells_the_two_causes_apart() -> None:
+    # Three templates that the target sends with 0.6, 0.32 and 0.08. The column is 8% too low, or
+    # the sender never picks the third one
+    share, rng = np.array([0.6, 0.32, 0.08]), np.random.default_rng(0)
+    found = {}
+    for cause, sender, factor in (
+        ("too low", np.array([0.55, 0.3, 0.15]), 0.92),
+        ("not in the log", np.array([0.65, 0.35, 0.0]), 1.0),
+    ):
+        a = rng.choice(3, 4_000, p=sender)
+        p, column = sender[a], factor * share[a]
+        ones, reward = np.ones(4_000), (np.arange(4_000) % 5 == 0).astype(np.float64)
+        user = np.arange(4_000)
+        logged = est.Logged(reward, column / p, None, None, user, ones, propensity=p)
+        out: Any = est.evaluate(logged, samples=200)
+        assert "To tell, add up target_prob / propensity over the pushes" in out["note"]
+        assert "warning" not in out
+        shown = np.bincount(a, weights=column / p, minlength=3) / len(a)
+        found[cause] = shown / share
+    # All three fall short by the factor, or one alone does
+    assert found["too low"] == pytest.approx(0.92, abs=0.06)
+    assert found["not in the log"][:2] == pytest.approx(1.0, abs=0.06)
+    assert found["not in the log"][2] == 0
 
 
 def test_a_rare_action_or_a_large_account_explains_a_mean_weight_below_1() -> None:
@@ -1579,7 +1631,7 @@ def test_segments_show_shares_of_the_log_that_the_mean_weight_hides() -> None:
     # Without the segments nothing else changes, and nothing shows the fault
     without: Any = est.evaluate(replace(logged, segment=None), samples=100)
     assert "warning" not in without and without["verdict"] == "cannot_tell"
-    dropped = ("warning", "segments", "verdict", "reason")
+    dropped = ("warning", "segments", "verdict", "reason", "lacks")
     whole, part = ({k: v for k, v in x.items() if k not in dropped} for x in (without, out))
     assert whole == part
     # A target alone has no mean weight of a current policy

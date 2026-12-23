@@ -4,7 +4,7 @@ as its ``reason`` says.
 ``python ope/tests/longer_rates.py`` prints a line for each cell, committed as ``longer_rates.txt``.
 It takes about 4 minutes on 4 cores. Every probability is right, and a world and a pair of policies
 are drawn for each log, as in ``direction_rates``. Of each log that the counts of D111, D112 and
-D117 stop, the script reads the number in "a log about 5 times as long" and makes the log longer,
+D117 stop, the script reads the number in "about 5 times as much log" and makes the log longer,
 with more users of the same world. The number is right within a factor of two when a log half that
 long still lacks something and one twice as long does not, for the side of 0 on which the difference
 intervals of the first log lie. Where a few large rewards stop the direction the reason says "at
@@ -97,13 +97,13 @@ def run(task: Task) -> tuple[Task, str]:
             raise
         return task, "stopped"
     reason = out.get("reason", "")
-    if out["verdict"] != "cannot_tell" or "times as long" not in reason:
+    if out["verdict"] != "cannot_tell" or "times as much" not in reason:
         return task, "no count"
-    found = re.search(r"log (about|at least) ([\d.]+) times as long", reason)
+    found = re.search(r"([Aa]bout|at least) ([\d.]+) times as much", reason)
     if found is None:
         return task, "no number"
     times, least = float(found[2]), found[1] == "at least"
-    side = -1 if "looks worse" in reason else int("looks better" in reason)
+    side = -1 if "leans to target_worse" in reason else int("leans to target_better" in reason)
     if (1 if least else 2) * times > MOST:
         return task, "too long to draw"
     if least:
