@@ -106,11 +106,14 @@ def test_read_logs_holds_a_few_rounds_at_a_time(
     for a, b in ((found, clusters), (found.current, clusters.current)):
         np.testing.assert_allclose(a.weight_sum, b.weight_sum, rtol=1e-12)
         np.testing.assert_allclose(a.square_sum, b.square_sum, rtol=1e-12)
+    assert found.apart is not None and clusters.apart is not None
+    np.testing.assert_allclose(found.apart, clusters.apart, rtol=1e-12)
     current = clusters.current
     found = replace(
         found,
         weight_sum=clusters.weight_sum,
         square_sum=clusters.square_sum,
+        apart=clusters.apart,
         current=replace(
             found.current, weight_sum=current.weight_sum, square_sum=current.square_sum
         ),

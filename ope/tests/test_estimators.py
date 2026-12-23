@@ -594,15 +594,22 @@ def test_summarize_refuses_resamples_without_the_mean_weight() -> None:
         est.summarize(logged, boot, est.bootstrap(current, 200, 0)[:, :-1])
 
 
-def _verdict(ips: est.FloatArray, snips: est.FloatArray, dr: est.FloatArray) -> tuple[object, str]:
+def _verdict(
+    ips: est.FloatArray, snips: est.FloatArray, dr: est.FloatArray, *, rewarded: int | None = None
+) -> tuple[object, str]:
     """The verdict and the warning of resamples in which every estimate of the target is spread
     evenly over 0.3 to 0.7 and the current policy's lie lower by the differences ``ips``, ``snips``
-    and ``dr``, small beside that, on logs that carry no warning."""
+    and ``dr``, small beside that, on logs that carry no warning, with a reward in the first
+    ``rewarded`` rounds alone if given."""
     boot = np.repeat(np.linspace(0.3, 0.7, len(ips))[:, None], len(est.ESTIMATORS) + 1, axis=1)
     current = boot.copy()
     for name, difference in (("IPS", ips), ("SNIPS", snips), ("DR", dr)):
         current[:, est.ESTIMATORS.index(name)] -= difference
-    out: Any = est.summarize(_two_policies(500, 0.0), boot, current)
+    logged = _two_policies(500, 0.0)
+    if rewarded is not None:
+        reward = (np.arange(len(logged.reward)) < rewarded).astype(np.float64)
+        logged = replace(logged, reward=reward)
+    out: Any = est.summarize(logged, boot, current)
     assert out["inconclusive"] is False
     return out["verdict"], out.get("warning", "")
 
@@ -631,6 +638,8 @@ def test_differences_on_opposite_sides_of_0_carry_a_warning() -> None:
     ):
         verdict, warning = _verdict(*read)
         assert verdict == "unreadable" and warning == _opposite(sides)
+        # From a handful of rewards right probabilities give opposite sides too
+        assert _verdict(*read, rewarded=10) == ("cannot_tell", "")
 
 
 def _opposite(sides: str) -> str:
@@ -651,6 +660,123 @@ def test_a_factor_on_the_targets_weights_does_not_turn_the_verdict() -> None:
     assert out["estimates"]["SNIPS"]["difference"]["ci_low"] > 0
     assert out["verdict"] == "unreadable"
     assert out["warning"].split("; ")[0] == _opposite("SNIPS above and IPS below")
+
+
+def _hidden(got: int, active: int, usual: float = 0.0) -> est.Logged:
+    """One round each of 1,500 new users, who get the same from both policies, and of ``active``
+    ones, of whom ``got`` got the target's action, at a propensity of 0.02, and gave a reward of
+    about 1. The current policy wrote the log, the other active users gave about ``usual`` and the
+    new ones about 0, and no two rewards are equal. One of the new users has a propensity of
+    0.001."""
+    users = 1_500 + active
+    new, sent = np.arange(users) < 1_500, np.arange(users) >= users - got
+    noise = np.random.default_rng(0).normal(0, 0.01, users)
+    return est.Logged(
+        np.where(sent, 1.0, np.where(new, 0.0, usual)) + noise,
+        np.where(new, 1.0, 50.0 * sent),
+        None,
+        None,
+        np.arange(users),
+        current_weight=np.ones(users),
+        segment=np.where(new, "new", "active"),
+        propensity=np.where(np.arange(users) == 0, 0.001, np.where(sent, 0.02, 0.98)),
+    )
+
+
+def _swapped(logged: est.Logged) -> est.Logged:
+    """``logged`` with the two policies in each other's place."""
+    assert logged.current_weight is not None
+    return replace(logged, weight=logged.current_weight, current_weight=logged.weight)
+
+
+def _reason(size: int, policy: str, shown: str) -> str:
+    return (
+        f"too few pushes show how the two policies differ: they count as about {size}, and a "
+        f"direction needs 50. Least shown is the {policy} policy in segment active, by about "
+        f"{shown} pushes. Send the templates in which they differ more often, or log for longer"
+    )
+
+
+def test_a_policy_that_the_log_hardly_shows_gives_no_direction() -> None:
+    # The target's weight is 50 in k of 50 k active rounds and else 0, the current policy's 1: the
+    # rounds in which they differ count as 2 * 49 k * 98 k / (49 k + 49^2 k) = 3.92 k, 51 for 13
+    out: Any = est.evaluate(_hidden(13, 650), samples=200)
+    assert out["verdict"] == "target_better" and "reason" not in out and "warning" not in out
+    assert est.evaluate(_swapped(_hidden(13, 650)), samples=200)["verdict"] == "target_worse"
+    logged = _hidden(12, 600)
+    for x, policy in ((logged, "target"), (_swapped(logged), "current")):
+        out = est.evaluate(x, samples=200)
+        differences = [out["estimates"][name]["difference"] for name in ("IPS", "SNIPS")]
+        assert all(d["ci_low"] > 0 or d["ci_high"] < 0 for d in differences)
+        assert out["verdict"] == "cannot_tell" and "warning" not in out
+        assert out["reason"] == _reason(47, policy, "12 of 600")
+        # The reason stands right after the verdict
+        assert list(out)[:2] == ["verdict", "reason"]
+    # Without segments the reason names none
+    out = est.evaluate(replace(logged, segment=None), samples=200)
+    assert out["verdict"] == "cannot_tell" and "Least shown" not in out["reason"]
+
+
+def test_an_action_that_was_never_logged_gives_no_direction() -> None:
+    # None of 200 active users got the target's action, where 4 are expected: every weight that is
+    # left is 0 or 1, and both differences lie below 0 by what the active users gave
+    logged = _hidden(0, 200, 0.5)
+    for x, policy in ((logged, "target"), (_swapped(logged), "current")):
+        out: Any = est.evaluate(x, samples=200)
+        for name in ("IPS", "SNIPS"):
+            difference = out["estimates"][name]["difference"]
+            assert difference["ci_high"] < 0 if policy == "target" else difference["ci_low"] > 0
+        assert out["verdict"] == "cannot_tell" and "warning" not in out
+        assert out["reason"] == _reason(0, policy, "0 of 200")
+
+
+def test_the_rounds_of_a_user_that_depend_on_each_other_count_once() -> None:
+    # 40 users of 4 rounds, a weight of 2 or 0 beside the current policy's 1. Drawn for each round
+    # the 160 rounds count as they are, and drawn once per user and kept as the 40 users
+    for sent, size in (([2] * 40, 160), ([4] * 20 + [0] * 20, 40)):
+        data = _users(sent, 0.5, 4).clusters()
+        assert data.current is not None
+        assert est._apart(data, data.current) == pytest.approx((size, 0))
+
+
+def _rewarded(rounds: int, value: est.FloatArray, other: float) -> est.Logged:
+    """400 users with one round each, half of whom got the target's action and half the current
+    policy's, at a propensity of 1/2. The first ``rounds`` have a reward of ``value`` and the others
+    of ``other``."""
+    sent = np.arange(400) < 200
+    reward = np.where(np.arange(400) < rounds, value, other)
+    target, current = np.where(sent, 2.0, 0.0), np.where(sent, 0.0, 2.0)
+    return est.Logged(reward, target, None, None, np.arange(400), current_weight=current)
+
+
+def test_a_handful_of_rewards_gives_no_direction() -> None:
+    ones, amounts = np.ones(400), np.random.default_rng(0).uniform(20, 30, 400)
+    # Rewards of 0 and 1, amounts that are mostly 0, and rewards that are nearly always 1, whose IPS
+    # leaves the question open
+    for value, other, verdict in (
+        (ones, 0.0, "target_better"),
+        (amounts, 0.0, "target_better"),
+        (0 * ones, 1.0, "cannot_tell"),
+    ):
+        out: Any = est.evaluate(_rewarded(20, value, other))
+        assert out["verdict"] == verdict and "reason" not in out
+        out = est.evaluate(_rewarded(19, value, other))
+        if verdict == "target_better":
+            differences = [out["estimates"][name]["difference"] for name in ("IPS", "SNIPS")]
+            assert all(d["ci_low"] > 0 for d in differences)
+        assert out["verdict"] == "cannot_tell" and "warning" not in out
+        assert out["reason"] == (
+            "too few of the pushes that show how the two policies differ have a reward other than "
+            f"{other:g}: they count as about 19, and a direction needs 20. Log for longer, or take "
+            "a reward that varies more"
+        )
+    # Where every reward differs only the first is left out
+    logged = _rewarded(19, ones, 0.0)
+    logged = replace(logged, reward=logged.reward + np.random.default_rng(1).normal(0, 0.01, 400))
+    assert est.evaluate(logged)["verdict"] == "target_better"
+    data = logged.clusters()
+    assert data.current is not None
+    assert est._apart(data, data.current) == pytest.approx((400, 399))
 
 
 def test_the_verdict_is_unreadable_with_a_warning() -> None:
@@ -710,29 +836,29 @@ def _away(policy: str, groups: str) -> str:
 
 def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
     target, current = ("target", "target_prob"), ("current", "current_prob")
-    # A current policy's weight of 3 in every round also puts IPS on the other side of 0
-    for off, policies, above in (
-        ((True, False), [target], ""),
-        ((False, True), [current], "SNIPS and DR"),
-        ((True, True), [target, current], ""),
+    # A weight of 3 in every round is never below the other policy's, so ``_too_few`` holds, and
+    # where IPS then lies on the other side of 0 no warning says so
+    for off, policies in (
+        ((True, False), [target]),
+        ((False, True), [current]),
+        ((True, True), [target, current]),
     ):
         logged = _off(*off)
         out: Any = est.evaluate(logged)
         # Two policies with the same weight in every round carry the warning for that too
         same = "0 clusters with different weights: difference intervals over fewer than 50 such "
         prefix = same + "clusters can be too narrow; " if all(off) else ""
-        opposite = f"{_opposite(f'{above} above and IPS below')}; " if above else ""
         found = "; ".join(_disagree(*p, "IPS, SNIPS and DR") for p in policies)
         # A mean weight of 3 lies away from 1 too
         three = "3 on the whole log (2,500 pushes, 500 users)"
         away = "".join("; " + _away(policy, three) for policy, _ in policies)
-        assert out["warning"] == prefix + opposite + found + away
+        assert out["warning"] == prefix + found + away and "reason" not in out
         assert out["verdict"] == "unreadable"
         # Without an outcome model IPS and SNIPS alone are compared
         without = replace(logged, q_logged=None, q_target=None, q_current=None)
         out = est.evaluate(without)
         found = "; ".join(_disagree(*p, "IPS and SNIPS") for p in policies)
-        assert out["warning"] == prefix + opposite.replace(" and DR", "") + found + away
+        assert out["warning"] == prefix + found + away
         assert out["verdict"] == "unreadable"
     # The target alone gets the same warning, and no verdict
     alone = replace(_off(True, False), current_weight=None, q_current=None)
@@ -769,8 +895,7 @@ def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:
     draws[0, est.ESTIMATORS.index("SNIPS")] = np.nan
     out: Any = est.summarize(logged, boot, draws)
     assert out["estimates"]["SNIPS"]["ci_low"] is None
-    opposite, first, away, last = out["warning"].split("; ")
-    assert opposite == _opposite("DR above and IPS below")
+    first, away, last = out["warning"].split("; ")
     assert first == _disagree("current", "current_prob", "IPS and DR")
     assert away == _away("current", "3 on the whole log (2,500 pushes, 500 users)")
     assert last.startswith("SNIPS has no value in 1 of 200 resamples")
@@ -1050,10 +1175,9 @@ def test_segments_show_shares_of_the_log_that_the_mean_weight_hides() -> None:
     # Without the segments nothing else changes, and nothing shows the fault
     without: Any = est.evaluate(replace(logged, segment=None), samples=100)
     assert "warning" not in without and without["verdict"] == "cannot_tell"
-    dropped = ("warning", "segments", "verdict")
-    assert without | {"verdict": 0} == {k: v for k, v in out.items() if k not in dropped} | {
-        "verdict": 0
-    }
+    dropped = ("warning", "segments", "verdict", "reason")
+    whole, part = ({k: v for k, v in x.items() if k not in dropped} for x in (without, out))
+    assert whole == part
     # A target alone has no mean weight of a current policy
     out = est.evaluate(replace(logged, current_weight=None), samples=100)
     assert set(out["segments"]["new"]) == {"rounds", "clusters", "mean_weight", "warns_beyond"}
