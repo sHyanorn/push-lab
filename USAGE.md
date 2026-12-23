@@ -70,7 +70,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 | Column | Meaning |
 |---|---|
 | `cluster` | Rounds with the same id are resampled together: use the user id, a different id per row if rounds are independent, or what shares one draw, such as segment and day. Any text |
-| `reward` | The reward of the round, 0 where there was none |
+| `reward` | The reward of the round, 0 where there was none. Leave the cost of a push out of it ([why](#the-verdict)) |
 | `propensity` | The probability $b(a_i \mid x_i)$ with which the logging policy chose the logged action, in (0, 1] |
 | `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action; for a policy that picks at random, the probability it gives the logged action in that round's context |
 | `q_logged` | Your outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
@@ -109,7 +109,7 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 - `current_effective_size`, `current_max_weight` and `current_mean_weight`: the same for the current policy, whose weights are `current_prob / propensity`.
 - `warns_beyond`: 5 standard errors of the mean weight, `null` with fewer than 50 users. Fewer pushes widen it, as do users with a large share of them and, for a mean weight below 1, one low `propensity` anywhere in the log: if the sender picks any template with less than 10%, add `propensity_target`, which takes its place for the target. Without the column, a template that was never sent warns in a segment of more than 100 pushes at a lowest propensity of 0.2, or 2,475 at 0.01, and more when a user's template is drawn once and kept. With it the users who got it are counted too: one of three segments warns from 34 users on at 0.25, or 830 at 0.01 ([D108](docs/DECISIONS.md)). A template sent at a fifth of its stated share can stay silent where a few accounts hold much of a segment: where `warns_beyond` is above 0.5, run once more without the column, which shows this unless a low `propensity` hides it.
 - `segments`: for each `segment` its `rounds`, `clusters` and mean weights, each with its `warns_beyond`.
-- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, what the log lacks for any direction, if that is why.
+- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, what the log lacks for a direction, if that is why.
 - `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
 
 ### The verdict
@@ -125,21 +125,30 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 
 A `reason` means that too few pushes tell the two policies apart: they count as fewer than 50, or those of them with another reward than the most common one as fewer than 20. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
 
-What is still wrong without a warning, in simulated logs without an outcome model. But for the last row the policies are drawn at random; for one pair close in value the share can be far higher.
+It can also mean that a few large rewards can turn the result: the intervals call the policy that fewer pushes show worse, and by size the rewards count as fewer than 20 equal ones. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. Log for longer, which can take tens of thousands of purchases when a few are far above the rest. Or run once more with a reward of 1 for every purchase, which asks another question: which policy brings more of them ([D114](docs/DECISIONS.md)).
+
+Before you log for longer, fix how long, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
+
+Leave the cost of a push out of `reward`, and add up apart what the pushes of each policy cost. With a cost for each template nearly every push has a reward of its own, so the count of rewards no longer shows that there are few purchases, and a direction against the policy that fewer pushes show needs far more of them ([D115](docs/DECISIONS.md)).
+
+What is still wrong without a warning, in simulated logs without an outcome model. But for the last row the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
 
 | Logs, users x pushes of each | Wrong direction | Right one |
 |---|---|---|
 | Right probabilities, 6,000 x 20 | 0.4% | 44% |
 | Right, a reward in 0.5% to 3% of pushes, 200 x 5 | 0.2% | 0.3% |
 | The same, 1,000 x 5 | 0.9% | 4.9% |
-| Right, amounts in 0.5% to 3% of pushes, a few of them far above the rest, 1,000 x 5 | 3.6% | 2.0% |
-| The same, 5,000 x 5 | 5.5% | 5.7% |
-| Right, one policy's templates hardly sent in some segments, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
+| Right, amounts in 0.5% to 3% of pushes, a few of them far above the rest, 1,000 x 5 | 0% | 1.2% |
+| The same, 5,000 x 5 | 0.2% | 4.2% |
+| Right, amounts in 0.1% to 0.5% of pushes less a cost of the push, 1,000 x 5 | 0.6% | 2.0% |
+| Right, one policy's templates hardly sent in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
+| Right, one policy's templates hardly sent in two segments and the policies different in all, 1,000 x 5 | 1.4% | 2.4% |
+| The same, 3,000 x 5 | 2.9% | 5.3% |
 | Another model's probabilities, with odds typically 5% to 35% off, 6,000 x 20 | 0.2% to 0.3% | 10% to 41% |
 | `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
 | `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
 
-The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction from amounts can rest on a few large ones: run once more with a reward of 1 for every purchase, which asks which policy brings more of them.
+The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction in favour of the policy that fewer pushes show can rest on a few large amounts without a `reason`.
 
 ### After a warning
 
