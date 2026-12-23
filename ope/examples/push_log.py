@@ -213,7 +213,7 @@ def main() -> None:
         for name in ("IPS", "SNIPS", "DR") if model else ("IPS", "SNIPS"):
             difference = out["estimates"][name]["difference"]
             print(f"  difference a push, {name}: {_interval(difference, '+.4f')}")
-        for key in ("reason", "warning"):
+        for key in ("reason", "note", "warning"):
             if key in out:
                 print(f"  {key}: {out[key]}")
 
