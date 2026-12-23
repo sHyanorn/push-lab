@@ -1321,7 +1321,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - `push-lab-ope` multiplies resample counts by sums per user. The wheels of numpy 1.23 hold OpenBLAS 0.3.20, whose Cooperlake kernel gives wrong products with more than one thread and more than a million multiplications, which 100 resamples reach with more than 2,000 users. Nothing says so. Seen on Linux with 1.23.0, 1.23.2 and 1.23.5, `OPENBLAS_CORETYPE=Cooperlake` and 4 threads: of 851 numbers of users from 50 to 6,000 the 572 above 2,000 gave a wrong product, off by up to 11%. With one thread none did, nor with the SkylakeX and Prescott kernels, nor 1.24.0 with Cooperlake. 1.21.2 and 1.22.4 have no such kernel and take another
 - What it did to 0.3.0: on 300 simulated logs with 2,500 to 6,000 users all 300 had other intervals with numpy 1.23.5 than with the right products. The end that moved most moved by 3% of the interval's width in the median log and 8% at most, and `verdict` was another one in 7. The estimates do not use the product
 - The package's tests pass with the wrong products, since the ends move by little: only the exclusion guards against them. numpy 1.21.2 stays the lowest version allowed
-- To be released in 0.4.0
+- Released in 0.4.0
 
 ## D114 No direction from a few large rewards
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
