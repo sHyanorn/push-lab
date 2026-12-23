@@ -64,20 +64,26 @@ ROWS = 100_000
 BLOCK = 10_000
 # Largest weight whose square is a finite number, as the effective sample size needs
 LARGEST = math.sqrt(sys.float_info.max)
-# The step that mends a missing value
+# The step that mends a missing value, and that for a reward, which many logs leave empty where
+# there was none: without those rounds the rewarded ones are left
 FILL = "fill it in or leave the round out"
+FILL_REWARD = (
+    "write 0 where there was none, and leave a round out only when its reward was lost for a "
+    "reason that has nothing to do with the template or the reward"
+)
 # Largest absolute value read, so that differences of values and of estimates are finite
 HUGE = sys.float_info.max / 4
 
 
 def _number(text: str, column: str, line: int) -> float:
+    fill = FILL_REWARD if column == "reward" else FILL
     try:
         value = float(text)
     except ValueError:
-        found = repr(text) if text.strip() else f"an empty field; {FILL}"
+        found = repr(text) if text.strip() else f"an empty field; {fill}"
         raise ValueError(f"line {line}, {column}: expected a number, found {found}") from None
     if not math.isfinite(value):
-        raise ValueError(f"line {line}, {column}: expected a finite number, found {text!r}; {FILL}")
+        raise ValueError(f"line {line}, {column}: expected a finite number, found {text!r}; {fill}")
     if abs(value) > HUGE:
         raise ValueError(
             f"line {line}, {column}: expected a number of at most {HUGE:.3g} in absolute value, "

@@ -400,6 +400,11 @@ GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
 SEGMENT = [*HEADER, "segment"]
 KNOWN = [*HEADER, "propensity_target"]
 FILL = "; fill it in or leave the round out"
+# Many logs leave the reward empty where there was none
+FILL_REWARD = (
+    "; write 0 where there was none, and leave a round out only when its reward was lost for a "
+    "reason that has nothing to do with the template or the reward"
+)
 SQUARE = "expected a weight target_prob / propensity whose square is a finite number"
 
 
@@ -416,7 +421,16 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (SEGMENT, [*GOOD, ""], f"^line 3, segment: expected a label, found an empty field{FILL}$"),
         (SEGMENT, GOOD, "^line 3: expected 7 fields, found 6$"),
         (HEADER, ["u", "yes", *GOOD[2:]], "line 3, reward: expected a number, found 'yes'"),
-        (HEADER, ["u", "", *GOOD[2:]], f"reward: expected a number, found an empty field{FILL}$"),
+        (
+            HEADER,
+            ["u", "", *GOOD[2:]],
+            f"^line 3, reward: expected a number, found an empty field{FILL_REWARD}$",
+        ),
+        (
+            HEADER,
+            ["u", "nan", *GOOD[2:]],
+            f"^line 3, reward: expected a finite number, found 'nan'{FILL_REWARD}$",
+        ),
         (
             HEADER,
             [*GOOD[:4], "nan", GOOD[5]],
