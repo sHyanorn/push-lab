@@ -175,6 +175,7 @@ FOUR = np.full(4, 0.5)
             "propensity_target: expected 1 / weight, for a target that picks one action, found 0.5 "
             "at index 2",
         ),
+        ("cost", np.array([0, 0.1, -0.1, 0]), "cost: expected 0 or more, found -0.1 at index 2"),
     ],
 )
 def test_logged_refuses_arrays_it_cannot_evaluate(
@@ -191,6 +192,7 @@ def test_logged_refuses_arrays_it_cannot_evaluate(
         "segment": np.array(["a", "a", "b", "b"]),
         "propensity": FOUR,
         "propensity_target": np.array([1, 1, 1, 1 - 1e-7]),
+        "cost": np.zeros(4),
     }
     est.Logged(**good)
     with pytest.raises(ValueError, match=f"^{message}$"):
@@ -874,6 +876,34 @@ def test_rewards_of_a_single_size_are_counted_and_not_weighed() -> None:
     assert _equal(logged) == np.inf
     out: Any = est.evaluate(logged)
     assert out["verdict"] == "target_worse" and "reason" not in out
+
+
+def test_the_estimates_are_of_the_reward_less_the_cost() -> None:
+    logged = replace(_two_policies(300, 0.1), segment=np.arange(1_500) % 2)
+    cost = np.random.default_rng(0).uniform(0, 0.2, len(logged.reward))
+    column: Any = est.evaluate(replace(logged, cost=cost))
+    taken_off: Any = est.evaluate(replace(logged, reward=logged.reward - cost))
+    assert column == taken_off
+    assert set(column["estimates"]) == set(est.ESTIMATORS)
+    assert column["estimates"] != est.evaluate(logged)["estimates"]
+
+
+def test_a_cost_does_not_enter_the_counts_of_the_rewards() -> None:
+    # Two costs, which would give every push a reward of its own
+    cost = np.where(np.arange(1_000) % 3 == 0, 0.01, 0.02)
+    logged = _amounts(10.0)
+    data, plain = replace(logged, cost=cost).clusters(), logged.clusters()
+    assert data.current is not None and plain.current is not None
+    assert est._apart(data, data.current) == est._apart(plain, plain.current)
+    assert _equal(replace(logged, cost=cost)) == pytest.approx(_equal(logged))
+    out: Any = est.evaluate(replace(logged, cost=cost))
+    assert out["verdict"] == "target_worse"
+    # Taken off the reward before, they hide the 170 purchases among 1,000 rewards
+    assert _equal(replace(logged, reward=logged.reward - cost)) < 10 < 20 < _equal(logged)
+    # A handful of purchases stays one
+    few = replace(_rewarded(19, np.ones(400), 0.0), cost=cost[:400])
+    out = est.evaluate(few)
+    assert out["verdict"] == "cannot_tell" and "about 19" in out["reason"]
 
 
 def test_the_error_of_a_mean_weight_does_not_depend_on_the_rewards() -> None:

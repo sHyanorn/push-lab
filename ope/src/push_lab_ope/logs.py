@@ -9,7 +9,8 @@ has the columns of ``MODEL``, it adds each estimator's value for the current pol
 difference target minus current with its interval, that policy's effective sample size, largest and
 mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. With ``segment`` it adds the
 rounds, the clusters and the mean weights of each segment. With ``propensity_target`` it judges the
-target's mean weight by the variance of each round's own weight. Logs with fewer than two clusters
+target's mean weight by the variance of each round's own weight. With ``cost`` every estimate is of
+the reward less the cost. Logs with fewer than two clusters
 give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies'
 weights differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR
 that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a
@@ -56,6 +57,8 @@ SEGMENT = "segment"
 # Optional, for a target that picks one action: the probability with which the logging policy would
 # have picked that action in the round, whatever it logged
 KNOWN = "propensity_target"
+# Optional: what the push cost, taken off the reward and left out when the rewards are counted
+COST = "cost"
 EXAMPLE = ("example", "logs.csv")
 USAGE = "https://github.com/sHyanorn/push-lab/blob/main/USAGE.md"
 # Rounds read before they are added to the sums per cluster
@@ -67,16 +70,17 @@ LARGEST = math.sqrt(sys.float_info.max)
 # The step that mends a missing value, and that for a reward, which many logs leave empty where
 # there was none: without those rounds the rewarded ones are left
 FILL = "fill it in or leave the round out"
-FILL_REWARD = (
-    "write 0 where there was none, and leave a round out only when its reward was lost for a "
-    "reason that has nothing to do with the template or the reward"
-)
+FILLS = {
+    "reward": "write 0 where there was none, and leave a round out only when its reward was lost "
+    "for a reason that has nothing to do with the template or the reward",
+    COST: "write 0 where the push cost nothing",
+}
 # Largest absolute value read, so that differences of values and of estimates are finite
 HUGE = sys.float_info.max / 4
 
 
 def _number(text: str, column: str, line: int) -> float:
-    fill = FILL_REWARD if column == "reward" else FILL
+    fill = FILLS.get(column, FILL)
     try:
         value = float(text)
     except ValueError:
@@ -151,6 +155,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             q_current=col.get("q_current"),
             propensity=propensity,
             propensity_target=col.get(KNOWN),
+            cost=col.get(COST),
         )
         totals = est.add(totals, len(ids["cluster"]), logged.cluster, logged.terms(), False)
         own = logged.known()
@@ -217,7 +222,7 @@ def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]
             f"{step * (set(absent) <= set(CURRENT))}"
         )
     names = COLUMNS[:1] + (SEGMENT,) * (SEGMENT in header) + COLUMNS[1:] + optional
-    names += (KNOWN,) * (KNOWN in header)
+    names += tuple(c for c in (KNOWN, COST) if c in header)
     repeated = [c for c in names if header.count(c) > 1]
     if repeated:
         raise ValueError(
@@ -310,6 +315,8 @@ def _convert(
         known, target = values[names.index(KNOWN) - first], values[2]
         if not (((known >= 0) & (known <= 1)).all() and ((target == 0) | (target == 1)).all()):
             raise ValueError("a target that picks at random, or a value outside its range")
+    if COST in names and not (values[names.index(COST) - first] >= 0).all():
+        raise ValueError("a cost below 0")
     if not (
         (np.abs(values) <= HUGE).all()
         and ((propensity > 0) & (propensity <= 1)).all()
@@ -373,6 +380,12 @@ def _rounds(path: Path, ids: Labels) -> Chunks:
                         f"line {line}, {KNOWN}: expected the propensity {row[1]!r}, since the "
                         f"target's action was logged, found {known!r}"
                     )
+            if COST in names and row[names.index(COST) - first] < 0:
+                raise ValueError(
+                    f"line {line}, {COST}: expected 0 or more, found "
+                    f"{row[names.index(COST) - first]!r}; write what the push cost, and the "
+                    "command takes it off the reward"
+                )
             labels.append([ids[c][text] for c, text in zip(names[:first], found, strict=False)])
             values.append(row)
             if len(values) == ROWS:
@@ -426,7 +439,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{CURRENT[0]} and, with the model's columns, {CURRENT[1]}. With {SEGMENT}, any label "
         "of a group that the sender may treat differently, the output also judges each segment. "
         f"With {KNOWN}, the sender's probability of the target's action in each round, a rare "
-        "action elsewhere in the log does not hide a fault",
+        f"action elsewhere in the log does not hide a fault. With {COST}, what each round cost, "
+        "the answer is about the reward less the cost",
     )
     source.add_argument("--example", action="store_true", help="use the example logs shipped")
     parser.add_argument(
