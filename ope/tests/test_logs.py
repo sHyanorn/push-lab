@@ -121,6 +121,19 @@ def test_read_logs_holds_a_few_rounds_at_a_time(
     _assert_same(found, clusters)
 
 
+def test_every_part_of_a_file_leaves_out_the_most_common_reward_of_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "ROWS", 100)
+    rows, logged = _rounds(300, current=True)
+    reward = np.where(np.arange(300) < 100, 0.0, 1.0)
+    rows = [[row[0], repr(r), *row[2:]] for row, r in zip(rows, reward.tolist(), strict=True)]
+    found = logs.read_logs(_write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows))
+    expected = replace(logged, reward=reward).weights(0.0)[2:]
+    assert found.apart is not None and found.usual == 0
+    np.testing.assert_allclose(found.apart, expected, rtol=1e-12)
+
+
 def test_a_good_file_is_not_read_row_by_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
