@@ -252,6 +252,8 @@ def test_the_costs_are_read_by_chunk_and_row_by_row(
     np.testing.assert_allclose(found.cost, clusters.cost, rtol=1e-12)
     np.testing.assert_allclose(found.sums, clusters.sums, rtol=1e-12)
     np.testing.assert_allclose(found.apart, clusters.apart, rtol=1e-12)
+    # The costs of all parts of the file
+    assert found.paid == pytest.approx(cost.sum())
     monkeypatch.setattr(logs, "_chunks", logs._rounds)
     _assert_same(logs.read_logs(path), found)
 

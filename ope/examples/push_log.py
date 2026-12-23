@@ -205,6 +205,8 @@ def main() -> None:
         print(sent(log, segment, x))
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
         print(f"mean weight of the {policy}: {_interval(outputs[True][key], '.3f')}")
+    if "cost_per_push" in outputs[True]:
+        print(f"cost taken off the reward: {outputs[True]['cost_per_push']:.4g} a push")
     for model, out in outputs.items():
         print(f"{'with' if model else 'without'} an outcome model: {out['verdict']}")
         # The differences that the verdict reads

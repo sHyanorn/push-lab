@@ -1421,6 +1421,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - One log with 2,000 users and a cost for each template had a wrong verdict, under 0.4.0 and without costs too
 - Where purchases are rare and the costs larger than the revenue, the column gives fewer directions than the costs in the reward. In (i) with costs of up to 1%, 5,000 users and a softmax sender, 119 right ones against 216 with D117. The column waits for 20 purchases, which could still turn what the costs say
+- Added 2026-12-23: a file whose `reward` is already less a cost that also stands in `cost` has it taken off twice, and 0.4.0 ignored that column. The output now gives the mean cost taken off a push in `cost_per_push`
 
 ## D117 The rule on large rewards once more, for the policy that loses money
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check

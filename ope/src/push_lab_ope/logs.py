@@ -10,7 +10,8 @@ difference target minus current with its interval, that policy's effective sampl
 mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. With ``segment`` it adds the
 rounds, the clusters and the mean weights of each segment. With ``propensity_target`` it judges the
 target's mean weight by the variance of each round's own weight. With ``cost`` every estimate is of
-the reward less the cost. Logs with fewer than two clusters
+the reward less the cost, and the output gives the mean cost taken off a push. Logs with fewer than
+two clusters
 give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies'
 weights differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR
 that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a
@@ -143,6 +144,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
     known: est.FloatArray | None = None
     weights: est.FloatArray | None = None
     lowest, usual = 1.0, None
+    paid: float | None = None
     for names, labels, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
@@ -179,6 +181,8 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             w[:, 2] = largest
         weights = w
         lowest = min(lowest, logged.lowest())
+        if logged.cost is not None:
+            paid = (paid or 0.0) + float(logged.cost.sum())
     if totals is None or weights is None or usual is None:
         raise ValueError(f"{path}: expected at least one round, found none")
     order = _order(ids["cluster"])
@@ -191,7 +195,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
         rows = np.lexsort((cluster, segment))
         segments = est.split(sorted(ids[SEGMENT]), segment[rows], parts.T[rows])
     known = None if known is None else known.T[order]
-    return est.Clusters.of(totals.T[order], weights, usual, lowest, segments, known)
+    return est.Clusters.of(totals.T[order], weights, usual, lowest, segments, known, paid)
 
 
 def _order(ids: _Ids[str]) -> est.IntArray:
