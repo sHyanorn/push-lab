@@ -396,6 +396,7 @@ def test_the_interval_ends_are_accepted(tmp_path: Path) -> None:
 GOOD = ["u", "1", "0.5", "1", "0.5", "0.5"]
 SEGMENT = [*HEADER, "segment"]
 KNOWN = [*HEADER, "propensity_target"]
+FILL = "; fill it in or leave the round out"
 SQUARE = "expected a weight target_prob / propensity whose square is a finite number"
 
 
@@ -404,12 +405,20 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
     [
         (HEADER[:-1], GOOD[:-1], r"missing \['q_target'\]"),
         (HEADER, GOOD[:-1], "line 3: expected 6 fields, found 5"),
-        (HEADER, ["", *GOOD[1:]], "line 3, cluster: expected an id"),
-        (SEGMENT, [*GOOD, ""], "^line 3, segment: expected a label, found an empty field$"),
+        (
+            HEADER,
+            ["", *GOOD[1:]],
+            f"^line 3, cluster: expected an id, found an empty field{FILL}$",
+        ),
+        (SEGMENT, [*GOOD, ""], f"^line 3, segment: expected a label, found an empty field{FILL}$"),
         (SEGMENT, GOOD, "^line 3: expected 7 fields, found 6$"),
         (HEADER, ["u", "yes", *GOOD[2:]], "line 3, reward: expected a number, found 'yes'"),
-        (HEADER, ["u", "", *GOOD[2:]], "line 3, reward: expected a number, found ''"),
-        (HEADER, [*GOOD[:4], "nan", GOOD[5]], "line 3, q_logged: expected a finite number"),
+        (HEADER, ["u", "", *GOOD[2:]], f"reward: expected a number, found an empty field{FILL}$"),
+        (
+            HEADER,
+            [*GOOD[:4], "nan", GOOD[5]],
+            f"^line 3, q_logged: expected a finite number, found 'nan'{FILL}$",
+        ),
         (HEADER, [*GOOD[:5], "inf"], "line 3, q_target: expected a finite number"),
         (HEADER, ["u", "1", "0", *GOOD[3:]], r"line 3, propensity: expected \(0, 1\], found 0.0"),
         (HEADER, ["u", "1", "1.5", *GOOD[3:]], r"propensity: expected \(0, 1\], found 1.5"),
@@ -418,7 +427,7 @@ SQUARE = "expected a weight target_prob / propensity whose square is a finite nu
         (HEADER, ["u", "1", "1e-200", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-200$"),
         (HEADER, ["u", "1", "1e-320", *GOOD[3:]], f"^line 3, propensity: {SQUARE}, found 1e-320$"),
         (KNOWN, [*GOOD, "1.5"], r"^line 3, propensity_target: expected \[0, 1\], found 1.5$"),
-        (KNOWN, [*GOOD, ""], "^line 3, propensity_target: expected a number, found ''$"),
+        (KNOWN, [*GOOD, ""], f"^line 3, propensity_target: .* an empty field{FILL}$"),
         (
             KNOWN,
             [*GOOD, "0.50005"],
@@ -464,6 +473,16 @@ def test_read_logs_shows_the_header_it_read(tmp_path: Path) -> None:
         logs.read_logs(path)
 
 
+def test_a_file_with_other_column_names_is_told_what_to_do(tmp_path: Path) -> None:
+    header = ["user_id", "opened", "prob", "target_prob"]
+    with pytest.raises(ValueError, match=r"missing \['cluster', 'reward', 'propensity'\]") as e:
+        logs.read_logs(_write(tmp_path / "logs.csv", header, [GOOD[:4]]))
+    assert str(e.value).endswith(
+        ". Rename your columns to these or add them; for a verdict add current_prob too, a copy of "
+        f"propensity if the policy you run wrote the log: {logs.USAGE}"
+    )
+
+
 def test_read_logs_names_the_line_that_is_not_utf_8(tmp_path: Path) -> None:
     # Latin-1, as a spreadsheet can save it: the cluster id of the third round has an é
     rows = [GOOD, GOOD, ["José", *GOOD[1:]], GOOD]
@@ -474,13 +493,14 @@ def test_read_logs_names_the_line_that_is_not_utf_8(tmp_path: Path) -> None:
 
 
 def test_read_logs_checks_the_current_columns(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"missing \['q_current'\]"):
+    step = "If the policy you run wrote the log, copy propensity to current_prob and q_logged to q_"
+    with pytest.raises(ValueError, match=rf"missing \['q_current'\]. {step}current$"):
         logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "current_prob"], [[*GOOD, "1"]]))
-    with pytest.raises(ValueError, match=r"missing \['current_prob'\]"):
+    with pytest.raises(ValueError, match=rf"missing \['current_prob'\]. {step}current$"):
         logs.read_logs(_write(tmp_path / "one.csv", [*HEADER, "q_current"], [[*GOOD, "1"]]))
     # q_current without the outcome model's other two columns
     header, row = [*logs.COLUMNS, *logs.CURRENT], [*GOOD[:4], "1", "0.5"]
-    with pytest.raises(ValueError, match=r"together; missing \['q_logged', 'q_target'\]"):
+    with pytest.raises(ValueError, match=r"together; missing \['q_logged', 'q_target'\]$"):
         logs.read_logs(_write(tmp_path / "two.csv", header, [row]))
     header = [*HEADER, *logs.CURRENT]
     for row, message in (
