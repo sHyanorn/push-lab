@@ -1,6 +1,6 @@
-"""The runs of D111, D112, D114 to D117 and D120: how often the verdict names the wrong policy where
-the log hardly shows one of the two, or holds a handful of rewards or a few large ones, how many
-right verdicts the rules cost where it shows both, and whether the checks are met.
+"""The runs of D111, D112, D114 to D117, D120 and D121: how often the verdict names the wrong
+policy where the log hardly shows one of the two, or holds a handful of rewards or a few large ones,
+how many right verdicts the rules cost where it shows both, and whether the checks are met.
 
 ``python ope/tests/direction_rates.py`` prints a line for each cell, committed as
 ``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 60
@@ -26,6 +26,7 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
 8. ordinary teams whose target sells fewer and larger or more and smaller, ``SHAPES``
 9. ordinary teams whose target sells fewer and larger, by how much drawn for each log (``fewer``)
 10. the cells of part 8 in which the target sells fewer and earns 10% more, with other logs
+11. teams whose target sells fewer and larger and earns exactly the same, ``EQUAL``
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
 resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, by that
@@ -93,6 +94,9 @@ SHAPED = tuple((*s, d, t) for s in SHAPES for d in (0.0, 0.1, -0.1) for t in (1.
 # The sigma of the amounts in part 9, and the cells of part 10
 SIGMAS = (0.8, 1.2, 1.6, 2.0)
 BETTER = tuple(cell for cell in SHAPED if cell[0] < 1 and cell[2] > 0)
+# The cells of part 11, as in ``SHAPED``
+EQUAL = tuple((*s, 0.0, t) for s in SHAPES if s[0] < 1 for t in SIGMAS)
+CELLS: dict[int, tuple[tuple[float, str, float, float], ...]] = {8: SHAPED, 10: BETTER, 11: EQUAL}
 # The users of a cell, the rounds of a user and the logs, by part
 SIZES = {
     1: ((100, 5, 2_000), (200, 5, 2_000), (500, 5, 2_000), (1_000, 5, 2_000), (2_000, 5, 2_000)),
@@ -105,6 +109,7 @@ SIZES = {
     8: ((2_000, 10, 500),),
     9: ((2_000, 10, 2_000), (20_000, 10, 1_000)),
     10: ((2_000, 10, 2_000),),
+    11: ((2_000, 10, 2_000), (20_000, 10, 1_000)),
 }
 RULES = ("before", "D111", "D112", "both", "D114", "D117")
 # The first number of every seed; another one tries the script
@@ -216,7 +221,7 @@ def fewer(rng: np.random.Generator) -> tuple[float, str, float]:
 
 
 def teams(rng: np.random.Generator, task: Task) -> tuple[est.Logged, est.FloatArray, bool | None]:
-    """The log of a task of parts 7 to 10 without its costs, the costs, and whether the target is
+    """The log of a task of parts 7 to 11 without its costs, the costs, and whether the target is
     better, None where the policies are equal."""
     part, kind, _, users, rounds, _ = task
     if part == 7:
@@ -227,7 +232,7 @@ def teams(rng: np.random.Generator, task: Task) -> tuple[est.Logged, est.FloatAr
         if part == 9:
             (buys, shape, effect), sigma = fewer(rng), SIGMAS[kind]
         else:
-            buys, shape, effect, sigma = (SHAPED if part == 8 else BETTER)[kind]
+            buys, shape, effect, sigma = CELLS[part][kind]
     cost = np.array(PRICES[prices]) * float(SHARE @ SELLS)
     w = team(effect, share, cost, buys)
     user, x, a, value = factor_rates.draw(rng, w, users, rounds, False)
@@ -411,6 +416,7 @@ def tasks(parts: list[int]) -> Iterator[Task]:
         8: [(k, 0) for k in range(len(SHAPED))],
         9: [(k, 0) for k in range(len(SIGMAS))],
         10: [(k, 0) for k in range(len(BETTER))],
+        11: [(k, 0) for k in range(len(EQUAL))],
     }
     cells = [(p, *k, *size) for p in parts for k in kinds[p] for size in SIZES[p]]
     for *cell, logs in sorted(cells, key=lambda c: -c[3] * c[4]):
@@ -418,7 +424,7 @@ def tasks(parts: list[int]) -> Iterator[Task]:
 
 
 def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
-    """What the criteria of D111 to D120 ask of a cell and whether its counts meet it."""
+    """What the criteria of D111 to D121 ask of a cell and whether its counts meet it."""
     part, kind, other, users, rounds, _ = task
     logs = next(n for u, m, n in SIZES[part] if (u, m) == (users, rounds))
     out, most = [], logs // 40
@@ -437,12 +443,17 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
         out.append(("D117", f"wrong <= {most}", count["log D117 wrong"] <= most))
         added = count["log D117 wrong"] - count["log D114 wrong"]
         out.append(("D117", f"more wrong <= {logs // 200}", added <= logs // 200))
-    if part == 9 and SIGMAS[kind] == 0.8:
+    if (part == 9 and SIGMAS[kind] == 0.8) or (part == 11 and EQUAL[kind][-1] == 0.8):
         # Wrong verdicts there are those of D114, whose rule stops next to none
         added = count["log D117 wrong"] - count["log D114 wrong"]
-        out.append(("D120", f"more wrong <= {logs // 1_000}", added <= logs // 1_000))
-    elif part >= 9:
+        decision = "D120" if part == 9 else "D121"
+        out.append((decision, f"more wrong <= {logs // 1_000}", added <= logs // 1_000))
+    elif part in (9, 10):
         out.append(("D120", f"wrong <= {most}", count["log D117 wrong"] <= most))
+    elif part == 11:
+        given, least = count["log D117 wrong"], int(0.075 * logs)
+        out.append(("D121", f"directions <= {least}", given <= least))
+        out.append(("D121", "directions <= plain", given <= count["plain wrong"]))
     if count["costless right"] >= 50:
         least = 0.9 * count["costless right"]
         out.append(("D116", f"column right >= {least:.1f}", count["column right"] >= least))
@@ -487,7 +498,7 @@ def title(task: Task) -> str:
     elif part == 9:
         name = f"teams, target sells fewer and larger, sigma {SIGMAS[kind]}"
     elif part >= 8:
-        buys, shape, effect, sigma = (SHAPED if part == 8 else BETTER)[kind]
+        buys, shape, effect, sigma = CELLS[part][kind]
         name = f"teams, {buys} purchases for 1, {shape} larger, difference {effect:+.0%}, {sigma}"
     else:
         name = f"{FAMILIES[other]}, rewards {list(WELL if part == 2 else FEW)[kind]}"
@@ -505,7 +516,7 @@ def main() -> None:
     print("counts: wrong / right / cannot_tell / unreadable under each rule; further: a direction")
     print("that D111 leaves and D112 takes; large: one that both leave and D114 takes; worse:")
     print("target_worse under D114 and D117; where the policies are equal every direction is wrong")
-    decisions = ("D111", "D112", "D114", "D115", "D116", "D117", "D120")
+    decisions = ("D111", "D112", "D114", "D115", "D116", "D117", "D120", "D121")
     results: dict[str, list[bool]] = {decision: [] for decision in decisions}
     for cell in sorted(totals):
         count, checks = totals[cell], asked(cell, totals[cell])
