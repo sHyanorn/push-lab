@@ -1408,7 +1408,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Known before, from exploration with seeds that start with 990810 and 990830 and a trial of the script with 990899. In (i) at most 8 of 1,000 logs were wrong with the column. With 5,000 users and a softmax sender it gave 26 and 59 right verdicts, and the logs without costs 27 and 33. With fewer users it gave 3 in 8,000 logs: about 0.3% of the pushes have a purchase, and D112 finds too few. There 0.4.0 gives more right verdicts with the cost in the reward, up to 38 of 1,000, since it counts the costs as rewards. In (ii) with a cost for each template and 20,000 users 57 of 60 logs were right, where 0.4.0 has none and the plain comparison 57
 - Not covered: a cost that depends on what the user does, such as a discount that is paid with a purchase. It belongs into `reward`
 - The runs: `python ope/tests/direction_rates.py`, parts 5 and 7, seeds that start with 111 and the part
-- Result, 2026-12-23, at commit 7e64d6b: all 20 comparisons are met, so the column is released in 0.5.0. In (i) the verdict was wrong in 19 of 24,000 logs with the cost in `cost`, at most 18 of 2,000 in a cell, and right in 185. Without costs it was wrong in 37 and right in 133. In (ii), logs with the right verdict of 1,000 with 2,000 users and of 200 with 20,000:
+- Result, 2026-12-23, at commit 7e64d6b: all 20 comparisons are met. In (i) the verdict was wrong in 19 of 24,000 logs with the cost in `cost`, at most 18 of 2,000 in a cell, and right in 185. Without costs it was wrong in 37 and right in 133. In (ii), logs with the right verdict of 1,000 with 2,000 users and of 200 with 20,000:
 
 | Teams | Users | 0.4.0, cost in `reward` | `cost` | Without costs | Plain |
 |---|---|---|---|---|---|
@@ -1423,6 +1423,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Where purchases are rare and the costs larger than the revenue, the column gives fewer directions than the costs in the reward. In (i) with costs of up to 1%, 5,000 users and a softmax sender, 119 right ones against 216 with D117. The column waits for 20 purchases, which could still turn what the costs say
 - Added 2026-12-23: a file whose `reward` is already less a cost that also stands in `cost` has it taken off twice, and 0.4.0 ignored that column. The output now gives the mean cost taken off a push in `cost_per_push`
 - Amended 2026-12-23, before the run named here: the result above was read with D117's rule in the package, which D121 took out. The same logs are judged once more without it, by the same criterion, and if a comparison fails the column is not released
+- Result without D117's rule, 2026-12-23, at commit 65b7f9b: all 20 comparisons are met, so the column is released in 0.5.0. In (i) the verdict was wrong in 19 of 24,000 logs with the cost in `cost` and right in 183, and without costs in 35 and 132. In (ii) the column `cost` of the table above becomes 69, 179, 87, 183, 263 and 184, and the one without costs 70, 179, 75, 167, 188 and 149. With costs of up to 1%, 5,000 users and a softmax sender the column gives 119 right verdicts, and the cost in the reward 182
 
 ## D117 The rule on large rewards once more, for the policy that loses money
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1476,6 +1477,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Amended 2026-12-23, after the result: `reason` now starts with the conclusion, then says what to do, and gives last the one count that is furthest from enough. A field `lacks` holds every count that falls short with the number needed. The numbers and where they stand are the same, and `longer_rates.txt` repeats
 - Amended 2026-12-23: `reason` says that `reward` holds costs only where most pushes have a reward below 0 and one such reward comes in at least 5% of them. Where rewards below 0 are most of the rewards and that is not so, as with refunds, it says "if"
 - Amended 2026-12-23, before the run named here: without D117's rule the number for large rewards is 20 over their count by size (METHODS 14.1). The same logs are judged once more by the same criterion
+- Result without D117's rule, 2026-12-23, at commit 65b7f9b: all 22 comparisons are met. "About" was true in 3,919 of 4,406 logs, 89%, and "at least" in 493 of 542, 91%
 
 ## D119 A note on a mean weight below 1 that brings no warning
 - Date: 2026-12-23, registered before the note is in the package and before any run of the check
