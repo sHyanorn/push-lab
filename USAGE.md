@@ -21,6 +21,7 @@ The example is synthetic: 200 users with 5 rounds each. The logging policy picks
 ```json
 {
  "verdict": "cannot_tell",
+ "reason": "the difference intervals do not all lie on one side of 0. The widest, that of IPS, goes from -0.057 to 0.078 and is 0.135 wide. Four times as many users would halve it",
  "inconclusive": false,
  "estimates": {
   "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707,
@@ -55,7 +56,7 @@ The command prints each number on a line of its own; here each estimate takes th
 push-lab-ope logs.csv
 ```
 
-[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opened and, if logged, every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one.
+[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opens or amounts and, if logged, the cost and every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one. The names of your columns go at its top.
 
 The first three lines of the example's file, [`logs.csv`](ope/src/push_lab_ope/example/logs.csv), show the format; the tables below describe each column:
 
@@ -70,11 +71,12 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 | Column | Meaning |
 |---|---|
 | `cluster` | Rounds with the same id are resampled together: use the user id, a different id per row if rounds are independent, or what shares one draw, such as segment and day. Any text |
-| `reward` | The reward of the round, 0 where there was none. Leave the cost of a push out of it ([why](#the-verdict)) |
+| `reward` | The reward of the round, 0 where there was none. What the push cost goes into `cost` |
 | `propensity` | The probability $b(a_i \mid x_i)$ with which the logging policy chose the logged action, in (0, 1] |
 | `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action; for a policy that picks at random, the probability it gives the logged action in that round's context |
 | `q_logged` | Your outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
 | `q_target` | Its prediction for the target policy, $\hat q(x_i, \pi) = \sum_a \pi(a \mid x_i)\, \hat q(x_i, a)$ |
+| `cost` | What the push cost, known when it is sent, 0 or more. Every estimate and difference is then of the reward less the cost, and your model's columns must predict that. A discount paid only with a purchase belongs into `reward` |
 | `segment` | The group by which the sender picked, such as the user's segment at the time of the push, or the period if the sender changed during the log. Any text |
 | `propensity_target` | For a target that always picks one action, the probability with which the sender would have picked it in the round, whatever it sent: `propensity` where `target_prob` is 1, 0 where it could not pick it |
 
@@ -82,7 +84,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 - The weight of a round is `target_prob / propensity`. Write the propensities at full precision: 1/3 written as 0.33 made 27 of 40 simulated logs of 500,000 rows `unreadable`.
 - `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They give DM, the mean of the model's predictions for the target, and DR, which corrects IPS with them and stays unbiased if either the propensities or the model is right (METHODS 14.1). Without them the output gives IPS and SNIPS alone: `estimates` has no `DM` or `DR` key, and from Python `point` leaves the two out and `bootstrap` gives NaN in their columns. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1). Faults in the first two can move a mean weight away from 1, on the whole log or in a `segment`; `warns_beyond` says from what distance on the command warns.
-- What the command cannot read stops it with a message that names the line or the column and, for a missing column or value, what to do, and exit status 1: a missing column or one named twice, one of `q_logged` and `q_target` without the other, a row with the wrong number of fields, an empty cluster id or segment, a `propensity_target` for a target that picks at random or unlike the `propensity` of the same action, a number outside its range, not finite or above 4.49e307 in absolute value, a propensity so small that the square of a weight is not finite, rewards or q values whose sums are too large for finite estimates, and a line that is not UTF-8.
+- What the command cannot read stops it with a message that names the line or the column and, for a missing column or value, what to do, and exit status 1: a missing column or one named twice, one of `q_logged` and `q_target` without the other, a row with the wrong number of fields, an empty cluster id or segment, a cost below 0, a `propensity_target` for a target that picks at random or unlike the `propensity` of the same action, a number outside its range, not finite or above 4.49e307 in absolute value, a propensity so small that the square of a weight is not finite, rewards or q values whose sums are too large for finite estimates, and a line that is not UTF-8.
 - `--samples` sets the number of bootstrap resamples (default 1000, at least 100) and `--seed` their seed (default 0, at least 0). `--version` prints the version installed, also `push_lab_ope.__version__` in Python.
 - Memory grows with the number of clusters, in each segment, and not of rounds: a file of 10 million rounds of 1 million users without segments peaks at 0.8 GB.
 
@@ -109,7 +111,8 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 - `current_effective_size`, `current_max_weight` and `current_mean_weight`: the same for the current policy, whose weights are `current_prob / propensity`.
 - `warns_beyond`: 5 standard errors of the mean weight, `null` with fewer than 50 users. Fewer pushes widen it, as do users with a large share of them and, for a mean weight below 1, one low `propensity` anywhere in the log: if the sender picks any template with less than 10%, add `propensity_target`, which takes its place for the target. Without the column, a template that was never sent warns in a segment of more than 100 pushes at a lowest propensity of 0.2, or 2,475 at 0.01, and more when a user's template is drawn once and kept. With it the users who got it are counted too: one of three segments warns from 34 users on at 0.25, or 830 at 0.01 ([D108](docs/DECISIONS.md)). A template sent at a fifth of its stated share can stay silent where a few accounts hold much of a segment: where `warns_beyond` is above 0.5, run once more without the column, which shows this unless a low `propensity` hides it.
 - `segments`: for each `segment` its `rounds`, `clusters` and mean weights, each with its `warns_beyond`.
-- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, what the log lacks for a direction, if that is why.
+- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, on which side of 0 the difference intervals lie and what the log lacks.
+- `note`: a mean weight below 1 within `warns_beyond` that chance does not explain. Either the log hardly ever shows some of that policy's templates, or its column is too low; the verdict does not read it ([D119](docs/DECISIONS.md)).
 - `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
 
 ### The verdict
@@ -120,16 +123,20 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 |---|---|---|
 | `target_better` | All these intervals lie above 0 | See below what can still be wrong |
 | `target_worse` | All lie below 0 | The same |
-| `cannot_tell` | The log leaves the question open. It does not say that the policies are equal | Follow the `reason`. Without one, log for longer or compare policies that differ more |
+| `cannot_tell` | The log leaves the question open. It does not say that the policies are equal | Read the `reason`: log for as long as it says, or compare policies that differ more |
 | `unreadable` | A `warning` says what makes the numbers unreliable | See [After a warning](#after-a-warning) |
 
-A `reason` means that too few pushes tell the two policies apart: they count as fewer than 50, or those of them with another reward than the most common one as fewer than 20. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
+The `reason` first says on which side of 0 the intervals lie. That is a hint and no direction. Then it says what is missing:
 
-It can also mean that a few large rewards can turn the result: the intervals call the policy that fewer pushes show worse, and by size the rewards count as fewer than 20 equal ones. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. Log for longer, which can take tens of thousands of purchases when a few are far above the rest. Or run once more with a reward of 1 for every purchase, which asks another question: which policy brings more of them ([D114](docs/DECISIONS.md)).
+- **Pushes or rewards**, where the two policies differ: 50 pushes and 20 rewards other than the most common one. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
+- **Rewards by size**, for a direction against the policy that fewer pushes show, mostly the new one. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. The direction comes when the rewards count by size as 20 equal ones, or earlier when that policy's own count as 12 and the difference holds against the spread of all amounts in the log ([D114, D117](docs/DECISIONS.md)).
+- **Nothing**, when an interval simply holds 0. Four times as many users halve its width.
 
-Before you log for longer, fix how long, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
+"About 5 times as long" was right within a factor of two in 89% of simulated logs. For rewards by size it says "at least": often the difference shrinks as the log grows ([D118](docs/DECISIONS.md)). Fix how long you log, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
 
-Leave the cost of a push out of `reward`, and add up apart what the pushes of each policy cost. With a cost for each template nearly every push has a reward of its own, so the count of rewards no longer shows that there are few purchases, and a direction against the policy that fewer pushes show needs far more of them ([D115](docs/DECISIONS.md)).
+A run with a reward of 1 for every purchase answers whether more people buy. It says nothing about revenue: a policy that sells more and smaller can win there and lose money.
+
+If `reward` already holds the costs, nearly every push has a reward of its own and the purchases no longer count. Put the cost into `cost` ([D115, D116](docs/DECISIONS.md)).
 
 What is still wrong without a warning, in simulated logs without an outcome model. But for the last row the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
 
@@ -152,6 +159,7 @@ The last fault keeps the mean weight at 1. `segment` shows it only if it holds w
 
 ### After a warning
 
+- Fewer than 50 clusters: log more users, since more pushes to the same ones hardly help. Where a cluster is a segment and a day, it takes 50 of those.
 - A mean weight away from 1: look up the probability with which the sender picked each template in the segment named, and check that policy's column. `current_prob` written as 1 in every row gives 3 where the sender picked one of three templates. Below 1, look for a frequency cap, a holdout group, dropped rows or an older model's probabilities. At 0 the sender never sent that template there: change the target there or collect such pushes. Right propensities can warn too: when a few users have most of the pushes, when segments were made from opens within the log, or when users keep one template in one segment and get a new draw for each push in the others.
 - Difference intervals on opposite sides of 0: look for a policy whose probabilities are all too high or too low by the same share, which moves IPS and not SNIPS. If they are right, look for a segment that hardly ever got a policy's templates, where its mean weight is below 1.
 - Intervals that do not all overlap, with a mean weight close to 1: add `segment` and check that `q_logged` and the policy's q column come from the same model.
@@ -172,7 +180,7 @@ print(estimators.evaluate(logged, samples=1000, seed=0))
 
 Then run it with `python script.py` in the environment where the package is installed.
 
-`logs.read_logs` returns the rounds summed per cluster as an `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`. `estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays of rounds directly, of integers, booleans or floats, which it reads as float64, with integer cluster ids and `None` for both `q_logged` and `q_target` without an outcome model; the keyword argument `current_weight` (`current_prob / propensity`) adds the current policy, with `q_current` when `q_logged` and `q_target` are given and without it when they are `None`. `segment` takes a label for each round and `propensity` and `propensity_target` the probabilities. `Logged.clusters()` gives its `Clusters`. `Logged` reads each array by position, so a pandas Series is read in its order whatever its index. A list, an array with more than one dimension or another length than `reward`, a value that is not a finite number outside `cluster` and `segment`, a weight below 0 or a propensity outside (0, 1] stops `Logged` with an error that names the field, and `evaluate` stops with an error for `samples` below 100 or `seed` below 0, as the command does for `--samples` and `--seed`. The public interface of version 0.4.0 is:
+`logs.read_logs` returns the rounds summed per cluster as an `estimators.Clusters`, which `evaluate` takes as it takes a `Logged`. `estimators.Logged(reward, weight, q_logged, q_target, cluster)` takes NumPy arrays of rounds directly, of integers, booleans or floats, which it reads as float64, with integer cluster ids and `None` for both `q_logged` and `q_target` without an outcome model; the keyword argument `current_weight` (`current_prob / propensity`) adds the current policy, with `q_current` when `q_logged` and `q_target` are given and without it when they are `None`. `segment` takes a label for each round, `propensity` and `propensity_target` the probabilities and `cost` the costs. `Logged.clusters()` gives its `Clusters`. `Logged` reads each array by position, so a pandas Series is read in its order whatever its index. A list, an array with more than one dimension or another length than `reward`, a value that is not a finite number outside `cluster` and `segment`, a weight below 0 or a propensity outside (0, 1] stops `Logged` with an error that names the field, and `evaluate` stops with an error for `samples` below 100 or `seed` below 0, as the command does for `--samples` and `--seed`. The public interface of version 0.5.0 is:
 
 - `push_lab_ope.estimators`: `Logged`, `Clusters`, `point`, `evaluate`, `bootstrap`, `summarize`, `effective_size` and `ESTIMATORS`
 - `push_lab_ope.logs`: `read_logs` and `main`, the function behind `push-lab-ope`
