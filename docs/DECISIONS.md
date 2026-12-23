@@ -1361,7 +1361,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - Not read: with the sender that picks at random, a sigma of 0.8 and 5,000 users 53 of 56 right verdicts stay. In the cells of D112's (ii) with amounts the rule takes the wrong / right verdicts from 21 / 88 to 12 / 72 with 1,000 users and from 20 / 140 to 19 / 138 with 5,000 and a softmax sender, and from 10 / 29 to 8 / 28 with 5,000 and the other one. Every other count of D111 and D112 repeats, the rule changes none of them
 - The logs of D109 and D110 again with this rule in the package, 2026-12-23: their rewards are 0 and 1, and every line of `ope/tests/factor_rates.txt` repeats
-- Amended 2026-12-23: a direction that this rule takes stands all the same where the spread of the whole log's rewards and the losing policy's own ones support it (D117)
+- Added 2026-12-23: a second way past this rule was tried and failed, so the rule stays as it is (D117, D121)
 
 ## D115 The rule of D114 on rewards less the cost of a push
 - Date: 2026-12-23, registered before any run of the check, while that of D114 runs and before its result
@@ -1446,7 +1446,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Other rules did less or cost more, on the logs of the exploration. A bound of 10 on $A$ left up to 3.5% wrong in a cell. The rewards of the losing policy alone by size: a bound of 20 left up to 4.6%, and one of 40 found no loss of 10% with 2,000 users. A bootstrap-t interval left up to 11%: it does not see the rewards that are missing either. One more purchase for the losing policy, half as large as the log's largest, found 18% of the losses of 10% with 2,000 users and a sigma of 1.2, where D114 finds 8% and this rule 25%
 - The purchases counted as 1 each on the same side of 0 look best in (i), at most 2.7% wrong and a fifth more right verdicts, since amounts there never depend on the template. Where the target sells fewer and larger that was wrong in up to 27% of the logs without a difference, against 0.3% under D114. $T$ alone does the same, in up to 24% against 1.4%, and $B$ is there for it
 - The runs: `python ope/tests/direction_rates.py`, parts 4, 5, 7 and 8, seeds that start with 111 and the part. Each log is judged with D114's rule and with this one. The script computes both from the rounds and stops where the package says something else
-- Result, 2026-12-23, at commit 7e64d6b: all 125 comparisons are met, so the rule is released in 0.5.0. In (i) the wrong verdicts went from 196 to 222 of 76,800 logs and the right ones from 1,725 to 1,799, in (ii) from 45 to 55 and from 536 to 600 of 24,000. It added at most 8 wrong ones of 2,000 and 2 of 400 in a cell, and no cell has more than 2%. The worlds of D114 hold few logs that it helps; ordinary teams hold many. Of 1,000 logs with 2,000 users and 200 with 20,000, wrong / right where the policies differ and every direction where they do not:
+- Result, 2026-12-23, at commit 7e64d6b: all 125 comparisons are met. In (i) the wrong verdicts went from 196 to 222 of 76,800 logs and the right ones from 1,725 to 1,799, in (ii) from 45 to 55 and from 536 to 600 of 24,000. It added at most 8 wrong ones of 2,000 and 2 of 400 in a cell, and no cell has more than 2%. The worlds of D114 hold few logs that it helps; ordinary teams hold many. Of 1,000 logs with 2,000 users and 200 with 20,000, wrong / right where the policies differ and every direction where they do not:
 
 | Teams, 30% differ | Users | D114 | This rule | Plain |
 |---|---|---|---|---|
@@ -1461,6 +1461,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - With 2,000 users the verdict still finds about half of the losses that the plain comparison finds, and with a long tail a sixth. That is the price of fewer wrong ones where the policies are equal
 - Every count of the parts of D111, D112, D114 and D115 repeats
 - Added 2026-12-23: the limit on wrong verdicts did not cover the teams whose target sells fewer and larger. D120 sets one there, and the rule is released only if that is met too
+- Taken out 2026-12-23, before any release: D120's limit was met and D121's, on policies that earn the same, was not. 0.5.0 keeps D114's rule alone
 
 ## D118 What `cannot_tell` says
 - Date: 2026-12-23, registered before the texts are in the package and before any run of the check
@@ -1515,7 +1516,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The cell with 0.8 and 2,000 users has 3.0% wrong, more than the limit, and as many under 0.4.0. That is why it is read against D114: taking D117 out would not change it. USAGE says so. The cell with 1.6 and 20,000 users lies close to the limit, so its logs go from 400 to 1,000
 - The runs: `python ope/tests/direction_rates.py 9 10`, seeds that start with 111 and 9 or 10, which no run has read
-- Result, 2026-12-23, at commit d945ab7: all 16 comparisons are met, so D117's rule is released in 0.5.0. In (ii) at most 39 of 2,000 logs were wrong, 2.0%, against 10 under D114 and 389 of the plain comparison. In (i), wrong / right:
+- Result, 2026-12-23, at commit d945ab7: all 16 comparisons are met. D121 later took the rule out all the same. In (ii) at most 39 of 2,000 logs were wrong, 2.0%, against 10 under D114 and 389 of the plain comparison. In (i), wrong / right:
 
 | Sigma | Users | Logs | D114 | D117 | Plain |
 |---|---|---|---|---|---|
@@ -1538,3 +1539,27 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Criterion, read from the package's rules together, with the contexts as `segment`. With a sigma of 1.2, 1.6 and 2 the verdict gives a direction in at most 7.5% of the logs of each cell, and in no more of them than the plain comparison does on the same logs. An ordinary 95% interval gives one in 5%, and the 2.5 points above it are the margin of the other limits. With 0.8, where D114 stops next to nothing, D117 adds at most 2 of 2,000 and 1 of 1,000 directions to D114's. 56 comparisons, and all have to be met
 - Known before: the limit was set after D117's run had shown directions in up to 31 of 500 such logs with 2,000 users, 6.2%, and 46 of the plain comparison. It does not name the number of users. That run had none with 20,000, and the exploration of D117, seeds that start with 990803 and 140 logs a cell, points to a failure there. With 0.4 purchases for one, a longer tail and a sigma of 1.6 the rule of D117 gave a direction in 21 of the 140 logs, 15%, where D114 gave 2 and no rule on large rewards 21. With a sigma of 1.2 it gave 15 of 140, 10.7%, and D114 the same 15. With 2,000 users and a sigma of 0.8 that world has directions in 21% of 700 logs, under 0.4.0 as well
 - The run: `python ope/tests/direction_rates.py 11`, seeds that start with 111 and 11, which no run has read
+- Result, 2026-12-23, at commit 9521406: 50 of the 56 comparisons are met and 6 are not, so the check fails. D117's rule is taken out of 0.5.0 and D114's stands alone. All 6 are cells with 20,000 users in which the verdict gives a direction in more than 7.5% of the logs. In no cell did it give more than the plain comparison. Logs with a direction, in per cent:
+
+| Purchases for one, larger by | Sigma | 2,000 users: D114 | D117 | Plain | 20,000 users: D114 | D117 | Plain |
+|---|---|---|---|---|---|---|---|
+| 0.7, all | 0.8 | 5.4 | 5.4 | 5.8 | 3.9 | 3.9 | 4.9 |
+| 0.7, all | 1.2 | 2.5 | 4.5 | 6.8 | 6.0 | 6.0 | 6.2 |
+| 0.7, all | 1.6 | 0.7 | 2.0 | 8.3 | 5.0 | 6.7 | 7.3 |
+| 0.7, all | 2 | 0.8 | 1.0 | 8.0 | 1.3 | 4.5 | 8.1 |
+| 0.7, a longer tail | 0.8 | 9.4 | 9.4 | 10.9 | 5.0 | 5.0 | 5.2 |
+| 0.7, a longer tail | 1.2 | 1.9 | 5.8 | 12.1 | 7.0 | 7.0 | 7.8 |
+| 0.7, a longer tail | 1.6 | 0.2 | 1.2 | 12.9 | 3.7 | 7.6 | 8.8 |
+| 0.7, a longer tail | 2 | 0.6 | 0.8 | 13.5 | 0.9 | 5.8 | 12.1 |
+| 0.4, all | 0.8 | 7.2 | 7.2 | 8.2 | 4.6 | 4.6 | 5.0 |
+| 0.4, all | 1.2 | 1.1 | 2.9 | 10.9 | 5.3 | 5.3 | 5.7 |
+| 0.4, all | 1.6 | 0.6 | 1.4 | 15.8 | 3.3 | 9.2 | 9.4 |
+| 0.4, all | 2 | 0.4 | 0.5 | 15.9 | 0.9 | 8.4 | 10.2 |
+| 0.4, a longer tail | 0.8 | 18.6 | 18.6 | 21.8 | 8.5 | 8.5 | 9.2 |
+| 0.4, a longer tail | 1.2 | 0.8 | 1.6 | 24.1 | 13.1 | 13.2 | 14.4 |
+| 0.4, a longer tail | 1.6 | 0.0 | 0.2 | 28.7 | 1.7 | 15.4 | 17.9 |
+| 0.4, a longer tail | 2 | 0.1 | 0.1 | 27.4 | 0.1 | 16.9 | 23.6 |
+
+- What failed. With 20,000 users the losing policy shows well over 12 purchases of its own, so the second number of D117 stops nothing, and the first takes the spread from a log in which the other policy's purchases, without the long tail, are the most
+- One of the 6 is not D117's doing: 0.4 purchases for one, a longer tail, a sigma of 1.2 and 20,000 users, 13.2%, where D114 has 13.1%
+- A candidate for the next version, since 0.4.0 has it and D114 keeps it: teams whose new policy sells fewer purchases and larger ones by a longer tail and earns the same. With 0.4 purchases for one the verdict names a worse policy in 18.6% of the logs with a sigma of 0.8 and 2,000 users, 8.5% with 0.8 and 20,000 and 13.1% with 1.2 and 20,000, and with 0.7 in 9.4% with 0.8 and 2,000. The amounts of the log as a whole vary little there, so $q$ and $A$ do not show that those of one policy have a long tail. USAGE gives these rates. This version adds no rule for them
