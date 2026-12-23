@@ -679,8 +679,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         elif reason is None and above and below:
             warnings.append(
                 f"the difference intervals lie on opposite sides of 0, {_listed(above)} above and "
-                f"{_listed(below)} below, which points to wrong probabilities: check propensity, "
-                "target_prob and current_prob"
+                f"{_listed(below)} below. Either a policy's probabilities are too high or too low, "
+                "or its templates were hardly ever sent somewhere: check propensity, target_prob "
+                "and current_prob, then the mean weights of the segments"
             )
     segments = _segments(data)
     if segments:

@@ -644,8 +644,9 @@ def test_differences_on_opposite_sides_of_0_carry_a_warning() -> None:
 
 def _opposite(sides: str) -> str:
     return (
-        f"the difference intervals lie on opposite sides of 0, {sides}, which points to wrong "
-        "probabilities: check propensity, target_prob and current_prob"
+        f"the difference intervals lie on opposite sides of 0, {sides}. Either a policy's "
+        "probabilities are too high or too low, or its templates were hardly ever sent somewhere: "
+        "check propensity, target_prob and current_prob, then the mean weights of the segments"
     )
 
 
