@@ -138,7 +138,7 @@ A run with a reward of 1 for every purchase answers whether more people buy. It 
 
 If `reward` already holds the costs, nearly every push has a reward of its own and the purchases no longer count. Put the cost into `cost` ([D115, D116](docs/DECISIONS.md)).
 
-What is still wrong without a warning, in simulated logs without an outcome model. But for the last row the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
+What is still wrong without a warning, in simulated logs without an outcome model. But for one team's revenue and the last row the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
 
 | Logs, users x pushes of each | Wrong direction | Right one |
 |---|---|---|
@@ -146,8 +146,11 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | Right, a reward in 0.5% to 3% of pushes, 200 x 5 | 0.2% | 0.3% |
 | The same, 1,000 x 5 | 0.9% | 4.9% |
 | Right, amounts in 0.5% to 3% of pushes, a few of them far above the rest, 1,000 x 5 | 0% | 1.2% |
-| The same, 5,000 x 5 | 0.2% | 4.2% |
-| Right, amounts in 0.1% to 0.5% of pushes less a cost of the push, 1,000 x 5 | 0.6% | 2.0% |
+| The same, 5,000 x 5 | 0.5% | 4.3% |
+| Right, amounts in 0.1% to 0.5% of pushes, with their cost in `cost`, 5,000 x 5 | 0.1% to 0.9% | 3.1% to 6.0% |
+| Right, one team's revenue, a new policy that earns 10% less, 2,000 x 10 | 0% | 5% to 20% |
+| The same, a new policy that sells fewer and larger and earns 10% more | 0.2% to 1.8% | 0.2% to 9% |
+| The same, a new policy that earns the same | 1.5% to 5.9% | |
 | Right, one policy's templates hardly sent in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
 | Right, one policy's templates hardly sent in two segments and the policies different in all, 1,000 x 5 | 1.4% | 2.4% |
 | The same, 3,000 x 5 | 2.9% | 5.3% |
