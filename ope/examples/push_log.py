@@ -156,8 +156,9 @@ def main() -> None:
         for name in ("IPS", "SNIPS", "DR") if model else ("IPS", "SNIPS"):
             difference = out["estimates"][name]["difference"]
             print(f"  opens a push, {name}: {_interval(difference, '+.4f')}")
-        if "warning" in out:
-            print(f"  warning: {out['warning']}")
+        for key in ("reason", "warning"):
+            if key in out:
+                print(f"  {key}: {out[key]}")
 
 
 def _interval(x: dict[str, float], form: str) -> str:

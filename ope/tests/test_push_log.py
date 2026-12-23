@@ -84,6 +84,16 @@ def test_the_example_prints_the_warnings(push_log: Log, tmp_path: Path) -> None:
     assert re.match(r"(\w+ users got .*, too few users to warn \(.*\)\n){3}mean weight of", out)
 
 
+def test_the_example_prints_what_the_log_lacks(push_log: Log, tmp_path: Path) -> None:
+    # A log in which 10 pushes were opened
+    opened = [i for i, push in enumerate(push_log) if push["opened"] == "1"][:10]
+    log = [push | {"opened": str(int(i in opened))} for i, push in enumerate(push_log)]
+    out = _run(_file(tmp_path, log))
+    assert out.count("an outcome model: cannot_tell\n") == 2
+    found = "\n  reason: too few of the pushes that show how the two policies differ have a reward "
+    assert out.count(found) == 2
+
+
 def test_the_example_prints_a_difference_without_an_interval(push_log: Log, tmp_path: Path) -> None:
     # Three users got the template of TARGET, and some resamples hold none of them
     target = runpy.run_path(str(SCRIPT))["TARGET"]
