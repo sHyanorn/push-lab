@@ -1450,3 +1450,11 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: the other cells of (ii). Where the target sends the log's rarest action often, the bound is as wide as it has to be
 - Known before, from prototypes with seeds that start with 990850 and 990851. The first form measured the distances from the mean weight and took the design effect of D105. It gave a note in up to 25 of 198 right logs of *account*, whose one user has half of the pushes or more. The form above gave one in 3 of about 23,000 right logs. With 0.95 it came in 32, 34 and 25 of 80, 60 and 40 logs with 2,000, 6,000 and 20,000 users, of which 1, 4 and 14 more had a warning, and with 0.9 in 55, 32 and 8 beside 8, 25 and 32
 - The run: `python ope/tests/note_rates.py`, seeds that start with 119
+- Result, 2026-12-23, at commit 7e64d6b: all 86 comparisons are met, so the note is released in 0.5.0. In (i) it came in 7 of 65,539 logs, at most 2 in a cell, and in (ii) with right probabilities in none of 1,000. With `target_prob` too low, the logs with a note / with a warning on the mean weight / with neither:
+
+| `target_prob` times | 2,000 users | 6,000 | 20,000 |
+|---|---|---|---|
+| 0.95 | 138 / 3 / 259 | 239 / 29 / 132 | 120 / 64 / 16 |
+| 0.9 | 269 / 50 / 81 | 234 / 139 / 27 | 60 / 138 / 2 |
+
+- What stays silent: a target far from the sender, whose weights vary so much that 5% is within their error, and a log whose rarest action can explain the distance
