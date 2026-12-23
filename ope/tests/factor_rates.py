@@ -12,8 +12,9 @@ weight above 1 comes out with right probabilities, and whether the two checks ar
 3. probabilities right, in the worlds of ``target_rates``, ``segment_rates`` and ``reach_rates``,
    judged with ``segment`` and without ``propensity_target``
 
-Every log is judged by three rules on the same resamples: that of version 0.3.0, the same with
-D109's change, and the package's, which has D110's too. The bound of D105 is computed here.
+Every log is judged by four rules on the same resamples: that of version 0.3.0, the same with
+D109's change, with D110's too, and the package's, which has those of D111 and D112 too. The checks
+of D109 and D110 are read from their own rules. The bound of D105 is computed here.
 """
 
 import os
@@ -55,7 +56,7 @@ FAMILIES = ("stochastic", "greedy", "explore", "account", "small", "many", "heav
 LOGS = {1: 400, 2: 200}
 # The logs of a cell of part 3 by its users, and the most in which the new warning may come alone
 RIGHT = {60: (2_000, 20), 200: (2_000, 20), 1_000: (2_000, 4), 5_000: (2_000, 4), 20_000: (500, 1)}
-RULES = ("0.3.0", "D109", "package")
+RULES = ("0.3.0", "D109", "D110", "package")
 FORMS = ("log", "segment")
 OPPOSITE = "the difference intervals lie on opposite sides of 0"
 AWAY = "the mean weight of the "
@@ -208,20 +209,27 @@ def bound(data: est.Clusters, out: Any) -> tuple[bool, bool]:
     return any(far for whole, far in found if whole), any(far for _, far in found)
 
 
-def verdicts(out: Any, far: bool) -> tuple[str, str, str]:
+def verdicts(out: Any, far: bool) -> tuple[tuple[str, ...], bool]:
     """The verdict of each of ``RULES`` from an output of the package, D105's rule warning or not
-    (``far``)."""
-    warnings = [w for w in out.get("warning", "").split("; ") if w]
-    other = far or any(not w.startswith((OPPOSITE, AWAY)) for w in warnings)
+    (``far``), and whether difference intervals lie on opposite sides of 0. The package does not
+    warn of that where it gives a ``reason``."""
+    warnings = [w for w in _warnings(out) if not w.startswith(OPPOSITE)]
+    other = far or any(not w.startswith(AWAY) for w in warnings)
     names = [name for name in ("IPS", "SNIPS", "DR") if name in out["estimates"]]
     sides = {}
     for name in names:
         difference = out["estimates"][name]["difference"]
         low, high = difference["ci_low"], difference["ci_high"]
         sides[name] = 0 if low is None else int(low > 0) - int(high < 0)
+    opposite = {1, -1} <= set(sides.values())
     old = _read([sides[name] for name in names if name != "SNIPS"], other)
-    new = _read(list(sides.values()), other or any(w.startswith(OPPOSITE) for w in warnings))
-    return old, new, out["verdict"]
+    read = list(sides.values())
+    new = _read(read, other or opposite), _read(read, bool(warnings) or opposite)
+    return (old, *new, out["verdict"]), opposite
+
+
+def _warnings(out: Any) -> list[str]:
+    return [w for w in out.get("warning", "").split("; ") if w]
 
 
 def _read(sides: list[int], unreadable: bool) -> str:
@@ -248,15 +256,16 @@ def judged(logs: dict[Cell, est.Logged], better: bool, samples: int, seed: int) 
                 alone = log if form == "segment" else replace(log, segment=None)
                 if out != est.evaluate(alone, samples, seed):
                     raise ValueError(f"{cell}: the shared resamples give another output")
-            for rule, verdict in zip(RULES, verdicts(out, far), strict=True):
+            said_by, opposite = verdicts(out, far)
+            for rule, verdict in zip(RULES, said_by, strict=True):
                 said = {right: "right", wrong: "wrong"}.get(verdict, verdict)
                 found.append(f"{form} {rule} {said}")
-            warning = out.get("warning", "")
-            found += [f"{form} opposite"] * (OPPOSITE in warning)
-            if AWAY in warning and not far:
+            found += [f"{form} opposite"] * opposite
+            found += [f"{form} said"] * (OPPOSITE in out.get("warning", ""))
+            if AWAY in out.get("warning", "") and not far:
                 found.append(f"{form} new")
-                rest = [w for w in warning.split("; ") if not w.startswith(AWAY)]
-                found += [f"{form} alone"] * (not rest)
+                rest = [w for w in _warnings(out) if not w.startswith((AWAY, OPPOSITE))]
+                found += [f"{form} alone"] * (not rest and not opposite)
         marks[cell] = found
     return marks
 
@@ -367,7 +376,7 @@ def asked(cell: Cell, count: Counter[str]) -> list[tuple[str, str, bool]]:
         out.append(("D109", f"wrong <= {most}", wrong <= most))
     if cell[1:5] in {("target_prob times", 1.05, 6_000, 20), ("target_prob times", 1.1, 6_000, 20)}:
         least = 720 if size == 1.05 else 900
-        met = count["log package unreadable"] >= least
+        met = count["log D110 unreadable"] >= least
         out.append(("D110", f"unreadable >= {least}", met))
     return out
 
@@ -378,7 +387,8 @@ def counts(count: Counter[str], form: str) -> str:
     rules = [
         f"{rule} {' / '.join(str(count[f'{form} {rule} {v}']) for v in said)}" for rule in RULES
     ]
-    marks = ", ".join(f"{mark} {count[f'{form} {mark}']}" for mark in ("opposite", "new", "alone"))
+    names = ("opposite", "said", "new", "alone")
+    marks = ", ".join(f"{mark} {count[f'{form} {mark}']}" for mark in names)
     return f"{form}: {'; '.join(rules)}; {marks}"
 
 
@@ -403,8 +413,11 @@ def main() -> None:
                 for key in {cell, (*cell[:-1], "all") if cell[0] == 1 else cell}:
                     totals.setdefault(key, Counter()).update(["logs", *marks])
     print("counts: wrong / right / cannot_tell / unreadable; opposite: difference intervals on")
-    print("opposite sides of 0; new: a warning on a mean weight that 0.3.0 did not give; alone:")
-    print("a new one and no other. Part 3 has no true verdict to be read")
+    print("opposite sides of 0; said: the package warns of that; new: a warning on a mean weight")
+    print(
+        "that 0.3.0 did not give; alone: a new one and no other. Part 3 has no true verdict to be"
+    )
+    print("read")
     results: dict[str, list[bool]] = {"D109": [], "D110": []}
     for cell in sorted(totals, key=lambda c: (c[0], *map(str, c[1:3]), *c[3:])):
         count, checks = totals[cell], asked(cell, totals[cell])
