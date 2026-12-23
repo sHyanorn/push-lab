@@ -7,26 +7,26 @@ softmax, rewards 0.5% to 3%, 200 users x 5, 400 logs | about 289 / 20 / 30; at l
 softmax, rewards 0.5% to 3%, 1,000 users x 5, 400 logs | about 192 / 6 / 4; at least 0 / 0; no number 1, too long to draw 2 | true >= 121.2: met
 softmax, rewards 0.5% to 3%, 5,000 users x 5, 200 logs | about 25 / 0 / 2; at least 0 / 0; no number 0, too long to draw 0 | reported
 softmax, rewards tail 0.8, 200 users x 5, 400 logs | about 259 / 16 / 20; at least 27 / 14; no number 7, too long to draw 24 | true >= 177.0: met
-softmax, rewards tail 0.8, 1,000 users x 5, 400 logs | about 174 / 10 / 7; at least 12 / 4; no number 0, too long to draw 5 | true >= 114.6: met
+softmax, rewards tail 0.8, 1,000 users x 5, 400 logs | about 174 / 10 / 7; at least 14 / 3; no number 0, too long to draw 5 | true >= 114.6: met
 softmax, rewards tail 0.8, 5,000 users x 5, 200 logs | about 26 / 0 / 0; at least 0 / 0; no number 0, too long to draw 0 | reported
-softmax, rewards tail 1.2, 200 users x 5, 400 logs | about 250 / 19 / 20; at least 45 / 0; no number 6, too long to draw 29 | true >= 173.4: met
-softmax, rewards tail 1.2, 1,000 users x 5, 400 logs | about 170 / 10 / 7; at least 26 / 2; no number 0, too long to draw 3 | true >= 112.2: met
-softmax, rewards tail 1.2, 5,000 users x 5, 200 logs | about 20 / 0 / 0; at least 5 / 1; no number 0, too long to draw 1 | reported
-softmax, rewards tail 1.6, 200 users x 5, 400 logs | about 250 / 18 / 15; at least 47 / 0; no number 9, too long to draw 26 | true >= 169.8: met
-softmax, rewards tail 1.6, 1,000 users x 5, 400 logs | about 163 / 3 / 11; at least 39 / 1; no number 0, too long to draw 1 | true >= 106.2: met
-softmax, rewards tail 1.6, 5,000 users x 5, 200 logs | about 29 / 0 / 0; at least 14 / 1; no number 0, too long to draw 0 | reported
-softmax, rewards tail 2, 200 users x 5, 400 logs | about 232 / 19 / 18; at least 56 / 0; no number 7, too long to draw 40 | true >= 161.4: met
-softmax, rewards tail 2, 1,000 users x 5, 400 logs | about 167 / 5 / 8; at least 44 / 0; no number 0, too long to draw 2 | true >= 108.0: met
-softmax, rewards tail 2, 5,000 users x 5, 200 logs | about 25 / 0 / 1; at least 15 / 0; no number 0, too long to draw 0 | reported
+softmax, rewards tail 1.2, 200 users x 5, 400 logs | about 250 / 19 / 20; at least 41 / 3; no number 6, too long to draw 30 | true >= 173.4: met
+softmax, rewards tail 1.2, 1,000 users x 5, 400 logs | about 170 / 10 / 7; at least 23 / 5; no number 0, too long to draw 3 | true >= 112.2: met
+softmax, rewards tail 1.2, 5,000 users x 5, 200 logs | about 20 / 0 / 0; at least 5 / 2; no number 0, too long to draw 1 | reported
+softmax, rewards tail 1.6, 200 users x 5, 400 logs | about 250 / 18 / 15; at least 46 / 0; no number 9, too long to draw 27 | true >= 169.8: met
+softmax, rewards tail 1.6, 1,000 users x 5, 400 logs | about 163 / 3 / 11; at least 35 / 3; no number 0, too long to draw 3 | true >= 106.2: met
+softmax, rewards tail 1.6, 5,000 users x 5, 200 logs | about 29 / 0 / 0; at least 16 / 0; no number 0, too long to draw 1 | reported
+softmax, rewards tail 2, 200 users x 5, 400 logs | about 232 / 19 / 18; at least 48 / 0; no number 7, too long to draw 48 | true >= 161.4: met
+softmax, rewards tail 2, 1,000 users x 5, 400 logs | about 167 / 5 / 8; at least 35 / 0; no number 0, too long to draw 11 | true >= 108.0: met
+softmax, rewards tail 2, 5,000 users x 5, 200 logs | about 25 / 0 / 1; at least 12 / 0; no number 0, too long to draw 3 | reported
 greedy, rewards 0.5% to 3%, 200 users x 5, 400 logs | about 14 / 8 / 3; at least 0 / 0; no number 35, too long to draw 54 | reported
 greedy, rewards 0.5% to 3%, 1,000 users x 5, 400 logs | about 304 / 6 / 27; at least 0 / 0; no number 25, too long to draw 29 | true >= 202.2: met
 greedy, rewards 0.5% to 3%, 5,000 users x 5, 200 logs | about 129 / 0 / 3; at least 0 / 0; no number 1, too long to draw 4 | true >= 79.2: met
-greedy, rewards tail 1.2, 200 users x 5, 400 logs | about 18 / 11 / 1; at least 16 / 1; no number 39, too long to draw 37 | reported
-greedy, rewards tail 1.2, 1,000 users x 5, 400 logs | about 184 / 17 / 8; at least 130 / 4; no number 9, too long to draw 38 | true >= 125.4: met
-greedy, rewards tail 1.2, 5,000 users x 5, 200 logs | about 88 / 6 / 0; at least 34 / 7; no number 2, too long to draw 1 | true >= 56.4: met
+greedy, rewards tail 1.2, 200 users x 5, 400 logs | about 18 / 10 / 1; at least 17 / 1; no number 39, too long to draw 37 | reported
+greedy, rewards tail 1.2, 1,000 users x 5, 400 logs | about 182 / 9 / 8; at least 138 / 6; no number 9, too long to draw 38 | true >= 119.4: met
+greedy, rewards tail 1.2, 5,000 users x 5, 200 logs | about 84 / 3 / 0; at least 36 / 12; no number 2, too long to draw 1 | true >= 52.2: met
 hidden, rewards medium, 200 users x 5, 400 logs | about 44 / 25 / 2; at least 0 / 0; no number 8, too long to draw 10 | true >= 42.6: met
 hidden, rewards medium, 1,000 users x 5, 400 logs | about 276 / 8 / 15; at least 0 / 0; no number 8, too long to draw 11 | true >= 179.4: met
 hidden, rewards medium, 5,000 users x 5, 200 logs | about 69 / 1 / 2; at least 0 / 0; no number 2, too long to draw 0 | true >= 43.2: met
-all, about 3925 / 258 / 241 | true >= 3318.0: met
-all, at least 510 / 35 | true >= 436.0: met
+all, about 3919 / 246 / 241 | true >= 3304.5: met
+all, at least 493 / 49 | true >= 433.6: met
 D118's check: 22 of 22 met

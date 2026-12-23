@@ -130,7 +130,7 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 "It leans to `target_worse`" means that all these intervals lie below 0. That is a hint and no direction. The `reason` names the count that is furthest from enough, and `lacks` holds all that fall short:
 
 - `pushes` and `rewards`, where the two policies differ: 50 pushes and 20 rewards other than the most common one. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
-- `rewards_by_size`, for a direction against the policy that fewer pushes show, mostly the new one. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. The direction comes when the rewards count by size as 20 equal ones, or earlier when that policy's own count as 12 and the difference holds against the spread of all amounts in the log ([D114, D117](docs/DECISIONS.md)).
+- `rewards_by_size`, for a direction against the policy that fewer pushes show, mostly the new one. The largest amounts are the ones a log is most likely to lack, and without them that policy looks worse than it is. It takes rewards that count by size as 20 equal ones ([D114](docs/DECISIONS.md)).
 
 Without `lacks` an interval simply holds 0, and four times as many users halve its width.
 
@@ -148,12 +148,13 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | Right, a reward in 0.5% to 3% of pushes, 200 x 5 | 0.2% | 0.3% |
 | The same, 1,000 x 5 | 0.9% | 4.9% |
 | Right, amounts in 0.5% to 3% of pushes, a few of them far above the rest, 1,000 x 5 | 0% | 1.2% |
-| The same, 5,000 x 5 | 0.5% | 4.3% |
-| Right, amounts in 0.1% to 0.5% of pushes, with their cost in `cost`, 5,000 x 5 | 0.1% to 0.9% | 3.1% to 6.0% |
-| Right, one team's revenue, a new policy that earns 10% less, 2,000 x 10 | 0% | 5% to 20% |
-| The same, a new policy that sells fewer and larger and earns 10% more | 0.2% to 2.0% | 0.3% to 9% |
+| The same, 5,000 x 5 | 0.2% | 4.2% |
+| Right, amounts in 0.1% to 0.5% of pushes, with their cost in `cost`, 5,000 x 5 | 0.1% to 0.9% | 3.0% to 6.0% |
+| Right, one team's revenue, a new policy that earns 10% less, 2,000 x 10 | 0% | 0% to 8% |
+| The same, a new policy that sells fewer and larger and earns 10% more | 0% to 0.5% | 0.3% to 9% |
 | The same, one that sells fewer and larger and earns up to 21% more or less, with amounts close to each other | 2.5% | 15% |
-| The same, a new policy that earns the same | 1.5% to 5.9% | |
+| The same, a new policy that sells alike and earns the same, 2,000 and 20,000 x 10 | 0.8% to 6.5% | |
+| The same, a new policy that sells fewer and larger and earns the same, 2,000 and 20,000 x 10 | 0% to 19% | |
 | Right, one policy's templates hardly sent in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
 | Right, one policy's templates hardly sent in two segments and the policies different in all, 1,000 x 5 | 1.4% | 2.4% |
 | The same, 3,000 x 5 | 2.9% | 5.3% |
@@ -161,7 +162,9 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
 | `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
 
-The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction in favour of the policy that fewer pushes show can rest on a few large amounts without a `reason`.
+The 19% come from a new policy whose purchases are few and hold some very large amounts, in a log whose other amounts are close to each other: 0.4 purchases for one of the policy you run, 2,000 users. With 20,000 users it is 9% to 13%. The verdict is nearly always `target_worse`, and nothing in the output warns ([D121](docs/DECISIONS.md)). If your new policy is meant to sell fewer and larger, look at its largest purchases before you drop it.
+
+The last fault of the table keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction in favour of the policy that fewer pushes show can rest on a few large amounts without a `reason`.
 
 ### After a warning
 
