@@ -1452,6 +1452,78 @@ def test_the_distance_is_a_finite_number_for_every_propensity() -> None:
             assert 1 < x["warns_beyond"] < np.inf
 
 
+def _mixed(factor: float) -> est.Logged:
+    """4,000 users with one round each. The sender picks three actions with 0.6, 0.3 and 0.1, and
+    the target with 0.5, 0.3 and 0.2, written times ``factor``. The current policy wrote the log,
+    and the first 500 users are in segment a."""
+    a = np.random.default_rng(0).choice(3, 4_000, p=[0.6, 0.3, 0.1])
+    p = np.array([0.6, 0.3, 0.1])[a]
+    return est.Logged(
+        (np.arange(4_000) % 5 == 0).astype(np.float64),
+        factor * np.array([0.5, 0.3, 0.2])[a] / p,
+        None,
+        None,
+        np.arange(4_000),
+        current_weight=np.ones(4_000),
+        segment=np.where(np.arange(4_000) < 500, "a", "b"),
+        propensity=p,
+    )
+
+
+def _note(policy: str, means: str, share: str) -> str:
+    return (
+        f"the mean weight of the {policy} policy is {means}, and chance does not explain what it "
+        f"lacks to 1. Either the log hardly ever shows templates to which the {policy} policy "
+        f"gives about {share}% of its pushes, or {policy}_prob is too low by as much. Look first "
+        "at the template with the lowest propensity, 0.1"
+    )
+
+
+def test_a_mean_weight_below_1_that_chance_does_not_explain_has_a_note() -> None:
+    right: Any = est.evaluate(_mixed(1.0), samples=200)
+    assert "note" not in right and "warning" not in right
+    logged = _mixed(0.9)
+    out: Any = est.evaluate(logged, samples=200)
+    whole, a, b = out["mean_weight"], out["segments"]["a"], out["segments"]["b"]
+    # The bound for the action sent with 0.1 is too wide to warn
+    assert 1 - whole["value"] < whole["warns_beyond"] and "warning" not in out
+    means = f"{whole['value']:.4g} on the whole log and {b['mean_weight']:.4g} in segment b"
+    share = f"{100 * (1 - whole['value']):.2g}"
+    # Segment a lacks as much, and with its 500 users chance can still explain it
+    assert 1 - a["mean_weight"] > 0.05
+    assert out["note"] == _note("target", means, share)
+    assert list(out)[:3] == ["verdict", "reason", "note"]
+    # The verdict and everything else are those without the note
+    assert out["verdict"] == est.evaluate(replace(logged, weight=logged.weight / 0.9))["verdict"]
+    current: Any = est.evaluate(_swapped(logged), samples=200)
+    assert current["note"] == _note("current", means, share)
+    # Without a current policy there is no verdict, and the note comes last
+    alone: Any = est.evaluate(replace(logged, current_weight=None), samples=200)
+    assert "verdict" not in alone and list(alone)[-1] == "note" and alone["note"] == out["note"]
+
+
+def test_a_rare_action_or_a_large_account_explains_a_mean_weight_below_1() -> None:
+    logged = replace(_mixed(0.9), segment=None)
+    assert "note" in est.evaluate(logged, samples=200)
+    # One round with 0.01: that of an action that chance can have left out 4 times
+    assert logged.propensity is not None
+    propensity = np.where(np.arange(4_000) == 0, 0.01, logged.propensity)
+    assert "note" not in est.evaluate(replace(logged, propensity=propensity), samples=200)
+    # One user with 2,000 of the rounds, whose own mean weight would pull the mean to itself
+    user = np.maximum(np.arange(4_000) - 1_999, 0)
+    out: Any = est.evaluate(replace(logged, cluster=user), samples=200)
+    assert "note" not in out and "warning" not in out
+    # Fewer than 50 users are not judged
+    out = est.evaluate(replace(logged, cluster=np.arange(4_000) % 49), samples=200)
+    assert "note" not in out and out["warning"].startswith("49 clusters")
+
+
+def test_a_mean_weight_that_warns_has_no_note() -> None:
+    out: Any = est.evaluate(_mixed(0.7), samples=200)
+    assert "the mean weight of the target policy should be about 1" in out["warning"]
+    assert out["verdict"] == "unreadable" and "note" not in out
+
+
 def _segments(out: Any) -> dict[str, object]:
     keys = ("rounds", "clusters", "mean_weight")
     return {name: tuple(x[key] for key in keys) for name, x in out["segments"].items()}
