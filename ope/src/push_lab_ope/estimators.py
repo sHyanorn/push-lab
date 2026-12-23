@@ -670,7 +670,8 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     rounds tell the two policies apart, or too few of those have another reward than the most common
     one, it is "cannot_tell" too, in place of that warning. So is a direction against the policy
     that fewer rounds show where a few large rewards can turn it. A ``reason`` beside "cannot_tell"
-    says on which side of 0 the intervals lie and what the log lacks.
+    says on which side of 0 the intervals lie and what the log lacks. A ``note`` names a mean weight
+    below 1 that brings no warning and that chance does not explain; no verdict reads it.
     ``inconclusive``, which also compares DM for the target, does not decide it. With ``segment`` in
     ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
     Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
@@ -756,6 +757,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     weighted = _listed([name for name in names if name != "DM"])
     weigh = [i for i, name in enumerate(names) if name != "DM" and shown[i]]
     warnings: list[str] = []
+    notes: list[str] = []
     verdict = reason = None
     if clusters < FEW_CLUSTERS:
         warnings.append(
@@ -855,6 +857,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
                 f"Look up the probability the sender used there for propensity, and check "
                 f"{policy}_prob"
             )
+        elif policy == "current" or data.known is None:
+            notes += _left_out(data, policy)
     if undefined:
         which = "" if current is None else " of the target or the current policy"
         warnings.append(
@@ -865,8 +869,46 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         out["warning"] = "; ".join(warnings)
     if verdict is not None:
         why = {} if reason is None or warnings else {"reason": reason}
+        why |= {"note": "; ".join(notes)} if notes else {}
         out = {"verdict": "unreadable" if warnings else verdict, **why, **out}
+    elif notes:
+        out["note"] = "; ".join(notes)
     return out
+
+
+def _left_out(data: Clusters, policy: str) -> list[str]:
+    """A note on a mean weight below 1 that brings no warning and that chance does not explain, on
+    the log or in a segment (METHODS 14.1). There is none where chance can have left out the rounds
+    of a rare action."""
+    i = int(policy == "current")
+    own = data.current if i else data
+    assert own is not None
+    groups = [("on the whole log", own.sums[:, 0], own.sums[:, 2])]
+    groups += [
+        (f"in segment {k}", x[:, 0], x[:, 2 * i + 1]) for k, x in (data.segments or {}).items()
+    ]
+    effect, correlation, off = _design_effect(own), _correlation(own), []
+    for where, rounds, weight in groups:
+        n = float(rounds.sum())
+        lacks = 1 - float(weight.sum()) / n
+        # How many rounds of the rarest action are missing at least, counted as independent ones
+        together = max(effect, 1 + correlation * (float((rounds**2).sum()) / n - 1))
+        missing = lacks * n * data.lowest / together
+        if (
+            len(rounds) >= FEW_CLUSTERS
+            and lacks > max(ERRORS * _norm(weight - rounds) / n, ROUNDING)
+            and missing > math.log(len(groups) / RARELY)
+        ):
+            off.append((lacks, f"{1 - lacks:.4g} {where}"))
+    if not off:
+        return []
+    return [
+        f"the mean weight of the {policy} policy is {_listed([said for _, said in off])}, and "
+        "chance does not explain what it lacks to 1. Either the log hardly ever shows templates "
+        f"to which the {policy} policy gives about {100 * off[0][0]:.2g}% of its pushes, or "
+        f"{policy}_prob is too low by as much. Look first at the template with the lowest "
+        f"propensity, {data.lowest:.3g}"
+    ]
 
 
 def _segments(data: Clusters) -> dict[str, dict[str, Any]]:
