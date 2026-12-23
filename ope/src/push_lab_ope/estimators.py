@@ -363,10 +363,9 @@ def scale(largest: npt.ArrayLike) -> FloatArray:
     return np.ldexp(1.0, np.frexp(largest)[1])
 
 
-def _effective_size(data: Clusters) -> float:
-    """``effective_size`` from the sums of the weights and of their squares."""
-    squares, unit = data.square_sum, float(scale(data.max_weight))
-    return float((data.weight_sum / unit) ** 2 / squares) if squares > 0 else 0.0
+def _effective_size(total: float, squares: float, largest: float) -> float:
+    """``effective_size`` from a row of ``Logged.weights``."""
+    return float((total / scale(largest)) ** 2 / squares) if squares > 0 else 0.0
 
 
 def _apart(data: Clusters, current: Clusters) -> tuple[float, float]:
@@ -395,14 +394,17 @@ def _too_few(data: Clusters, current: Clusters) -> str | None:
     if size < FEW_EFFECTIVE:
         return (
             "too few pushes show how the two policies differ: they count as about "
-            f"{min(round(size), FEW_EFFECTIVE - 1)}, and a direction needs {FEW_EFFECTIVE}."
+            f"{min(size, FEW_EFFECTIVE - 1):.0f}, and a direction needs {FEW_EFFECTIVE}."
             f"{_least_shown(data)} Send the templates in which they differ more often, or log for "
             "longer"
         )
     if rewarded < FEW_REWARDED:
+        assert data.apart is not None
+        # A few rewards on large weights can count as more than there are; the text names no more
+        count = min(rewarded, _effective_size(*data.apart[2]), FEW_REWARDED - 1)
         return (
             f"too few of the pushes that show how the two policies differ have a reward other than "
-            f"{data.usual:g}: they count as about {min(round(rewarded), FEW_REWARDED - 1)}, and a "
+            f"{data.usual:g}: they count as about {count:.0f}, and a "
             f"direction needs {FEW_REWARDED}. Log for longer, or take a reward that varies more"
         )
     return None
@@ -607,7 +609,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         name: {"value": est[name], **_interval(lo, hi, keep)}
         for name, lo, hi, keep in zip(names, low, high, shown, strict=True)
     }
-    clusters, size = len(data.sums), _effective_size(data)
+    clusters = len(data.sums)
+    size = _effective_size(data.weight_sum, data.square_sum, data.max_weight)
     out: dict[str, object] = {
         # SPEC Section 5: estimators whose intervals do not overlap make the estimate inconclusive.
         # The verdict does not read it (D103)
@@ -637,7 +640,8 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             f"weights decide {weighted}"
         )
     if data.current is not None and current is not None:
-        current_size = _effective_size(data.current)
+        now = data.current
+        current_size = _effective_size(now.weight_sum, now.square_sum, now.max_weight)
         out["current_effective_size"] = current_size
         out["current_max_weight"] = float(data.current.max_weight)
         out["current_mean_weight"] = _mean_weight(data.current, data.lowest, means[1])

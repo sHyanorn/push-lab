@@ -1271,7 +1271,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The right verdicts that go with an epsilon of 0.05 or less were hardly more than a coin's: 19 right ones beside 7 wrong, 94 beside 88
 - The runs: `python ope/tests/direction_rates.py`, seeds that start with 111, output in `ope/tests/direction_rates.txt`. The rule before, each rule alone and both are judged on the same logs and resamples
-- Result, 2026-12-23, at commit cc6c9ac in 14 minutes, after a trial on about 2,000 logs with other seeds: all 49 comparisons are met, so the rule is released in 0.4.0. In (i) the wrong verdicts fell from 3,712 of 80,000 logs to 18, in the worst cell from 245 of 2,000 to 6, and the right ones from 157 to 12. In (ii) 1,585 of 1,586 right verdicts stay in the nine cells, and 54 of 55 wrong ones, in 8,400 logs
+- Result, 2026-12-23, at commit cc6c9ac in 14 minutes, after trials on logs with other seeds: all 49 comparisons are met, so the rule is released in 0.4.0. In (i) the wrong verdicts fell from 3,712 of 80,000 logs to 18, in the worst cell from 245 of 2,000 to 6, and the right ones from 157 to 12. In (ii) 1,585 of 1,586 right verdicts stay in the nine cells, and 54 of 55 wrong ones, in 8,400 logs
 - With 200 users 104 of 112, 42 of 44 and 74 of 80 right verdicts stay in (ii) with medium, common and normal rewards, of 2,000 logs each
 - With the sender of (i) at 0.05 and 0.1 this rule alone leaves up to 60 and 81 of 2,000 logs wrong. With D112 too the most in a cell is 4, 9 and 19 for 0.01, 0.05 and 0.1. The logs of (i) with a wrong / the right verdict, over both policies, both draws and, for 0.01, both rewards:
 
@@ -1311,3 +1311,4 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | 97% to 99.5% | 200 | 2,000 | 0 / 4 | 0 / 0 | 1 / 1 | 0 / 0 |
 | 97% to 99.5% | 1,000 | 2,000 | 1 / 13 | 1 / 7 | 3 / 3 | 0 / 0 |
 | 97% to 99.5% | 5,000 | 1,000 | 0 / 11 | 0 / 11 | 1 / 4 | 0 / 2 |
+- After the run the number in `reason` was capped at the effective number of rewarded pushes: with two purchases on unequal weights it said "about 3". The rule and every verdict stay

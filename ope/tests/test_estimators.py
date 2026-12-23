@@ -770,6 +770,12 @@ def test_a_handful_of_rewards_gives_no_direction() -> None:
             f"{other:g}: they count as about 19, and a direction needs 20. Log for longer, or take "
             "a reward that varies more"
         )
+    # Two rewards on a weight of 4 beside one of 2 count as 2.7, and the text names no more than 2
+    logged = _rewarded(2, ones, 0.0)
+    sent = np.arange(400) < 100
+    current = np.where(np.arange(400) < 200, 0.0, 2.0)
+    out = est.evaluate(replace(logged, weight=np.where(sent, 4.0, 0.0), current_weight=current))
+    assert "about 2, and a direction needs 20" in out["reason"]
     # Where every reward differs only the first is left out
     logged = _rewarded(19, ones, 0.0)
     logged = replace(logged, reward=logged.reward + np.random.default_rng(1).normal(0, 0.01, 400))
