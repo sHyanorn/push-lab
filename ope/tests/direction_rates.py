@@ -27,6 +27,8 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
 9. ordinary teams whose target sells fewer and larger, by how much drawn for each log (``fewer``)
 10. the cells of part 8 in which the target sells fewer and earns 10% more, with other logs
 11. teams whose target sells fewer and larger and earns exactly the same, ``EQUAL``
+12. the teams of part 7 with a cost for each template and a longer tail of the amounts, ``LONGER``,
+    run after the results of D116 and read by no check (D122)
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
 resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, by that
@@ -81,6 +83,8 @@ TEAMS = (
     ("no", 0.3, -0.1, 1.6),
     ("no", 0.3, 0.0, 1.6),
 )
+# The cell of part 12, as in ``TEAMS``
+LONGER = (("each", 0.3, -0.1, 1.6),)
 # What a push of each template costs, as a share of the mean revenue of a push: nothing, the same
 # for all or another amount for each
 PRICES = {"no": (0.0, 0.0, 0.0), "one": (0.1, 0.1, 0.1), "each": (0.05, 0.1, 0.15)}
@@ -110,6 +114,7 @@ SIZES = {
     9: ((2_000, 10, 2_000), (20_000, 10, 1_000)),
     10: ((2_000, 10, 2_000),),
     11: ((2_000, 10, 2_000), (20_000, 10, 1_000)),
+    12: ((2_000, 10, 1_000), (20_000, 10, 200)),
 }
 RULES = ("before", "D111", "D112", "both", "D114", "D117")
 # The first number of every seed; another one tries the script
@@ -221,11 +226,11 @@ def fewer(rng: np.random.Generator) -> tuple[float, str, float]:
 
 
 def teams(rng: np.random.Generator, task: Task) -> tuple[est.Logged, est.FloatArray, bool | None]:
-    """The log of a task of parts 7 to 11 without its costs, the costs, and whether the target is
+    """The log of a task of parts 7 to 12 without its costs, the costs, and whether the target is
     better, None where the policies are equal."""
     part, kind, _, users, rounds, _ = task
-    if part == 7:
-        prices, share, effect, sigma = TEAMS[kind]
+    if part in (7, 12):
+        prices, share, effect, sigma = (TEAMS if part == 7 else LONGER)[kind]
         buys, shape = None, "all"
     else:
         prices, share = "no", 0.3
@@ -417,6 +422,7 @@ def tasks(parts: list[int]) -> Iterator[Task]:
         9: [(k, 0) for k in range(len(SIGMAS))],
         10: [(k, 0) for k in range(len(BETTER))],
         11: [(k, 0) for k in range(len(EQUAL))],
+        12: [(k, 0) for k in range(len(LONGER))],
     }
     cells = [(p, *k, *size) for p in parts for k in kinds[p] for size in SIZES[p]]
     for *cell, logs in sorted(cells, key=lambda c: -c[3] * c[4]):
@@ -454,7 +460,7 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
         given, limit = count["log D117 wrong"], int(0.075 * logs)
         out.append(("D121", f"directions <= {limit}", given <= limit))
         out.append(("D121", "directions <= plain", given <= count["plain wrong"]))
-    if count["costless right"] >= 50:
+    if part != 12 and count["costless right"] >= 50:
         least = 0.9 * count["costless right"]
         out.append(("D116", f"column right >= {least:.1f}", count["column right"] >= least))
     if part == 7 and TEAMS[kind][0] == "no":
@@ -492,8 +498,8 @@ def title(task: Task) -> str:
         name = f"{FAMILIES[other]}, amounts less a cost of up to {list(COSTS)[kind]}"
     elif part == 6:
         name = "one policy hardly shown in two segments, all segments differ"
-    elif part == 7:
-        cost, share, effect, sigma = TEAMS[kind]
+    elif part in (7, 12):
+        cost, share, effect, sigma = (TEAMS if part == 7 else LONGER)[kind]
         name = f"teams, {cost} cost, {share:.0%} differ, difference {effect:+.0%}, sigma {sigma}"
     elif part == 9:
         name = f"teams, target sells fewer and larger, sigma {SIGMAS[kind]}"
