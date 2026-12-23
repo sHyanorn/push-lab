@@ -18,7 +18,9 @@ mean weight of either policy that lies away from 1 on the log or in a segment, o
 warning, also printed to stderr. Resamples whose weights sum to 0
 leave SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an
 error.
-Any warning makes the verdict "unreadable". The weight of a round is ``target_prob / propensity``.
+Any warning makes the verdict "unreadable". Too few pushes that tell the two policies apart, or a
+handful of rewards among them, make it "cannot_tell" and add a line ``reason``. The weight of a
+round is ``target_prob / propensity``.
 ``push-lab-ope --example`` does the same on the synthetic logs shipped in ``example/logs.csv``,
 written by ``ope/tests/example_logs.py``.
 """
@@ -129,7 +131,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
     totals: est.FloatArray | None = None
     known: est.FloatArray | None = None
     weights: est.FloatArray | None = None
-    lowest = 1.0
+    lowest, usual = 1.0, None
     for names, labels, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
@@ -152,7 +154,10 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             keys = map(pairs.__getitem__, ((labels[1] << 40) + labels[0]).tolist())
             pair = np.fromiter(keys, np.int64, len(propensity))
             parts = est.add(parts, len(pairs), pair, logged.mean_terms(), own is not None)
-        w = logged.weights()
+        # The most common reward of the first ROWS rounds. Where the file has a more common one,
+        # both are too frequent for the rounds with another reward to be few
+        usual = logged.usual() if usual is None else usual
+        w = logged.weights(usual)
         if weights is not None:
             largest = np.maximum(w[:, 2], weights[:, 2])
             # The sums of squares to the scale of the largest weight of both
@@ -162,7 +167,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             w[:, 2] = largest
         weights = w
         lowest = min(lowest, logged.lowest())
-    if totals is None or weights is None:
+    if totals is None or weights is None or usual is None:
         raise ValueError(f"{path}: expected at least one round, found none")
     order = _order(ids["cluster"])
     segments = None
@@ -174,7 +179,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
         rows = np.lexsort((cluster, segment))
         segments = est.split(sorted(ids[SEGMENT]), segment[rows], parts.T[rows])
     known = None if known is None else known.T[order]
-    return est.Clusters.of(totals.T[order], weights, lowest, segments, known)
+    return est.Clusters.of(totals.T[order], weights, usual, lowest, segments, known)
 
 
 def _order(ids: _Ids[str]) -> est.IntArray:
@@ -401,7 +406,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="push-lab-ope",
         description="Off-policy estimates with intervals for logged rounds. With current_prob the "
         "output starts with verdict: target_better, target_worse, cannot_tell or unreadable, the "
-        "last with a warning that says why.",
+        "last with a warning that says why. A reason after cannot_tell says what the log lacks.",
         epilog=f"The CSV format, the output and the Python use: {USAGE}",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
