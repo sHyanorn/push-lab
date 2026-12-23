@@ -451,8 +451,8 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
     elif part in (9, 10):
         out.append(("D120", f"wrong <= {most}", count["log D117 wrong"] <= most))
     elif part == 11:
-        given, least = count["log D117 wrong"], int(0.075 * logs)
-        out.append(("D121", f"directions <= {least}", given <= least))
+        given, limit = count["log D117 wrong"], int(0.075 * logs)
+        out.append(("D121", f"directions <= {limit}", given <= limit))
         out.append(("D121", "directions <= plain", given <= count["plain wrong"]))
     if count["costless right"] >= 50:
         least = 0.9 * count["costless right"]
