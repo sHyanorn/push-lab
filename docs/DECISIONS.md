@@ -1211,7 +1211,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - What stays, beside a small share of verdicts under another model's probabilities: a factor below 1 on the target's weights hides a gain, and the verdict is then `cannot_tell` or `unreadable`
 - The runs: `python ope/tests/factor_rates.py`, seeds in the script, the rule of 0.3.0 on the same logs and resamples beside each cell, output in `ope/tests/factor_rates.txt`
 - Result, 2026-12-23, at commit 8aa9e20: all 108 comparisons are met, so the rule is released in 0.4.0. A first start ended with a restart of its machine, before the script had printed a line. The second began again from the first log, with the same commit and seeds, kept each finished log on disk and took 43 minutes
-- With 6,000 users and no outcome model the wrong verdicts under the faults read were 5 to 123 of 1,200 under 0.3.0's rule and are 0 to 12, and with 1,000 users 19 to 194 and 9 to 25. With an outcome model they were 0 to 13 and 11 to 30, and are 0 to 10 and 9 to 23. The price without a fault and without an outcome model: 539 of 551 right verdicts stay with 6,000 users of 20 rounds, 335 of 356 with 5 rounds, 154 of 168 with 1,000 users and 55 of 72 with 200, while the wrong ones fall from 9, 12, 39 and 59 to 6, 11, 20 and 36. In D103's world 118 of 121 and 120 of 125 stay with 2,000 users and all with 20,000, and no verdict was wrong there
+- With 6,000 users and no outcome model the wrong verdicts under the faults read were 5 to 123 of 1,200 under 0.3.0's rule and are 0 to 12, and with 1,000 users 19 to 194 and 9 to 25. With an outcome model they were 0 to 13 and 11 to 30, and are 0 to 10 and 9 to 23. The price without a fault and without an outcome model: 539 of 551 right verdicts stay with 6,000 users of 20 rounds, 335 of 356 with 5 rounds, 154 of 168 with 1,000 users and 55 of 72 with 200, while the wrong ones fall from 9, 12, 39 and 59 to 6, 11, 20 and 36. In D103's world with 2,000 users 118 of 121 right verdicts stay with the additive model and 120 of 125 without one where the target is better, and 29 of 30 and 31 of 37 where it is worse. With 20,000 users all stay, and no verdict was wrong there
 - The logs with a wrong verdict / the right one / `cannot_tell` / `unreadable`, of 1,200 with 6,000 users of 20 rounds, without an outcome model and without `segment`. The last column has D110's rule too and is what 0.4.0 does
 
 | Fault | 0.3.0 | D109 | D109 and D110 |
@@ -1242,7 +1242,8 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Criterion, D105's: a warning on a mean weight that 0.3.0 does not give, and no other warning, in at most 20 of 2,000 logs with 60 and 200 users, 4 of 2,000 with 1,000 and 5,000 and 1 of 500 with 20,000 in each cell of (i), and in at most 12 of 1,200 with 200 users and 2 of 1,200 with more in the logs of (ii) without a fault, with `segment` and without. And it sees what it is for: with 6,000 users of 20 rounds and no `segment`, `verdict` is `unreadable` in at least 720 of 1,200 logs with `target_prob` times 1.05 and in 900 with 1.1. If any of the 92 comparisons fails, the rule is not released, the cells are reported and no other rule is tried. D109 does not depend on it
 - Known before, from prototypes with seeds that start with 990210 to 990213 and 990220 to 990223. The first idea, the error of the sums per user alone, fails: with one draw per user it came alone in 82 of 100 right logs of *many* with 5,000 users and 297 of 909 of *account* with 200, since the sums are nearly equal when almost every user got a template that is sent with 0.95 or more. With D105's design effect in place of the correlation it came alone in 59 of 391 right logs of *account* with 1,000 users and one draw per user. The rule above came alone in none of 16,550 logs of (i), and made 210 of 300 logs with a factor of 1.05 and 256 with 1.1 `unreadable`, where 0.3.0 has 123 and 208
 - The runs: those of D109. Each log is judged with D109's rule alone and with both
-- Result, 2026-12-23, at commit 8aa9e20: all 92 comparisons are met, so the rule is released in 0.4.0. In (i) no log of the 132,679 that were judged, 3,321 having stopped with an error, carried a warning that 0.3.0 does not give, alone or with others, and neither did a log of (ii) without a fault. Below 1 every distance was 0.3.0's, and above 1 none was larger, which the script checks in every log
+- Result, 2026-12-23, at commit 8aa9e20: all 92 comparisons are met, so the rule is released in 0.4.0. In (i) no log of the 132,679 that were judged, 3,321 having stopped with an error, carried a warning on a mean weight that 0.3.0 does not give, alone or with others, and neither did a log of (ii) without a fault. Below 1 every distance was 0.3.0's, and above 1 none was larger, which the script checks in every log
+- Corrected 2026-12-23: the entry said "a warning", which holds for those on a mean weight alone. D109's warning on opposite sides of 0 came in 4,551 of the 132,679 right logs of (i) and made 2,020 of them `unreadable` by itself. It came most often in *heavy* with one draw per user and 200 users, in 369 of 1,767 logs, 20.9%. In (ii) without a fault it came in one of 1,200 logs each with 200, 1,000 and 6,000 users of 5 rounds, and in none of 20 rounds. D111 and D112 leave it out where the log is too small for a direction
 - What it sees, of 1,200 logs with 6,000 users of 20 rounds, without an outcome model: `verdict` is `unreadable` in 821 with `target_prob` times 1.05 and in 1,014 with 1.1, where D109's rule alone has 489 and 824, and in 904 and 1,038 with the context as `segment`. With 5 rounds a user a factor of 1.05 makes 510 `unreadable`, and with 1,000 users 121. The price is the right verdicts among them: with a factor of 1.05 they fall from 321 to 149
 - The counts of the entries above that rest on today's outputs, those of D103 and D105 to D108, repeat from a checkout of commit b3e46ba
 
@@ -1270,10 +1271,21 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - The right verdicts that go with an epsilon of 0.05 or less were hardly more than a coin's: 19 right ones beside 7 wrong, 94 beside 88
 - The runs: `python ope/tests/direction_rates.py`, seeds that start with 111, output in `ope/tests/direction_rates.txt`. The rule before, each rule alone and both are judged on the same logs and resamples
+- Result, 2026-12-23, at commit cc6c9ac in 14 minutes, after a trial on about 2,000 logs with other seeds: all 49 comparisons are met, so the rule is released in 0.4.0. In (i) the wrong verdicts fell from 3,712 of 80,000 logs to 18, in the worst cell from 245 of 2,000 to 6, and the right ones from 157 to 12. In (ii) 1,585 of 1,586 right verdicts stay in the nine cells, and 54 of 55 wrong ones, in 8,400 logs
+- With 200 users 104 of 112, 42 of 44 and 74 of 80 right verdicts stay in (ii) with medium, common and normal rewards, of 2,000 logs each
+- With the sender of (i) at 0.05 and 0.1 this rule alone leaves up to 60 and 81 of 2,000 logs wrong. With D112 too the most in a cell is 4, 9 and 19 for 0.01, 0.05 and 0.1. The logs of (i) with a wrong / the right verdict, over both policies, both draws and, for 0.01, both rewards:
+
+| Users | 0.01, 16,000 logs: before | both rules | 0.05, 8,000 logs: before | both rules | 0.1, 8,000 logs: before | both rules |
+|---|---|---|---|---|---|---|
+| 100 | 422 / 37 | 0 / 0 | 158 / 10 | 0 / 0 | 158 / 10 | 0 / 0 |
+| 200 | 620 / 17 | 0 / 0 | 278 / 7 | 0 / 0 | 363 / 32 | 1 / 5 |
+| 500 | 688 / 2 | 0 / 0 | 600 / 44 | 5 / 7 | 442 / 118 | 20 / 71 |
+| 1,000 | 820 / 4 | 0 / 0 | 514 / 116 | 16 / 53 | 311 / 250 | 41 / 176 |
+| 2,000 | 1,162 / 97 | 6 / 11 | 324 / 277 | 30 / 196 | 167 / 525 | 36 / 414 |
 
 ## D112 No direction from a handful of rewards
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
-- Why: the resamples know only the rewards in the log. In D109's record 200 users with a mean reward of 0.5% to 3% give 31 wrong verdicts and 14 right ones of 400, and 1,000 users 14 and 31, with every probability right. In a second reader's logs with about 0.3% conversions and 200 users it was 128 and 33. Purchases give such logs
+- Why: the resamples know only the rewards in the log. In D109's record 200 users with a mean reward of 0.5% to 3% give 31 wrong verdicts and 14 right ones of 400, and 1,000 users 14 and 31, with every probability right. In other logs with about 0.3% conversions and 200 users it was 128 and 33. Purchases give such logs
 - The rule, which amends D109: `verdict` is `cannot_tell` when the effective number of pushes in which the two policies differ and whose reward is not the most common one, $R$ of METHODS 14.1, is below 20. With rewards of 0 and 1 and equal weights this is the number of rewarded pushes, or of those without a reward where nearly all have one, among the pushes in which the policies differ. `reason` says how many there are and that 20 are needed. When every reward differs, $R$ is about $S$ of D111. The rest is as in D111. $R$ is never above $S$, so this rule takes every direction that a bound of 20 on $S$ would
 - (i) The logs of D111's (i) with opens, and the same with a sender that picks at random with 0.05 and 0.1: 60 cells
 - (ii) A handful of rewards. Mean rewards of 0.1% to 0.5%, 0.5% to 3% and 97% to 99.5%, and amounts, lognormal where the reward is not 0, in 0.5% to 3% of the pushes. The worlds of D109's (i), and those of D111's (i) with 0.1 where the policy that differs sends 1 to all segments any other template, better or worse. 200 and 1,000 users with 2,000 logs a cell, and 5,000 with 1,000 logs, a quarter of them with one draw per user
@@ -1282,3 +1294,20 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Reported, not read: 5,000 users with the other rewards of (ii), where hundreds of pushes have one and what stays wrong is the ordinary 2.5%
 - Known before, from the exploration of D111. Of 2,000 logs with 1,000 users and a softmax sender the wrong / right verdicts went from 65 / 175 to 13 / 111 with rewards of 0.5% to 3% and from 95 / 145 to 23 / 87 with amounts, and of 700 with 5,000 users from 17 / 109 to 14 / 103 with amounts. A bound of 10 left 12 of 29 wrong verdicts of amounts in 500 logs with 1,000 users and 20 left 7; 30 left 7 too and took 6 of the 18 right ones. A plain count, at least 20 pushes with a weight above 0 and a reward for each policy, does not do: with a sender that explores each segment with its own share of 0.01 to 0.9 it left 43 of 47 wrong verdicts with 1,000 users and 0.5% to 3%, since a policy that explores gives every push some weight
 - The runs: those of D111
+- Result, 2026-12-23, at commit cc6c9ac: all 91 comparisons are met, so the rule is released in 0.4.0. In (i) the wrong verdicts fell from 5,459 of 120,000 logs to 150, at most 19 of 2,000 in a cell, and the right ones from 1,456 to 942. In (iii) 1,582 of 1,586 right verdicts stay, at least 99% in each cell, and with normal rewards the rule took none that D111's leaves
+- (ii), the logs with a wrong / the right verdict before and with both rules, which here give what this rule alone gives. The price is high where rewards are rare: most right verdicts go too, and with the sender that picks at random with 0.1 also with 5,000 users
+
+| Reward | Users | Logs | Softmax: before | both rules | Random with 0.1: before | both rules |
+|---|---|---|---|---|---|---|
+| 0.1% to 0.5% | 200 | 2,000 | 112 / 34 | 0 / 0 | 16 / 25 | 0 / 0 |
+| 0.1% to 0.5% | 1,000 | 2,000 | 158 / 97 | 0 / 2 | 490 / 555 | 0 / 0 |
+| 0.1% to 0.5% | 5,000 | 1,000 | 42 / 83 | 8 / 53 | 188 / 211 | 0 / 1 |
+| 0.5% to 3% | 200 | 2,000 | 147 / 73 | 3 / 6 | 86 / 77 | 0 / 0 |
+| 0.5% to 3% | 1,000 | 2,000 | 66 / 156 | 18 / 98 | 299 / 360 | 2 / 1 |
+| 0.5% to 3% | 5,000 | 1,000 | 14 / 212 | 6 / 196 | 37 / 91 | 5 / 24 |
+| amounts | 200 | 2,000 | 187 / 82 | 0 / 10 | 41 / 73 | 0 / 0 |
+| amounts | 1,000 | 2,000 | 89 / 138 | 21 / 88 | 328 / 385 | 0 / 1 |
+| amounts | 5,000 | 1,000 | 23 / 154 | 20 / 140 | 76 / 104 | 10 / 29 |
+| 97% to 99.5% | 200 | 2,000 | 0 / 4 | 0 / 0 | 1 / 1 | 0 / 0 |
+| 97% to 99.5% | 1,000 | 2,000 | 1 / 13 | 1 / 7 | 3 / 3 | 0 / 0 |
+| 97% to 99.5% | 5,000 | 1,000 | 0 / 11 | 0 / 11 | 1 / 4 | 0 / 2 |
