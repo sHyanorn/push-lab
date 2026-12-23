@@ -61,6 +61,8 @@ ROWS = 100_000
 BLOCK = 10_000
 # Largest weight whose square is a finite number, as the effective sample size needs
 LARGEST = math.sqrt(sys.float_info.max)
+# The step that mends a missing value
+FILL = "fill it in or leave the round out"
 # Largest absolute value read, so that differences of values and of estimates are finite
 HUGE = sys.float_info.max / 4
 
@@ -69,9 +71,10 @@ def _number(text: str, column: str, line: int) -> float:
     try:
         value = float(text)
     except ValueError:
-        raise ValueError(f"line {line}, {column}: expected a number, found {text!r}") from None
+        found = repr(text) if text.strip() else f"an empty field; {FILL}"
+        raise ValueError(f"line {line}, {column}: expected a number, found {found}") from None
     if not math.isfinite(value):
-        raise ValueError(f"line {line}, {column}: expected a finite number, found {text!r}")
+        raise ValueError(f"line {line}, {column}: expected a finite number, found {text!r}; {FILL}")
     if abs(value) > HUGE:
         raise ValueError(
             f"line {line}, {column}: expected a number of at most {HUGE:.3g} in absolute value, "
@@ -185,14 +188,22 @@ def _columns(path: Path, header: list[str]) -> tuple[tuple[str, ...], list[int]]
     if missing:
         raise ValueError(
             f"{path}: expected the columns {', '.join(COLUMNS)}; missing {missing} "
-            f"in the header {header}"
+            f"in the header {header}. Rename your columns to these or add them; for a verdict add "
+            f"{CURRENT[0]} too, a copy of propensity if the policy you run wrote the log: {USAGE}"
         )
     model = any(c in header for c in (*MODEL, "q_current"))
     current = (CURRENT if model else CURRENT[:1]) if any(c in header for c in CURRENT) else ()
     optional = (MODEL if model else ()) + current
     absent = [c for c in optional if c not in header]
     if absent:
-        raise ValueError(f"{path}: expected {', '.join(optional)} together; missing {absent}")
+        step = (
+            f". If the policy you run wrote the log, copy propensity to {CURRENT[0]} and q_logged "
+            f"to {CURRENT[1]}"
+        )
+        raise ValueError(
+            f"{path}: expected {', '.join(optional)} together; missing {absent}"
+            f"{step * (set(absent) <= set(CURRENT))}"
+        )
     names = COLUMNS[:1] + (SEGMENT,) * (SEGMENT in header) + COLUMNS[1:] + optional
     names += (KNOWN,) * (KNOWN in header)
     repeated = [c for c in names if header.count(c) > 1]
@@ -320,7 +331,7 @@ def _rounds(path: Path, ids: Labels) -> Chunks:
                 if not label:
                     expected = "a label" if name == SEGMENT else "an id"
                     raise ValueError(
-                        f"line {line}, {name}: expected {expected}, found an empty field"
+                        f"line {line}, {name}: expected {expected}, found an empty field; {FILL}"
                     )
             pairs = zip(found[first:], names[first:], strict=True)
             row = [_number(text, c, line) for text, c in pairs]
