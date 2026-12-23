@@ -30,7 +30,7 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
 resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, by that
-with D114 too, and by that with D117, which is the package's.
+with D114 too, which is the package's, and by that with D117, which D121 took out.
 """
 
 import os
@@ -369,8 +369,8 @@ def judged(log: est.Logged, better: bool | None, seed: int) -> list[str]:
     still = large and not enough_shown(log, worse)
     for few in (False, size < 50, rewarded < 20, both, both or large, both or still):
         found.append("cannot_tell" if few and not warned else before)
-    if found[5] != out["verdict"] or found[5] not in (before, "cannot_tell"):
-        raise ValueError(f"the package says {out['verdict']} and not {found[5]}, before {before}")
+    if found[4] != out["verdict"] or found[4] not in (before, "cannot_tell"):
+        raise ValueError(f"the package says {out['verdict']} and not {found[4]}, before {before}")
     marks = [f"log {rule} {said.get(v, v)}" for rule, v in zip(RULES, found, strict=True)]
     # What D112 takes of what D111 leaves
     marks += ["further"] * (found[1] in said and found[3] not in said)

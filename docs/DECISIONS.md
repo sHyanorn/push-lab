@@ -1422,6 +1422,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - One log with 2,000 users and a cost for each template had a wrong verdict, under 0.4.0 and without costs too
 - Where purchases are rare and the costs larger than the revenue, the column gives fewer directions than the costs in the reward. In (i) with costs of up to 1%, 5,000 users and a softmax sender, 119 right ones against 216 with D117. The column waits for 20 purchases, which could still turn what the costs say
 - Added 2026-12-23: a file whose `reward` is already less a cost that also stands in `cost` has it taken off twice, and 0.4.0 ignored that column. The output now gives the mean cost taken off a push in `cost_per_push`
+- Amended 2026-12-23, before the run named here: the result above was read with D117's rule in the package, which D121 took out. The same logs are judged once more without it, by the same criterion, and if a comparison fails the column is not released
 
 ## D117 The rule on large rewards once more, for the policy that loses money
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1474,6 +1475,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Result, 2026-12-23, at commit 7e64d6b: all 22 comparisons are met, so the texts are released in 0.5.0. "About" was true in 3,925 of 4,424 logs, 89%, in the worst cell that is read in 62%, where the log needed more than twice as much in 25 of 71. "At least" was true in 510 of 545, 94%. Not judged are 308 logs whose text says "more than 100 times" and 457 whose check would have needed more than 60 times the users
 - Amended 2026-12-23, after the result: `reason` now starts with the conclusion, then says what to do, and gives last the one count that is furthest from enough. A field `lacks` holds every count that falls short with the number needed. The numbers and where they stand are the same, and `longer_rates.txt` repeats
 - Amended 2026-12-23: `reason` says that `reward` holds costs only where most pushes have a reward below 0 and one such reward comes in at least 5% of them. Where rewards below 0 are most of the rewards and that is not so, as with refunds, it says "if"
+- Amended 2026-12-23, before the run named here: without D117's rule the number for large rewards is 20 over their count by size (METHODS 14.1). The same logs are judged once more by the same criterion
 
 ## D119 A note on a mean weight below 1 that brings no warning
 - Date: 2026-12-23, registered before the note is in the package and before any run of the check
