@@ -7,6 +7,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
+import direction_rates
 import mean_weight_rates
 from push_lab_ope import estimators as est
 
@@ -954,6 +955,30 @@ def test_a_reward_that_holds_costs_is_told_to_put_them_into_cost() -> None:
         assert "by size the rewards count as" in out["reason"]
 
 
+@pytest.mark.parametrize(
+    ("row", "verdict"),
+    [
+        (0, "target_better"),
+        (1, "target_worse"),
+        (2, "target_worse"),
+        (3, "target_worse"),
+        (4, "target_worse"),
+        (5, "target_worse"),
+        (6, "cannot_tell"),
+    ],
+)
+def test_a_team_with_20_000_users_learns_what_its_policy_earns(row: int, verdict: str) -> None:
+    # The logs of D116: revenue, 20% higher and 10% and 20% lower, the last two less the same cost
+    # for every push and less one for each template, and policies that are equal
+    logs = direction_rates.drawn((7, row, 0, 20_000, 10, 0))
+    log, better = logs.get("column", logs["log"])
+    cost = direction_rates.TEAMS[row][0]
+    assert (log.cost is None) is (cost == "no")
+    assert better is {"target_better": True, "target_worse": False}.get(verdict)
+    out: Any = est.evaluate(log, samples=200)
+    assert out["verdict"] == verdict and "warning" not in out
+
+
 def test_a_log_with_costs_and_without_a_reward_has_no_direction() -> None:
     logged = replace(_amounts(1.0), reward=np.zeros(1_000), cost=np.full(1_000, 0.01))
     # The target's pushes cost more
@@ -1015,7 +1040,10 @@ def test_a_cost_does_not_enter_the_counts_of_the_rewards() -> None:
     data, plain = replace(logged, cost=cost).clusters(), logged.clusters()
     assert data.current is not None and plain.current is not None
     assert est._apart(data, data.current) == est._apart(plain, plain.current)
-    assert _equal(replace(logged, cost=cost)) == pytest.approx(_equal(logged))
+    # With two pushes to a user the rewards of both count together, and their costs still do not
+    for user in (logged.cluster, np.arange(1_000) // 2):
+        x = replace(logged, cluster=user)
+        assert _equal(replace(x, cost=cost)) == pytest.approx(_equal(x))
     out: Any = est.evaluate(replace(logged, cost=cost))
     assert out["verdict"] == "target_worse"
     # Taken off the reward before, they hide the 170 purchases among 1,000 rewards

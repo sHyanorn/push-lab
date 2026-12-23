@@ -316,8 +316,6 @@ def _convert(
         known, target = values[names.index(KNOWN) - first], values[2]
         if not (((known >= 0) & (known <= 1)).all() and ((target == 0) | (target == 1)).all()):
             raise ValueError("a target that picks at random, or a value outside its range")
-    if COST in names and not (values[names.index(COST) - first] >= 0).all():
-        raise ValueError("a cost below 0")
     if not (
         (np.abs(values) <= HUGE).all()
         and ((propensity > 0) & (propensity <= 1)).all()
