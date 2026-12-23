@@ -1,6 +1,6 @@
 # Off-policy estimates for your own logs
 
-`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the estimators of [METHODS 14.1](docs/METHODS.md): IPS and SNIPS, and DM and DR when the file has an outcome model's predictions. Given the policy you run now, it also estimates the difference between the target and that current policy. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. It needs Python 3.10 or later and NumPy 1.21.2 or later.
+`push-lab-ope` reads logged rounds from a CSV file and estimates the value of a target policy with the estimators of [METHODS 14.1](docs/METHODS.md): IPS and SNIPS, and DM and DR when the file has an outcome model's predictions. Given the policy you run now, it also estimates the difference between the target and that current policy. Each estimate has a 95% percentile interval over 1,000 bootstrap resamples of whole clusters, such as users. It needs Python 3.10 or later and NumPy 1.21.2 or later, but for 1.23.
 
 ## Install
 

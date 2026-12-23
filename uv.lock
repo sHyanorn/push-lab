@@ -1683,7 +1683,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", specifier = ">=1.21.2" }]
+requires-dist = [{ name = "numpy", specifier = ">=1.21.2,!=1.23.*" }]
 
 [[package]]
 name = "pyarrow"
