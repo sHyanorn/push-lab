@@ -1212,26 +1212,27 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - The runs: `python ope/tests/factor_rates.py`, seeds in the script, the rule of 0.3.0 on the same logs and resamples beside each cell, output in `ope/tests/factor_rates.txt`
 - Result, 2026-12-23, at commit 8aa9e20: all 108 comparisons are met, so the rule is released in 0.4.0. A first start ended with a restart of its machine, before the script had printed a line. The second began again from the first log, with the same commit and seeds, kept each finished log on disk and took 43 minutes
 - With 6,000 users and no outcome model the wrong verdicts under the faults read were 5 to 123 of 1,200 under 0.3.0's rule and are 0 to 12, and with 1,000 users 19 to 194 and 9 to 25. With an outcome model they were 0 to 13 and 11 to 30, and are 0 to 10 and 9 to 23. The price without a fault and without an outcome model: 539 of 551 right verdicts stay with 6,000 users of 20 rounds, 335 of 356 with 5 rounds, 154 of 168 with 1,000 users and 55 of 72 with 200, while the wrong ones fall from 9, 12, 39 and 59 to 6, 11, 20 and 36. In D103's world with 2,000 users 118 of 121 right verdicts stay with the additive model and 120 of 125 without one where the target is better, and 29 of 30 and 31 of 37 where it is worse. With 20,000 users all stay, and no verdict was wrong there
-- The logs with a wrong verdict / the right one / `cannot_tell` / `unreadable`, of 1,200 with 6,000 users of 20 rounds, without an outcome model and without `segment`. The last column has D110's rule too and is what 0.4.0 does
+- The logs with a wrong verdict / the right one / `cannot_tell` / `unreadable`, of 1,200 with 6,000 users of 20 rounds, without an outcome model and without `segment`. The third column has D110's rule too, and the last one, from the same logs again, D111's and D112's. It is what 0.4.0 does
 
-| Fault | 0.3.0 | D109 | D109 and D110 |
-|---|---|---|---|
-| none | 9 / 551 / 637 / 3 | 6 / 539 / 652 / 3 | 6 / 539 / 652 / 3 |
-| another model, noise of 0.05 | 20 / 548 / 589 / 43 | 5 / 505 / 647 / 43 | 5 / 499 / 629 / 67 |
-| another model, noise of 0.1 | 22 / 527 / 486 / 165 | 4 / 473 / 552 / 171 | 4 / 396 / 500 / 300 |
-| another model, noise of 0.15 | 29 / 470 / 420 / 281 | 5 / 400 / 513 / 282 | 5 / 305 / 409 / 481 |
-| another model, noise of 0.2 | 23 / 423 / 337 / 417 | 5 / 338 / 437 / 420 | 2 / 227 / 323 / 648 |
-| another model, noise of 0.3 | 27 / 295 / 240 / 638 | 3 / 217 / 339 / 641 | 2 / 128 / 225 / 845 |
-| probabilities clipped at 0.05 | 26 / 400 / 449 / 325 | 7 / 382 / 483 / 328 | 7 / 382 / 483 / 328 |
-| `target_prob` times 0.9 | 76 / 59 / 213 / 852 | 3 / 54 / 288 / 855 | 3 / 54 / 288 / 855 |
-| `target_prob` times 0.95 | 67 / 187 / 441 / 505 | 4 / 171 / 512 / 513 | 4 / 171 / 512 / 513 |
-| `target_prob` times 1.05 | 10 / 472 / 230 / 488 | 2 / 321 / 388 / 489 | 1 / 149 / 229 / 821 |
-| `target_prob` times 1.1 | 5 / 272 / 99 / 824 | 0 / 147 / 229 / 824 | 0 / 78 / 108 / 1014 |
-| `propensity` times 0.95 | 7 / 391 / 269 / 533 | 2 / 294 / 371 / 533 | 1 / 125 / 192 / 882 |
-| `propensity` times 1.05 | 57 / 208 / 432 / 503 | 5 / 200 / 484 / 511 | 5 / 200 / 484 / 511 |
+| Fault | 0.3.0 | D109 | and D110 | and D111, D112 |
+|---|---|---|---|---|
+| none | 9 / 551 / 637 / 3 | 6 / 539 / 652 / 3 | 6 / 539 / 652 / 3 | 5 / 526 / 666 / 3 |
+| another model, noise of 0.05 | 20 / 548 / 589 / 43 | 5 / 505 / 647 / 43 | 5 / 499 / 629 / 67 | 4 / 486 / 643 / 67 |
+| another model, noise of 0.1 | 22 / 527 / 486 / 165 | 4 / 473 / 552 / 171 | 4 / 396 / 500 / 300 | 4 / 383 / 513 / 300 |
+| another model, noise of 0.15 | 29 / 470 / 420 / 281 | 5 / 400 / 513 / 282 | 5 / 305 / 409 / 481 | 4 / 296 / 419 / 481 |
+| another model, noise of 0.2 | 23 / 423 / 337 / 417 | 5 / 338 / 437 / 420 | 2 / 227 / 323 / 648 | 2 / 216 / 334 / 648 |
+| another model, noise of 0.3 | 27 / 295 / 240 / 638 | 3 / 217 / 339 / 641 | 2 / 128 / 225 / 845 | 2 / 115 / 238 / 845 |
+| probabilities clipped at 0.05 | 26 / 400 / 449 / 325 | 7 / 382 / 483 / 328 | 7 / 382 / 483 / 328 | 6 / 377 / 489 / 328 |
+| `target_prob` times 0.9 | 76 / 59 / 213 / 852 | 3 / 54 / 288 / 855 | 3 / 54 / 288 / 855 | 2 / 47 / 296 / 855 |
+| `target_prob` times 0.95 | 67 / 187 / 441 / 505 | 4 / 171 / 512 / 513 | 4 / 171 / 512 / 513 | 3 / 161 / 523 / 513 |
+| `target_prob` times 1.05 | 10 / 472 / 230 / 488 | 2 / 321 / 388 / 489 | 1 / 149 / 229 / 821 | 1 / 137 / 241 / 821 |
+| `target_prob` times 1.1 | 5 / 272 / 99 / 824 | 0 / 147 / 229 / 824 | 0 / 78 / 108 / 1014 | 0 / 66 / 120 / 1014 |
+| `propensity` times 0.95 | 7 / 391 / 269 / 533 | 2 / 294 / 371 / 533 | 1 / 125 / 192 / 882 | 1 / 113 / 204 / 882 |
+| `propensity` times 1.05 | 57 / 208 / 432 / 503 | 5 / 200 / 484 / 511 | 5 / 200 / 484 / 511 | 4 / 189 / 496 / 511 |
 
 - What stays. Under another model's probabilities the verdict is wrong without a warning in 0.4%, 0.3%, 0.4%, 0.2% and 0.2% of these logs for noise of 0.05, 0.1, 0.15, 0.2 and 0.3, and in 0.5% without a fault. These are shares over worlds, pairs of policies and perturbations. For one pair that is close in value and one perturbation the share can be far higher, as the 8 of 100 logs of the trial show. With `target_prob` times 0.95, 687 of the 1,200 logs carry no warning, and the right verdict comes in 171 in place of 539
 - Reported, not read. With the context as `segment` and D110's rule, another model's probabilities make 289, 761, 880, 967 and 1,062 of the 1,200 logs `unreadable`, and the wrong verdicts are 4, 1, 2, 1 and 1. A `propensity` a row off gives 21 wrong verdicts under 0.3.0's rule and 6, and `propensity` and `target_prob` swapped none. Rare rewards with few users turn verdicts without any fault: with 200 users of 5 rounds and a mean reward of 0.5% to 3%, 40 of 400 logs were wrong under 0.3.0's rule and 31 are, and with 1,000 users 24 and 14
+- The same logs again, 2026-12-23, with D111's and D112's rules in the package: every count above repeats. Under all four rules the verdict is wrong without a warning in 0.3%, 0.3%, 0.3%, 0.2% and 0.2% of the 1,200 logs for noise of 0.05 to 0.3 and in 0.4% without a fault, where the right one comes in 526. With `target_prob` times 0.95 the right one comes in 161. With rare rewards and right probabilities 0 of 400 logs are wrong and 3 right with 200 users, and 4 and 19 with 1,000
 
 ## D110 A mean weight above 1 judged by the weights' own variance
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1243,7 +1244,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Known before, from prototypes with seeds that start with 990210 to 990213 and 990220 to 990223. The first idea, the error of the sums per user alone, fails: with one draw per user it came alone in 82 of 100 right logs of *many* with 5,000 users and 297 of 909 of *account* with 200, since the sums are nearly equal when almost every user got a template that is sent with 0.95 or more. With D105's design effect in place of the correlation it came alone in 59 of 391 right logs of *account* with 1,000 users and one draw per user. The rule above came alone in none of 16,550 logs of (i), and made 210 of 300 logs with a factor of 1.05 and 256 with 1.1 `unreadable`, where 0.3.0 has 123 and 208
 - The runs: those of D109. Each log is judged with D109's rule alone and with both
 - Result, 2026-12-23, at commit 8aa9e20: all 92 comparisons are met, so the rule is released in 0.4.0. In (i) no log of the 132,679 that were judged, 3,321 having stopped with an error, carried a warning on a mean weight that 0.3.0 does not give, alone or with others, and neither did a log of (ii) without a fault. Below 1 every distance was 0.3.0's, and above 1 none was larger, which the script checks in every log
-- Corrected 2026-12-23: the entry said "a warning", which holds for those on a mean weight alone. D109's warning on opposite sides of 0 came in 4,551 of the 132,679 right logs of (i) and made 2,020 of them `unreadable` by itself. It came most often in *heavy* with one draw per user and 200 users, in 369 of 1,767 logs, 20.9%. In (ii) without a fault it came in one of 1,200 logs each with 200, 1,000 and 6,000 users of 5 rounds, and in none of 20 rounds. D111 and D112 leave it out where the log is too small for a direction
+- Corrected 2026-12-23: the entry said "a warning", which holds for those on a mean weight alone. D109's warning on opposite sides of 0 came in 4,551 of the 132,679 right logs of (i) and made 2,020 of them `unreadable` by itself. It came most often in *heavy* with one draw per user and 200 users, in 369 of 1,767 logs, 20.9%. In (ii) without a fault it came in one of 1,200 logs each with 200, 1,000 and 6,000 users of 5 rounds, and in none of 20 rounds. D111 and D112 leave it out where the log is too small for a direction. On the same logs again it then comes in 264 of the 132,679, 0.2%, of which 228 have 5,000 users or more. The most in a cell are 31 of 500, in *many* with one draw per user and 20,000 users, where the target differs from the sender in one of 50 segments. The warning now names that cause too
 - What it sees, of 1,200 logs with 6,000 users of 20 rounds, without an outcome model: `verdict` is `unreadable` in 821 with `target_prob` times 1.05 and in 1,014 with 1.1, where D109's rule alone has 489 and 824, and in 904 and 1,038 with the context as `segment`. With 5 rounds a user a factor of 1.05 makes 510 `unreadable`, and with 1,000 users 121. The price is the right verdicts among them: with a factor of 1.05 they fall from 321 to 149
 - The counts of the entries above that rest on today's outputs, those of D103 and D105 to D108, repeat from a checkout of commit b3e46ba
 
