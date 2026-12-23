@@ -70,7 +70,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 | Column | Meaning |
 |---|---|
 | `cluster` | Rounds with the same id are resampled together: use the user id, a different id per row if rounds are independent, or what shares one draw, such as segment and day. Any text |
-| `reward` | The reward of the round |
+| `reward` | The reward of the round, 0 where there was none |
 | `propensity` | The probability $b(a_i \mid x_i)$ with which the logging policy chose the logged action, in (0, 1] |
 | `target_prob` | The probability $\pi(a_i \mid x_i)$ that the target policy chooses the logged action, in [0, 1]: 1 or 0 for a policy that always picks one action; for a policy that picks at random, the probability it gives the logged action in that round's context |
 | `q_logged` | Your outcome model's prediction of the reward for the logged action, $\hat q(x_i, a_i)$ |
@@ -78,7 +78,7 @@ The file is UTF-8 CSV with a header and one row per logged round; blank lines ar
 | `segment` | The group by which the sender picked, such as the user's segment at the time of the push, or the period if the sender changed during the log. Any text |
 | `propensity_target` | For a target that always picks one action, the probability with which the sender would have picked it in the round, whatever it sent: `propensity` where `target_prob` is 1, 0 where it could not pick it |
 
-- A file for [ope-checks](https://github.com/sHyanorn/ope-checks) has other column names: `target_prob` here is `target` there, and `cluster` here is `impression` there.
+- [ope-checks](https://github.com/sHyanorn/ope-checks), which says whether an interval can be trusted on your log, reads no file. Its `Log` takes arrays: `target_prob` here is the argument `target` there, `cluster` is `impression`, and it also needs `time`.
 - The weight of a round is `target_prob / propensity`. Write the propensities at full precision: 1/3 written as 0.33 made 27 of 40 simulated logs of 500,000 rows `unreadable`.
 - `q_logged` and `q_target` are the predictions of an outcome model that you fit yourself; the command fits none. They give DM, the mean of the model's predictions for the target, and DR, which corrects IPS with them and stays unbiased if either the propensities or the model is right (METHODS 14.1). Without them the output gives IPS and SNIPS alone: `estimates` has no `DM` or `DR` key, and from Python `point` leaves the two out and `bootstrap` gives NaN in their columns. They must come from a model that did not see the round, for example with 2-fold cross-fitting by user, where each fold's rows are scored by the model fitted on the other fold, as in [METHODS 14.1](docs/METHODS.md#141-estimators).
 - The estimators assume that the logged propensities are the true ones, that the logging policy gives every action the target may choose a probability above 0, and that a round's reward depends only on its own context and action (METHODS 14.1). Faults in the first two can move a mean weight away from 1, on the whole log or in a `segment`; `warns_beyond` says from what distance on the command warns.
@@ -109,12 +109,42 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 - `current_effective_size`, `current_max_weight` and `current_mean_weight`: the same for the current policy, whose weights are `current_prob / propensity`.
 - `warns_beyond`: 5 standard errors of the mean weight, `null` with fewer than 50 users. Fewer pushes widen it, as do users with a large share of them and, for a mean weight below 1, one low `propensity` anywhere in the log: if the sender picks any template with less than 10%, add `propensity_target`, which takes its place for the target. Without the column, a template that was never sent warns in a segment of more than 100 pushes at a lowest propensity of 0.2, or 2,475 at 0.01, and more when a user's template is drawn once and kept. With it the users who got it are counted too: one of three segments warns from 34 users on at 0.25, or 830 at 0.01 ([D108](docs/DECISIONS.md)). A template sent at a fifth of its stated share can stay silent where a few accounts hold much of a segment: where `warns_beyond` is above 0.5, run once more without the column, which shows this unless a low `propensity` hides it.
 - `segments`: for each `segment` its `rounds`, `clusters` and mean weights, each with its `warns_beyond`.
-- `verdict`: with the current policy's columns, the answer by the rule below.
+- `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, what the log lacks for any direction, if that is why.
 - `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
 
-`verdict` answers whether the target beats the current policy. It reads the `difference` of IPS, of SNIPS and, with the outcome model's columns, of DR: IPS needs no model and is unbiased under the assumptions above, SNIPS stays the same when one factor is on all of a policy's weights, and DR stays unbiased also when the propensities are wrong and the model is right ([D109](docs/DECISIONS.md)). The registered rule of the lab's own study reads IPS and DR alone ([METHODS 14.4](docs/METHODS.md#144-pre-registered-decision-rule)). `verdict` is `unreadable` when the output has a `warning`, which names what makes the estimates or their intervals unreliable. Otherwise it is `target_better` when every interval read lies above 0, `target_worse` when every one lies below 0, and else `cannot_tell`. Intervals on opposite sides of 0 add a warning. What remains, in 1,200 simulated logs of 120,000 rounds each: the probabilities of another model, whose logits differ from the sender's by normal noise with a standard deviation of 0.05, 0.1, 0.15, 0.2 or 0.3, gave a wrong verdict without a warning in 0.4%, 0.3%, 0.4%, 0.2% and 0.2% of them, where the right ones did in 0.5%, and `target_prob` written 5% too low, which hides a gain, went without a warning in 57% and gave the right verdict in 14% in place of 45% ([D109](docs/DECISIONS.md)). Read the segments before you act on it: where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. One common fault can turn it round with no warning: propensities written as each template's share of the whole log keep the mean weight at 1 when the sender picked by segment or changed during the log. `segment` shows it only if it holds the group by which the sender really differed: with the user's segment in place of the period of a change, 98 of 100 simulated logs of 2,000 users gave a wrong `target_worse` and no warning ([D105](docs/DECISIONS.md)).
+### The verdict
 
-After a warning about a mean weight, look up the probability with which the sender picked each template in the segment named, and check how that policy's column was written: `current_prob` written as 1 in every row gives 3 where the sender picked one of three templates. For a target that sends a segment one template, it is the share of pushes with that template over the share stated, as the example prints. Below 1, look for a frequency cap, a holdout group, dropped rows or the probabilities of an older model. At 0 the sender never sent that template there: change the target there or collect such pushes. The warning can also come with right propensities, when a few users have most of the pushes or when the segments were made from opens within the log. After the warning that difference intervals lie on opposite sides of 0, look for a factor on all probabilities of a policy, which moves IPS and leaves SNIPS as it is. After the warning that the intervals do not all overlap, with a mean weight close to 1, add `segment` and check that `q_logged` and the policy's q column come from the same model. After an effective-size warning, check the propensities of the rounds with the largest weights: if they are right, the estimate needs more rounds or a logging policy closer to the target.
+`verdict` reads the `difference` of IPS, of SNIPS and, with the outcome model's columns, of DR ([why these](docs/METHODS.md#141-estimators)).
+
+| `verdict` | It means | What to do |
+|---|---|---|
+| `target_better` | All these intervals lie above 0 | See below what can still be wrong |
+| `target_worse` | All lie below 0 | The same |
+| `cannot_tell` | The log leaves the question open. It does not say that the policies are equal | Follow the `reason`. Without one, log for longer or compare policies that differ more |
+| `unreadable` | A `warning` says what makes the numbers unreliable | See [After a warning](#after-a-warning) |
+
+A `reason` means that too few pushes tell the two policies apart: they count as fewer than 50, or those of them with another reward than the most common one as fewer than 20. The pushes of a user who keeps one template count as one ([D111, D112](docs/DECISIONS.md)).
+
+What is still wrong without a warning, in simulated logs without an outcome model. But for the last row the policies are drawn at random; for one pair close in value the share can be far higher.
+
+| Logs, users x pushes of each | Wrong direction | Right one |
+|---|---|---|
+| Right probabilities, 6,000 x 20 | 0.4% | 44% |
+| Right, a reward in 0.5% to 3% of pushes, 200 x 5 | 0.2% | 0.3% |
+| The same, 1,000 x 5 | 0.9% | 4.9% |
+| Right, one policy's templates hardly sent in some segments, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
+| Another model's probabilities, with odds typically 5% to 35% off, 6,000 x 20 | 0.2% to 0.3% | 10% to 41% |
+| `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
+| `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
+
+The last fault keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning.
+
+### After a warning
+
+- A mean weight away from 1: look up the probability with which the sender picked each template in the segment named, and check that policy's column. `current_prob` written as 1 in every row gives 3 where the sender picked one of three templates. Below 1, look for a frequency cap, a holdout group, dropped rows or an older model's probabilities. At 0 the sender never sent that template there: change the target there or collect such pushes. Right propensities can warn too: when a few users have most of the pushes, when segments were made from opens within the log, or when users keep one template in one segment and get a new draw for each push in the others.
+- Difference intervals on opposite sides of 0: look for a policy whose probabilities are all too high or too low by the same share, which moves IPS and not SNIPS. If they are right, look for a segment that hardly ever got a policy's templates, where its mean weight is below 1.
+- Intervals that do not all overlap, with a mean weight close to 1: add `segment` and check that `q_logged` and the policy's q column come from the same model.
+- A low effective size: check the propensities of the rounds with the largest weights. If they are right, the estimate needs more rounds or a logging policy closer to the target.
 
 ## From Python
 
