@@ -1346,3 +1346,25 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Other rules did less or cost more, on 800 to 2,000 logs a cell of the earlier seeds, softmax and 5,000 users. The effective number by size alone, for either side: a bound of 20 leaves 2.8% and 2.6% of the logs wrong with a sigma of 1.6 and 2, and one of 40 leaves 1.6% and 1.2%, 92% of the right verdicts with 0.8, 41% with 1.6 and 13% with 2, and takes a third of the right ones from rewards of 0 and 1 with 1,000 users. The skewness of the sums per user against the direction, with Cochran's bound of 25 times its square on the number of users, leaves 3.4% and 4.9%: the large amounts that would show the skewness are the ones that are missing. For the losing side alone 20 effective rewards leave 1.8% and 1.7%, and take 61% of the right verdicts from rewards of 0 and 1 with the sender that picks at random
 - The price is the right verdicts against the policy that fewer pushes show. With a sigma of 2 it takes nearly all of those, and the log would need tens of thousands of purchases to give them back. A run with a reward of 1 for every purchase gives a direction sooner, on another question
 - The runs: `python ope/tests/direction_rates.py`, part 4, seeds that start with 111 and 4, and part 2, after trials on logs with seeds that start with 990710. Before and after are judged on the same logs and resamples
+
+## D115 The rule of D114 on rewards less the cost of a push
+- Date: 2026-12-23, registered before any run of the check, while that of D114 runs and before its result
+- Why: with a cost for each template taken off the reward, nearly every push has another reward than the most common one, which is then the cost of one template. D112's number $R$ is about $S$, and the rule takes nothing. With costs of 0.05% to 0.1% of the mean amount and about 0.3% purchases the verdict was wrong in 71 and right in 44 of 1,000 logs with 200 users and a softmax sender, and in 114 and 49 with 1,000. Without the costs it was neither with 200 users and right in 3 with 1,000. D114's cells hold no such reward
+- The rule stays that of D114. $A$ counts by size, so a cost adds little to the first factor, and the share $q$ counts every push with a cost as a reward, so $q$ is low
+- The cells: the worlds of D112's (ii) with a softmax sender and with one that picks at random with 0.1, purchases in 0.1% to 0.5% of the pushes, and lognormal amounts with a sigma of 0.7. A template costs at random half of 0.1% of the mean amount to all of it, or half of 1% to all of it, and the better policy is the one with the higher value less costs. 200, 1,000 and 5,000 users with 2,000 logs a cell, 5 pushes on average, a quarter of the logs with one draw per user: 12 cells
+- Criterion, read from the package's rules together, with the contexts as `segment`: the verdict is wrong in at most 50 of the 2,000 logs of each cell. If one fails, D114's own check still decides on its rule, and USAGE and the notes say that such rewards are not covered and give the rates. The rule is not changed for them after this run
+- Known before, from exploration with seeds that start with 990720 and 990721, 1,000 logs a cell and 600 with 5,000 users: logs with a wrong / the right verdict under D111 and D112, and with D114 too
+
+| Sender | Users | up to 0.1% | up to 1% |
+|---|---|---|---|
+| softmax | 200 | 71 / 44, 8 / 24 | 26 / 64, 3 / 30 |
+| softmax | 1,000 | 114 / 49, 8 / 20 | 56 / 100, 4 / 30 |
+| softmax | 5,000 | 22 / 51, 2 / 30 | 10 / 101, 1 / 59 |
+| random with 0.1 | 200 | 4 / 4, 0 / 0 | 1 / 7, 0 / 0 |
+| random with 0.1 | 1,000 | 193 / 234, 0 / 6 | 82 / 206, 0 / 11 |
+| random with 0.1 | 5,000 | 114 / 133, 0 / 0 | 50 / 146, 0 / 14 |
+
+- The price: $q$ is about the share of pushes with a purchase, so a direction against the policy that fewer pushes show needs hundreds of times the purchases that the same log needs without the costs. USAGE will say to leave costs out of the reward and to add them up apart, whatever the result
+- The effective number of $|d_i|$ times the distance of the reward from its median, with a bound of 20 and for either side, does not do for both costs: with up to 1% it leaves 27 wrong and 50 right verdicts of 1,000 with 1,000 users and a softmax sender, and 50 and 139 with the other one, since many small costs add up to a large effective number
+- Reported, not read: a policy hardly shown in two segments while the two policies differ in all of them (part 6), where D111's number is high and the rewards are opens, with 1,000 and 3,000 users and 2,000 logs each. In a trial of 1,000 and 600 logs 2.1% and 2.5% were wrong and 2.8% and 6.3% right, and no rule here takes them
+- The runs: `python ope/tests/direction_rates.py 5 6`, seeds that start with 111 and 5 or 6, after trials on logs with seeds that start with 990730
