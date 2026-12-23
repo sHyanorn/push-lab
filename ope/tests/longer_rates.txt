@@ -30,3 +30,7 @@ hidden, rewards medium, 5,000 users x 5, 200 logs | about 69 / 1 / 2; at least 0
 all, about 3919 / 246 / 241 | true >= 3304.5: met
 all, at least 493 / 49 | true >= 433.6: met
 D118's check: 22 of 22 met
+D122, logs that still lack something at 1, 1.125, 1.25, 2.5 times the length the counts ask for
+rewards of one size, 1977 logs | 812 / 523 / 364 / 74 | 41% / 26% / 18% / 4%
+of different sizes, too few by size, 417 logs | 361 / 347 / 336 / 286 | 87% / 83% / 81% / 69%
+of different sizes, enough by size or not asked, 2181 logs | 888 / 545 / 379 / 63 | 41% / 25% / 17% / 3%

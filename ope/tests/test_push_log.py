@@ -90,8 +90,18 @@ def test_the_example_prints_what_the_log_lacks(push_log: Log, tmp_path: Path) ->
     log = [push | {"opened": str(int(i in opened))} for i, push in enumerate(push_log)]
     out = _run(_file(tmp_path, log))
     assert out.count("an outcome model: cannot_tell\n") == 2
-    found = "About 2.7 times as much log would hold enough. Now it holds about 8 rewards other "
+    found = "About 3 times as much log would hold enough. Now it holds about 8 rewards other "
     assert out.count(found) == 2
+
+
+def test_the_example_prints_the_note(push_log: Log, tmp_path: Path) -> None:
+    # Every probability is written 12% too high, and one low one makes the bound of the warning wide
+    log = [push | {"probability": repr(1.12 * float(push["probability"]))} for push in push_log]
+    log[0]["probability"] = "0.05"
+    out = _run(_file(tmp_path, _without_chances(log)))
+    assert "\n  warning: " not in out
+    said = r"^  note: the mean weight of the target policy is 0\.\d+ on the whole log.* and chance "
+    assert len(re.findall(said, out, re.M)) == 2
 
 
 def test_the_example_prints_a_difference_without_an_interval(push_log: Log, tmp_path: Path) -> None:

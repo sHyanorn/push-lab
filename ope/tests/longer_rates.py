@@ -1,18 +1,23 @@
-"""The runs of D118: how often a log that lacks something for a direction needs about as much more
-as its ``reason`` says.
+"""The runs of D118 and D122: how often a log that lacks something for a direction needs about as
+much more as its counts say, and how often it still falls short at the length that ``reason`` gives.
 
 ``python ope/tests/longer_rates.py`` prints a line for each cell, committed as ``longer_rates.txt``.
-It takes about 4 minutes on 4 cores. Every probability is right, and a world and a pair of policies
+It takes about 6 minutes on 4 cores. Every probability is right, and a world and a pair of policies
 are drawn for each log, as in ``direction_rates``. Of each log that the counts of D111, D112 and
-D114 stop, the script reads the number in "about 5 times as much log" and makes the log longer,
-with more users of the same world. The number is right within a factor of two when a log half that
-long still lacks something and one twice as long does not, for the side of 0 on which the difference
-intervals of the first log lie. Where a few large rewards stop the direction the reason says "at
-least", which is right when a log nine tenths as long as that still lacks something.
+D114 stop, the script takes the number of D118's text, "about 5 times as much log", which ``lacks``
+gives, and makes the log longer, with more users of the same world. The number is right within a
+factor of two when a log half that long still lacks something and one twice as long does not, for
+the side of 0 on which the difference intervals of the first log lie. Where a few large rewards stop
+the direction D118's text says "at least", which is right when a log nine tenths as long as that
+still lacks something.
+
+D122 changed the text: the number is a quarter higher, ``SPARE``, and "at least" stands wherever the
+rewards are not of one size. The last lines, which no check reads, give the logs that still lack
+something at the length that the counts ask for, at nine tenths of the length that ``reason`` gives,
+at that length and at twice that length.
 """
 
 import os
-import re
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any
@@ -86,8 +91,9 @@ def lacks(data: est.Clusters, side: int) -> bool:
     return est._lacks(data, data.current, side) is not None
 
 
-def run(task: Task) -> tuple[Task, str]:
-    """What the number in the log's ``reason`` is worth."""
+def run(task: Task) -> tuple[Task, str, list[str]]:
+    """What the number of D118's text is worth for the log, and what it adds to the counts of
+    D122."""
     world = drawn_world(task)
     data = longer(task, world, 1)
     try:
@@ -95,26 +101,45 @@ def run(task: Task) -> tuple[Task, str]:
     except ValueError as e:
         if "never chooses a logged action" not in str(e):
             raise
-        return task, "stopped"
-    reason = out.get("reason", "")
-    if out["verdict"] != "cannot_tell" or "times as much" not in reason:
-        return task, "no count"
-    found = re.search(r"([Aa]bout|at least) ([\d.]+) times as much", reason)
-    if found is None:
-        return task, "no number"
-    times, least = float(found[2]), found[1] == "at least"
-    side = -1 if "leans to target_worse" in reason else int("leans to target_better" in reason)
+        return task, "stopped", []
+    if "lacks" not in out:
+        return task, "no count", []
+    side = -1 if "leans to target_worse" in out["reason"] else 0
+    side = side or int("leans to target_better" in out["reason"])
+    times = max(x["needed"] / max(x["count"], 1e-9) for x in out["lacks"].values())
+    least = "rewards_by_size" in out["lacks"]
+    return task, _worth(task, world, side, times, least), _short(task, world, side, times, least)
+
+
+def _worth(task: Task, world: factor_rates.World, side: int, times: float, least: bool) -> str:
+    """What D118 asks of its text."""
+    if times > 100 and not least:
+        return "no number"
+    # As the text rounds it
+    times = max(round(times, 1), 1.1) if times < 3 else round(times, -1 if times >= 20 else 0)
     if (1 if least else 2) * times > MOST:
-        return task, "too long to draw"
+        return "too long to draw"
     if least:
         # The first log lacks something, so a shorter one is not drawn
         short = max(0.9 * times, 1.0)
-        return task, "least" if lacks(longer(task, world, short), side) else "not least"
+        return "least" if lacks(longer(task, world, short), side) else "not least"
     if lacks(longer(task, world, 2 * times), side):
-        return task, "needs more"
+        return "needs more"
     if times > 2 and not lacks(longer(task, world, times / 2), side):
-        return task, "needs less"
-    return task, "right"
+        return "needs less"
+    return "right"
+
+
+def _short(
+    task: Task, world: factor_rates.World, side: int, times: float, least: bool
+) -> list[str]:
+    """The kind of the log's rewards and each of ``LENGTHS`` at which it still lacks something."""
+    if max(LENGTHS) * times > MOST:
+        return []
+    data = longer(task, world, 1)
+    kind = KINDS[0] if est._alike(data) else KINDS[1 if least else 2]
+    found = [x for x in LENGTHS if lacks(longer(task, world, max(x * times, 1)), side)]
+    return [kind, *(f"{kind} {x}" for x in found)]
 
 
 def main() -> None:
@@ -127,9 +152,11 @@ def main() -> None:
         for r in range(LOGS[users])
     ]
     totals: dict[tuple[int, int], Counter[str]] = {}
+    short: Counter[str] = Counter()
     with ProcessPoolExecutor(WORKERS) as pool:
-        for task, mark in pool.map(run, tasks, chunksize=4):
+        for task, mark, still in pool.map(run, tasks, chunksize=4):
             totals.setdefault(task[:2], Counter())[mark] += 1
+            short.update(still)
     print('"about": true within a factor of two / the log needs more than twice / less than half')
     print('"at least": true / the log needs less; no number: the reason says more than 100 times')
     every: Counter[str] = Counter()
@@ -150,6 +177,13 @@ def main() -> None:
         checks.append(met)
         print(f"all, {name} {_counts(every, marks)} | {said}")
     print(f"D118's check: {sum(checks)} of {len(checks)} met")
+    lengths = ", ".join(f"{x:g}" for x in LENGTHS)
+    print(f"D122, logs that still lack something at {lengths} times the length the counts ask for")
+    for name in KINDS:
+        logs = short[name]
+        counts = " / ".join(f"{short[f'{name} {x}']}" for x in LENGTHS)
+        shares = " / ".join(f"{short[f'{name} {x}'] / logs:.0%}" for x in LENGTHS)
+        print(f"{name}, {logs} logs | {counts} | {shares}")
 
 
 def asked(count: Counter[str], marks: tuple[str, ...], share: float) -> tuple[str, bool]:
@@ -159,6 +193,12 @@ def asked(count: Counter[str], marks: tuple[str, ...], share: float) -> tuple[st
     return f"true >= {share * logs:.1f}: {'met' if met else 'NOT MET'}", met
 
 
+KINDS = (
+    "rewards of one size",
+    "of different sizes, too few by size",
+    "of different sizes, enough by size or not asked",
+)
+LENGTHS = (1, 0.9 * est.SPARE, est.SPARE, 2 * est.SPARE)
 ABOUT, LEAST = ("right", "needs more", "needs less"), ("least", "not least")
 
 

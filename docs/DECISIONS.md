@@ -1424,6 +1424,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Added 2026-12-23: a file whose `reward` is already less a cost that also stands in `cost` has it taken off twice, and 0.4.0 ignored that column. The output now gives the mean cost taken off a push in `cost_per_push`
 - Amended 2026-12-23, before the run named here: the result above was read with D117's rule in the package, which D121 took out. The same logs are judged once more without it, by the same criterion, and if a comparison fails the column is not released
 - Result without D117's rule, 2026-12-23, at commit 65b7f9b: all 20 comparisons are met, so the column is released in 0.5.0. In (i) the verdict was wrong in 19 of 24,000 logs with the cost in `cost` and right in 183, and without costs in 35 and 132. In (ii) the column `cost` of the table above becomes 69, 179, 87, 183, 263 and 184, and the one without costs 70, 179, 75, 167, 188 and 149. With costs of up to 1%, 5,000 users and a softmax sender the column gives 119 right verdicts, and the cost in the reward 182
+- Amended 2026-12-23: a `note` says when `reward` was most likely already less the `cost`, and one more cell has a longer tail (D122)
 
 ## D117 The rule on large rewards once more, for the policy that loses money
 - Date: 2026-12-23, registered before the rule is in the package and before any run of the check
@@ -1478,6 +1479,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Amended 2026-12-23: `reason` says that `reward` holds costs only where most pushes have a reward below 0 and one such reward comes in at least 5% of them. Where rewards below 0 are most of the rewards and that is not so, as with refunds, it says "if"
 - Amended 2026-12-23, before the run named here: without D117's rule the number for large rewards is 20 over their count by size (METHODS 14.1). The same logs are judged once more by the same criterion
 - Result without D117's rule, 2026-12-23, at commit 65b7f9b: all 22 comparisons are met. "About" was true in 3,919 of 4,406 logs, 89%, and "at least" in 493 of 542, 91%
+- Amended 2026-12-23: `reason` names a number a quarter higher, and says "at least" wherever the rewards are not all of one size (D122). The counts and `lacks` are the same
 
 ## D119 A note on a mean weight below 1 that brings no warning
 - Date: 2026-12-23, registered before the note is in the package and before any run of the check
@@ -1497,6 +1499,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 
 - What stays silent: a target far from the sender, whose weights vary so much that 5% is within their error, and a log whose rarest action can explain the distance
 - Amended 2026-12-23, after the result: the note no longer points at the lowest propensity in the log, which misleads where the whole column is too low. It says how to tell the two causes apart, by the weights that each template adds up to (METHODS 14.1). When it comes does not change
+- Amended 2026-12-23: it also names `propensity` too high, which lowers the mean weight as a column too low does (D122). When it comes does not change
 
 ## D120 The rule of D117 where the new policy sells fewer and larger
 - Date: 2026-12-23, registered after the result of D117 and before any run of this check
@@ -1567,3 +1570,20 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - What failed. With 20,000 users the losing policy shows well over 12 purchases of its own, so the second number of D117 stops nothing, and the first takes the spread from a log in which the other policy's purchases, without the long tail, are the most
 - One of the 6 is not D117's doing: 0.4 purchases for one, a longer tail, a sigma of 1.2 and 20,000 users, 13.2%, where D114 has 13.1%
 - A candidate for the next version, since 0.4.0 has it and D114 keeps it: teams whose new policy sells fewer purchases and larger ones by a longer tail and earns the same. With 0.4 purchases for one the verdict names a worse policy in 18.6% of the logs with a sigma of 0.8 and 2,000 users, 8.5% with 0.8 and 20,000 and 13.1% with 1.2 and 20,000, and with 0.7 in 9.4% with 0.8 and 2,000. The amounts of the log as a whole vary little there, so $q$ and $A$ do not show that those of one policy have a long tail. USAGE gives these rates. This version adds no rule for them
+
+## D122 The last texts of 0.5.0
+- Date: 2026-12-23, after the results of D116, D118 and D119. Nothing here was registered, and every number below is post hoc
+- Why: a second trial of 0.5.0 found no verdict that the version had made worse, and texts beside the verdicts that led astray. With `propensity` 5% too high the note of D119 pointed at `target_prob`, which was right. A cost that stood in `reward` and in `cost` was met with the advice to put it into `cost`. Of 62 logs made as long as `reason` said, 32 still fell just short, and for amounts the number was more than twice too low in 30 of 67
+- The change, in `reason` and `note` alone. The note on a mean weight names both columns, `target_prob` or `current_prob` too low and `propensity` too high, and where to check each. The number of `reason` is a quarter higher, and wherever the rewards are not all of one size it says "at least" and "often far more", as D118 did for large rewards alone. Above 100 it says "more than 100" there too. With a column `cost` and a most common reward below 0 a `note` says that the cost is most likely taken off twice, and `reason` no longer asks for the column
+- Why the checks stand: D118 and D119 judged the counts, the number they give and when a note comes. None of these changed. `longer_rates.py` now takes D118's number from `lacks`, and its lines for D118 repeat to the last digit. On 1,315 simulated logs, those of `direction_rates.py` and logs with `target_prob` too low, `propensity` too high, missing pushes or a cost taken off twice, everything but `reason` and `note` equals the output of commit 15326ec
+- The new number on D118's logs. Logs that still lack something at the length that the counts ask for, at nine tenths of the length that `reason` gives, at that length and at twice that length:
+
+| Rewards | Logs | 1 | 1.125 | 1.25 | 2.5 |
+|---|---|---|---|---|---|
+| rewards of one size | 1,977 | 812 (41%) | 523 (26%) | 364 (18%) | 74 (4%) |
+| of different sizes, too few by size | 417 | 361 (87%) | 347 (83%) | 336 (81%) | 286 (69%) |
+| of different sizes, enough by size or not asked | 2,181 | 888 (41%) | 545 (25%) | 379 (17%) | 63 (3%) |
+
+- What "at least" is worth there. D118 calls it true when a log nine tenths as long still lacks something, and asked for 80%. Where the rewards by size fall short it still is, in 83%. For other rewards of different sizes it is true in 25%, and they behave as rewards of one size do. The 67 logs of the trial, of teams whose new policy earns 10% less, are not among these, and the text keeps to the side of too long a log
+- Enough of each count is no promise of a direction, and USAGE says so
+- One more cell for D116, `python ope/tests/direction_rates.py 12`: a cost for each template, 30% differ, -10%, with a sigma of 1.6 in place of 1.2, chosen before the run. The largest 1% of the purchases then bring 23% of the revenue in place of 13%. With 20,000 users the column `cost` finds the loss in 74 of 200 logs, 0.4.0 with the cost in `reward` in none and the plain comparison in 149, and with 2,000 users in none, none and 270 of 1,000. With 1.2 the column found 183 of 200. The tail decides, and the release notes give both numbers

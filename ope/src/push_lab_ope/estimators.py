@@ -32,6 +32,9 @@ FEW_EFFECTIVE = 50
 # D112). Rewards that count as fewer equal ones than this give none against the policy that fewer
 # rounds show (D114)
 FEW_REWARDED = 20
+# How much longer than the counts ask for ``reason`` says that a log has to be: at the length they
+# ask for 41% of the logs still fall just short, and at this one 18% (D122)
+SPARE = 1.25
 # A mean weight further than this many standard errors and further than ``ROUNDING`` from 1, on the
 # log or in a segment of ``FEW_CLUSTERS`` or more, carries a warning (D105)
 ERRORS = 5
@@ -347,14 +350,14 @@ class Clusters:
                 "reward: expected distances from the most common reward that add up to a finite "
                 "number, times the weights too"
             )
-        target = replace(policy(0), lowest=lowest, segments=segments, known=known, paid=paid)
+        target = replace(
+            policy(0), lowest=lowest, segments=segments, known=known, usual=usual, paid=paid
+        )
         if totals.shape[1] == 5:
             return target
         differ = int((totals[:, 10] > 0).sum())
         cost = totals[:, 11] if totals.shape[1] > 11 else None
-        return replace(
-            target, current=policy(1), differ=differ, apart=weights[2:], usual=usual, cost=cost
-        )
+        return replace(target, current=policy(1), differ=differ, apart=weights[2:], cost=cost)
 
 
 def from_sums(totals: FloatArray) -> FloatArray:
@@ -429,15 +432,23 @@ def _equal_rewards(data: Clusters, current: Clusters) -> float:
     are those that a log is most likely still to lack, so the number is lowered once more by the
     share of the log's rewards that count."""
     assert data.apart is not None
+    if _alike(data):
+        return math.inf
     sizes, other, away = data.apart[3:6]
     share = _effective_size(*away) / float(other[0])
-    if share > 1 - 1e-9:
-        return math.inf
     unit = float(scale(sizes[2]))
     difference = _reward_apart(data, current)
     # At least what the rounds of a cluster give together, since they can depend on each other
     squares = max(float(sizes[1]), float(((difference / unit) ** 2).sum()))
     return float(sizes[0] / unit) ** 2 / squares * share
+
+
+def _alike(data: Clusters) -> bool:
+    """Whether the rewards other than the most common one all lie equally far from it, as 1 from 0,
+    or there are none."""
+    assert data.apart is not None
+    other, away = data.apart[4:6]
+    return _effective_size(*away) >= (1 - 1e-9) * float(other[0])
 
 
 def _reward_apart(data: Clusters, current: Clusters) -> FloatArray:
@@ -478,8 +489,9 @@ def _lacks(
         return None
     lacks = {name: {"count": x, "needed": needed} for name, (x, needed, _) in found.items()}
     leans = {1: "target_better", -1: "target_worse", 0: "neither side"}[side]
-    # Rewards below 0 that are most of the rewards hide the others, as costs taken off them do
-    hidden = large and bool(lost[0] > count[0] / 2)
+    # Rewards below 0 that are most of the rewards hide the others, as costs taken off them do. With
+    # a column ``cost`` the note on it says what to do
+    hidden = large and not data.paid and bool(lost[0] > count[0] / 2)
     rounds = float(data.sums[:, 0].sum())
     if hidden and data.usual < 0 and rounds - count[0] >= rounds / 20:
         return (
@@ -497,30 +509,30 @@ def _lacks(
     }[worst].format(f"{min(x, needed - 1):.0f}", needed)
     return (
         f"too little log for a verdict; it leans to {leans}. "
-        f"{_step(times, size < FEW_EFFECTIVE, large)}. Now {now}"
+        f"{_step(times, size < FEW_EFFECTIVE, _alike(data))}. Now {now}"
         f"{_least_shown(data) if worst == 'pushes' else ''}"
         + ". If reward holds the cost of the pushes, take it out and put it into cost"
         * hidden
     ), lacks
 
 
-def _step(times: float, pushes: bool, large: bool) -> str:
+def _step(times: float, pushes: bool, alike: bool) -> str:
     """What to do about a log that lacks something for a direction and would have to be ``times`` as
-    long, with too few ``pushes`` or not. The number is no finer than a few rewards tell, and with
-    ``large`` rewards only the least: their count by size grows slowly, and often the difference
-    shrinks as the log grows (D118)."""
-    said = (
-        f"{max(times, 1.1):.1f}" if times < 3 else f"{round(times, -1 if times >= 20 else 0):.0f}"
-    )
-    if large:
-        return f"It takes at least {said} times as much log, and often far more"
-    said = f"about {said}" if times <= 100 else "more than 100"
+    long, ``SPARE`` left out, with too few ``pushes`` or not. The number is no finer than a few
+    rewards tell. With rewards that are not ``alike`` it is only the least: their count by size
+    grows slowly, and often the difference shrinks as the log grows (D118, D122)."""
+    times *= SPARE
+    said = f"{times:.1f}" if times < 3 else f"{round(times, -1 if times >= 20 else 0):.0f}"
+    said = "more than 100" if times > 100 else f"{'about' if alike else 'at least'} {said}"
+    more = "" if alike else ", and often far more"
     if pushes:
         return (
             f"Send the templates in which the policies differ more often, or log {said} times as "
-            "much"
+            f"much{more}"
         )
-    return f"{said[0].upper()}{said[1:]} times as much log would hold enough"
+    if alike:
+        return f"{said[0].upper()}{said[1:]} times as much log would hold enough"
+    return f"It takes {said} times as much log{more}"
 
 
 def _least_shown(data: Clusters) -> str:
@@ -659,7 +671,8 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     that fewer rounds show where a few large rewards can turn it. A ``reason`` beside "cannot_tell"
     says to which side it leans, what to do and why, and ``lacks`` gives each count that falls short
     with the number needed. A ``note`` names a mean weight
-    below 1 that brings no warning and that chance does not explain; no verdict reads it.
+    below 1 that brings no warning and that chance does not explain, and a cost that ``reward`` most
+    likely holds already; no verdict reads it.
     ``inconclusive``, which also compares DM for the target, does not decide it. With ``segment`` in
     ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
     Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
@@ -852,6 +865,11 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             )
         elif policy == "current" or data.known is None:
             notes += _left_out(data, policy)
+    if data.paid and data.usual < 0:
+        notes.append(
+            f"the most common reward is {data.usual:g}, so reward was most likely already less the "
+            "cost, which is now taken off twice: add the cost back to reward"
+        )
     if undefined:
         which = "" if current is None else " of the target or the current policy"
         warnings.append(
@@ -899,12 +917,13 @@ def _left_out(data: Clusters, policy: str) -> list[str]:
     return [
         f"the mean weight of the {policy} policy is {_listed([said for _, said in off])}, and "
         "chance does not explain what it lacks to 1. Either a template that this policy sends is "
-        f"hardly ever in the log, or {policy}_prob is too low. To tell, add up {policy}_prob / "
-        "propensity over the pushes of each template, divide by the number of all pushes, and put "
-        "it beside the share of pushes that the policy gives the template, shares that add up to "
-        "1. If one template falls far short, the log lacks it; if all fall short by the same "
-        "factor, about "
-        f"{1 - off[0][0]:.2g}, {policy}_prob is too low"
+        f"hardly ever in the log, or {policy}_prob is too low or propensity too high. To tell, add "
+        f"up {policy}_prob / propensity over the pushes of each template, divide by the number of "
+        "all pushes, and put it beside the share of pushes that the policy gives the template, "
+        "shares that add up to 1. If one template falls far short, the log lacks it; if all fall "
+        f"short by the same factor, about {1 - off[0][0]:.2g}, check {policy}_prob against the "
+        "rule of that policy and propensity against what the sender recorded, since this sum "
+        "cannot tell which of the two is off"
     ]
 
 
