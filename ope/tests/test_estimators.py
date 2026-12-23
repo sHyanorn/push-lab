@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import product
 from typing import Any
 
 import numpy as np
@@ -559,20 +560,20 @@ def _two_policies(users: int, gain: float) -> est.Logged:
     )
 
 
-def test_the_verdict_reads_the_differences_of_ips_and_dr() -> None:
+def test_the_verdict_reads_the_differences_of_ips_snips_and_dr() -> None:
     for gain, verdict in ((0.1, "target_better"), (-0.1, "target_worse"), (0.0, "cannot_tell")):
         logged = _two_policies(500, gain)
         out: Any = est.evaluate(logged)
         assert out["verdict"] == verdict, gain
         assert out["inconclusive"] is False and "warning" not in out
-        differences = [out["estimates"][name]["difference"] for name in ("IPS", "DR")]
+        differences = [out["estimates"][name]["difference"] for name in ("IPS", "SNIPS", "DR")]
         if verdict == "target_better":
             assert all(d["ci_low"] > 0 for d in differences)
         elif verdict == "target_worse":
             assert all(d["ci_high"] < 0 for d in differences)
         else:
             assert all(d["ci_low"] < 0 < d["ci_high"] for d in differences)
-        # Without the outcome model it reads IPS alone
+        # Without the outcome model it reads IPS and SNIPS
         without = replace(logged, q_logged=None, q_target=None, q_current=None)
         assert est.evaluate(without)["verdict"] == verdict
     # Without a current policy there is no verdict
@@ -593,30 +594,63 @@ def test_summarize_refuses_resamples_without_the_mean_weight() -> None:
         est.summarize(logged, boot, est.bootstrap(current, 200, 0)[:, :-1])
 
 
-def _verdict(ips: est.FloatArray, dr: est.FloatArray) -> object:
-    """The verdict of resamples in which every estimate of the target and its mean weight are 0.5,
-    the differences of IPS and DR are ``ips`` and ``dr`` and the current policy's SNIPS is spread
-    wide enough to agree with both, on logs that carry no warning."""
-    boot = np.full((len(ips), len(est.ESTIMATORS) + 1), 0.5)
+def _verdict(ips: est.FloatArray, snips: est.FloatArray, dr: est.FloatArray) -> tuple[object, str]:
+    """The verdict and the warning of resamples in which every estimate of the target is spread
+    evenly over 0.3 to 0.7 and the current policy's lie lower by the differences ``ips``, ``snips``
+    and ``dr``, small beside that, on logs that carry no warning."""
+    boot = np.repeat(np.linspace(0.3, 0.7, len(ips))[:, None], len(est.ESTIMATORS) + 1, axis=1)
     current = boot.copy()
-    current[:, est.ESTIMATORS.index("IPS")] -= ips
-    current[:, est.ESTIMATORS.index("DR")] -= dr
-    current[:, est.ESTIMATORS.index("SNIPS")] = np.linspace(0.3, 0.7, len(ips))
+    for name, difference in (("IPS", ips), ("SNIPS", snips), ("DR", dr)):
+        current[:, est.ESTIMATORS.index(name)] -= difference
     out: Any = est.summarize(_two_policies(500, 0.0), boot, current)
-    assert out["inconclusive"] is False and "warning" not in out
-    return out["verdict"]
+    assert out["inconclusive"] is False
+    return out["verdict"], out.get("warning", "")
 
 
 def test_the_verdict_needs_every_difference_read_on_one_side_of_0() -> None:
     above, across = np.linspace(0.01, 0.15, 200), np.linspace(-0.05, 0.05, 200)
-    assert (_verdict(above, above), _verdict(-above, -above)) == ("target_better", "target_worse")
-    # IPS on one side and DR across 0, or the reverse, leave the question open
-    for ips, dr in ((above, across), (across, above), (-above, across), (across, -above)):
-        assert _verdict(ips, dr) == "cannot_tell"
+    assert _verdict(above, above, above) == ("target_better", "")
+    assert _verdict(-above, -above, -above) == ("target_worse", "")
     # An interval that reaches 0 does not lie above or below it: 20 of 200 differences are 0
     touching = np.where(np.arange(200) < 20, 0.0, 0.1)
-    assert _verdict(touching, above) == "cannot_tell"
-    assert _verdict(-touching, -above) == "cannot_tell"
+    # One of IPS, SNIPS and DR across 0 leaves the question open, as do two or all
+    for sign in (1, -1):
+        for open_ in (across, touching * sign):
+            for which in product((True, False), repeat=3):
+                read = [open_ if x else sign * above for x in which]
+                expected = {1: "target_better", -1: "target_worse"}[sign]
+                assert _verdict(*read)[0] == ("cannot_tell" if any(which) else expected)
+
+
+def test_differences_on_opposite_sides_of_0_carry_a_warning() -> None:
+    above, across = np.linspace(0.01, 0.15, 200), np.linspace(-0.05, 0.05, 200)
+    for read, sides in (
+        ((above, -above, across), "IPS above and SNIPS below"),
+        ((-above, above, above), "SNIPS and DR above and IPS below"),
+        ((above, across, -above), "IPS above and DR below"),
+    ):
+        verdict, warning = _verdict(*read)
+        assert verdict == "unreadable" and warning == _opposite(sides)
+
+
+def _opposite(sides: str) -> str:
+    return (
+        f"the difference intervals lie on opposite sides of 0, {sides}, which points to wrong "
+        "probabilities: check propensity, target_prob and current_prob"
+    )
+
+
+def test_a_factor_on_the_targets_weights_does_not_turn_the_verdict() -> None:
+    # Action 1 is opened a tenth more often than action 0, and the target's column is written a
+    # fifth too low: IPS alone says that the target is worse
+    logged = _two_policies(8_000, 0.02)
+    without = replace(logged, q_logged=None, q_target=None, q_current=None)
+    assert est.evaluate(without)["verdict"] == "target_better"
+    out: Any = est.evaluate(replace(without, weight=0.8 * logged.weight))
+    assert out["estimates"]["IPS"]["difference"]["ci_high"] < 0
+    assert out["estimates"]["SNIPS"]["difference"]["ci_low"] > 0
+    assert out["verdict"] == "unreadable"
+    assert out["warning"].split("; ")[0] == _opposite("SNIPS above and IPS below")
 
 
 def test_the_verdict_is_unreadable_with_a_warning() -> None:
@@ -676,27 +710,29 @@ def _away(policy: str, groups: str) -> str:
 
 def test_estimators_that_disagree_for_either_policy_carry_a_warning() -> None:
     target, current = ("target", "target_prob"), ("current", "current_prob")
-    for off, policies in (
-        ((True, False), [target]),
-        ((False, True), [current]),
-        ((True, True), [target, current]),
+    # A current policy's weight of 3 in every round also puts IPS on the other side of 0
+    for off, policies, above in (
+        ((True, False), [target], ""),
+        ((False, True), [current], "SNIPS and DR"),
+        ((True, True), [target, current], ""),
     ):
         logged = _off(*off)
         out: Any = est.evaluate(logged)
         # Two policies with the same weight in every round carry the warning for that too
         same = "0 clusters with different weights: difference intervals over fewer than 50 such "
         prefix = same + "clusters can be too narrow; " if all(off) else ""
+        opposite = f"{_opposite(f'{above} above and IPS below')}; " if above else ""
         found = "; ".join(_disagree(*p, "IPS, SNIPS and DR") for p in policies)
         # A mean weight of 3 lies away from 1 too
         three = "3 on the whole log (2,500 pushes, 500 users)"
         away = "".join("; " + _away(policy, three) for policy, _ in policies)
-        assert out["warning"] == prefix + found + away
+        assert out["warning"] == prefix + opposite + found + away
         assert out["verdict"] == "unreadable"
         # Without an outcome model IPS and SNIPS alone are compared
         without = replace(logged, q_logged=None, q_target=None, q_current=None)
         out = est.evaluate(without)
         found = "; ".join(_disagree(*p, "IPS and SNIPS") for p in policies)
-        assert out["warning"] == prefix + found + away
+        assert out["warning"] == prefix + opposite.replace(" and DR", "") + found + away
         assert out["verdict"] == "unreadable"
     # The target alone gets the same warning, and no verdict
     alone = replace(_off(True, False), current_weight=None, q_current=None)
@@ -733,7 +769,8 @@ def test_ips_and_dr_are_compared_when_snips_has_no_interval() -> None:
     draws[0, est.ESTIMATORS.index("SNIPS")] = np.nan
     out: Any = est.summarize(logged, boot, draws)
     assert out["estimates"]["SNIPS"]["ci_low"] is None
-    first, away, last = out["warning"].split("; ")
+    opposite, first, away, last = out["warning"].split("; ")
+    assert opposite == _opposite("DR above and IPS below")
     assert first == _disagree("current", "current_prob", "IPS and DR")
     assert away == _away("current", "3 on the whole log (2,500 pushes, 500 users)")
     assert last.startswith("SNIPS has no value in 1 of 200 resamples")

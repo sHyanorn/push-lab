@@ -431,13 +431,14 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     resamples, and the output gives that policy's effective sample size, largest weight and mean
     weight and a ``verdict``: "unreadable" when the output carries a warning, as it does when the
     intervals of IPS, SNIPS and DR do not all overlap for either policy or its mean weight lies away
-    from 1 on the log or in a segment, else "target_better" when the difference intervals of IPS
-    and, with an outcome model, DR all lie above 0, "target_worse" when they all lie below 0, and
-    "cannot_tell" otherwise. ``inconclusive``, which also compares DM for the target, does not
-    decide it. With ``segment`` in ``logged`` the output gives the rounds, the clusters and the
-    mean weights of each segment. Beside each mean weight stands ``warns_beyond``, the distance from
-    1 beyond which it warns, None with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even
-    an action that was never logged warns. With ``propensity_target`` a round in which the logging
+    from 1 on the log or in a segment, else "target_better" when the difference intervals of IPS,
+    SNIPS and, with an outcome model, DR all lie above 0, "target_worse" when they all lie below 0,
+    and "cannot_tell" otherwise; two of them on opposite sides of 0 carry a warning.
+    ``inconclusive``, which also compares DM for the target, does not decide it. With ``segment`` in
+    ``logged`` the output gives the rounds, the clusters and the mean weights of each segment.
+    Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
+    with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even an action that was never logged
+    warns. With ``propensity_target`` a round in which the logging
     policy could not pick the target's action adds a warning too, and so do too few clusters that
     logged it. ``samples`` below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
@@ -510,8 +511,11 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         "max_weight": float(data.max_weight),
         "mean_weight": _mean_weight(data, data.lowest, means[0]),
     }
-    # The estimators that weight the rounds, as the warnings name them
+    # The estimators that weight the rounds, as the warnings name them. DM is left out: its interval
+    # holds the outcome model fixed, so it narrows beside the truth as the logs grow (METHODS 14.1,
+    # D103)
     weighted = _listed([name for name in names if name != "DM"])
+    weigh = [i for i, name in enumerate(names) if name != "DM" and shown[i]]
     warnings: list[str] = []
     verdict = None
     if clusters < FEW_CLUSTERS:
@@ -548,23 +552,29 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
                 "value": est[name] - values[name],
                 **_interval(lo, hi, keep),
             }
-        # The primary estimators (METHODS 14.4): IPS and, with the outcome model, DR
-        read = [names.index(name) for name in ("IPS", "DR") if name in names]
-        if (d_low[read] > 0).all():
+        # A factor on a policy's weights moves IPS by a share of that policy's whole value and SNIPS
+        # not at all, so the verdict needs both (METHODS 14.1, D109)
+        above, below = (
+            [names[i] for i in weigh if beyond[i]] for beyond in (d_low > 0, d_high < 0)
+        )
+        verdict = "cannot_tell"
+        if len(above) == len(weigh):
             verdict = "target_better"
-        elif (d_high[read] < 0).all():
+        elif len(below) == len(weigh):
             verdict = "target_worse"
-        else:
-            verdict = "cannot_tell"
+        elif above and below:
+            warnings.append(
+                f"the difference intervals lie on opposite sides of 0, {_listed(above)} above and "
+                f"{_listed(below)} below, which points to wrong probabilities: check propensity, "
+                "target_prob and current_prob"
+            )
     segments = _segments(data)
     if segments:
         out["segments"] = segments
     told, already = _known_warnings(data)
     warnings += told
     # Intervals of the estimators that weight the rounds that do not all overlap, for either policy,
-    # point to its weights. DM is left out: its interval holds the outcome model fixed, so it
-    # narrows beside the truth as the logs grow (METHODS 14.1, D103)
-    weigh = [i for i, name in enumerate(names) if name != "DM" and shown[i]]
+    # point to its weights (D103)
     for policy, sums, resamples in (("target", data, boot), ("current", data.current, current)):
         if sums is None or resamples is None:
             continue
