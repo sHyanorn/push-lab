@@ -60,9 +60,9 @@ class Logged:
     probability with which the logging policy would have picked that action in the round, whatever
     it logged; the error of the target's mean weight then uses it in place of the lowest value.
     Every array given has one dimension and the length of ``reward``, every one but ``cluster`` and
-    ``segment`` holds finite numbers, the weights are 0 or more, the propensities in (0, 1] and
-    ``propensity_target`` in [0, 1] and one over ``weight`` where that is above 0; otherwise the
-    constructor stops with an error that names the field.
+    ``segment`` holds finite numbers, kept as float64, the weights are 0 or more, the propensities
+    in (0, 1] and ``propensity_target`` in [0, 1] and one over ``weight`` where that is above 0;
+    otherwise the constructor stops with an error that names the field.
     Arrays are read by position, so a pandas Series is read in its order whatever its index; a list
     stops it with a TypeError."""
 
@@ -93,6 +93,11 @@ class Logged:
             if not hasattr(values, "__array__"):
                 raise TypeError(f"{name}: expected a NumPy array, found {type(values).__name__}")
             values = np.asarray(values)
+            if name not in ("cluster", "segment"):
+                if values.dtype.kind not in "biuf":
+                    raise TypeError(f"{name}: expected numbers, found the type {values.dtype}")
+                # Integers and booleans hold no NaN, and float32 adds up with 7 digits
+                values = values.astype(np.float64, copy=False)
             object.__setattr__(self, name, values)
             if np.ndim(values) != 1:
                 raise ValueError(f"{name}: expected one dimension, found {np.ndim(values)}")

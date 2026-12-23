@@ -220,6 +220,43 @@ def test_logged_refuses_a_list() -> None:
         est.Logged(np.ones(4), weight, None, None, np.arange(4))  # type: ignore[arg-type]
 
 
+MODEL = ("q_logged", "q_target", "q_current")
+NUMBERS = ("reward", "weight", *MODEL, "current_weight", "propensity", "propensity_target")
+
+
+@pytest.mark.parametrize("kind", [np.int64, np.int8, np.bool_, np.float32])
+@pytest.mark.parametrize("model", [True, False])
+def test_every_field_of_numbers_takes_integers_booleans_and_float32(kind: Any, model: bool) -> None:
+    # Without an outcome model an integer reward gave a DM of -9.2e18 and a DR of -1.8e19, and a
+    # boolean one 1.0 and 2.0, since an array of its type holds no NaN
+    rng = np.random.default_rng(0)
+    numbers: dict[str, Any] = {name: rng.integers(0, 2, 200) for name in NUMBERS}
+    numbers["propensity"] = numbers["propensity_target"] = np.ones(200)
+    if kind is np.float32:
+        # Thirds, which float32 holds with 7 digits
+        numbers = {name: x / 3 for name, x in numbers.items()}
+        numbers["weight"] = numbers["weight"] * 9
+    if not model:
+        numbers |= dict.fromkeys(MODEL)
+    given = {name: x for name, x in numbers.items() if x is not None}
+    assert len(given) == (8 if model else 5)
+    for name, x in given.items():
+        typed = x.astype(kind)
+        found, expected = (
+            est.Logged(**numbers | {name: values}, cluster=np.arange(200) // 2)
+            for values in (typed, typed.astype(np.float64))
+        )
+        assert est.evaluate(found, samples=100) == est.evaluate(expected, samples=100), name
+        assert set(est.point(found)) == set(est.ESTIMATORS if model else ("IPS", "SNIPS")), name
+
+
+def test_logged_refuses_an_array_without_numbers() -> None:
+    # It stopped with "ufunc 'isfinite' not supported for the input types", which named no field
+    for values in (np.array(["1", "0"]), np.array([1, None])):
+        with pytest.raises(TypeError, match=r"^reward: expected numbers, found the type (<U1|obj)"):
+            est.Logged(values, np.ones(2), None, None, np.arange(2))
+
+
 def test_evaluate_needs_100_resamples() -> None:
     # The command refused --samples 99, while evaluate gave intervals from any number
     logged, _ = _world(100, 0, exact_q=False)
