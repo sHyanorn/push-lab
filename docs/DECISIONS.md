@@ -1360,6 +1360,7 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 | random with 0.1 | 20,000 | 400 | 7 / 27, 7 / 27 | 13 / 41, 8 / 33 | 23 / 41, 0 / 1 | 36 / 46, 0 / 1 | 44 / 63, 0 / 0 | 14 / 38, 1 / 16 |
 
 - Not read: with the sender that picks at random, a sigma of 0.8 and 5,000 users 53 of 56 right verdicts stay. In the cells of D112's (ii) with amounts the rule takes the wrong / right verdicts from 21 / 88 to 12 / 72 with 1,000 users and from 20 / 140 to 19 / 138 with 5,000 and a softmax sender, and from 10 / 29 to 8 / 28 with 5,000 and the other one. Every other count of D111 and D112 repeats, the rule changes none of them
+- The logs of D109 and D110 again with this rule in the package, 2026-12-23: their rewards are 0 and 1, and every line of `ope/tests/factor_rates.txt` repeats
 
 ## D115 The rule of D114 on rewards less the cost of a push
 - Date: 2026-12-23, registered before any run of the check, while that of D114 runs and before its result
