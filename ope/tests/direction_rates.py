@@ -1,9 +1,9 @@
-"""The runs of D111, D112, D114 and D115: how often the verdict names the wrong policy where the log
-hardly shows one of the two, or holds a handful of rewards or a few large ones, how many right
-verdicts the three rules cost where it shows both, and whether the checks are met.
+"""The runs of D111, D112 and D114 to D117: how often the verdict names the wrong policy where the
+log hardly shows one of the two, or holds a handful of rewards or a few large ones, how many right
+verdicts the rules cost where it shows both, and whether the checks are met.
 
 ``python ope/tests/direction_rates.py`` prints a line for each cell, committed as
-``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 50
+``direction_rates.txt``, and with numbers of parts behind it, those parts alone. It takes about 70
 minutes on 4 cores. Every probability is right, a world
 and a pair of policies are drawn for each log, and a user has 5 pushes on average. The parts:
 
@@ -18,12 +18,16 @@ and a pair of policies are drawn for each log, and a user has 5 pushes on averag
 4. a few large rewards: the worlds of part 3 with amounts in 0.5% to 3% of the pushes, whose sizes
    have the tails in ``TAILS``
 5. rewards less the cost of a push, ``COSTS``: the worlds of part 3 with amounts in 0.1% to 0.5% of
-   the pushes
+   the pushes. The same logs also with the cost in ``cost`` and without any cost
 6. one policy hardly shown in two segments and well in the others (``partly``)
+7. ordinary teams, ``TEAMS``: one world, four segments, 10 pushes a user and a purchase in 5% of the
+   pushes. Costs are taken off the reward, stand in ``cost`` or are left out, as in part 5, and
+   "plain" is the 95% interval of the mean over users of the difference of their IPS sums
+8. ordinary teams whose target sells fewer and larger or more and smaller, ``SHAPES``
 
 Each log is judged with its contexts as ``segment``, without an outcome model, on one draw of the
-resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, and by
-that with D114 too, which is the package's.
+resamples, by the rule before D111, by that with D111 alone, with D112 alone and with both, by that
+with D114 too, and by that with D117, which is the package's.
 """
 
 import os
@@ -60,6 +64,30 @@ TAILS = {"0.8": 0.8, "1.2": 1.2, "1.6": 1.6, "2": 2.0, "2.5": 2.5, "Pareto": 1.5
 # to all of it, and the amounts are lognormal with a sigma of ``SPREAD``
 COSTS = {"0.1%": 0.001, "1%": 0.01}
 SPREAD = 0.7
+# The logs of part 7: the kind of cost, the share of the users for whom the policies differ, the
+# true difference as a share of the current policy's value less costs, and the sigma of the amounts
+TEAMS = (
+    ("no", 0.3, 0.2, 1.2),
+    ("no", 0.3, -0.1, 1.2),
+    ("no", 1.0, -0.2, 1.2),
+    ("one", 0.3, -0.1, 1.2),
+    ("each", 0.3, -0.1, 1.2),
+    ("each", 1.0, -0.2, 1.2),
+    ("no", 0.3, 0.0, 1.2),
+    ("no", 1.0, 0.0, 1.2),
+    ("no", 0.3, -0.1, 1.6),
+    ("no", 0.3, 0.0, 1.6),
+)
+# What a push of each template costs, as a share of the mean revenue of a push: nothing, the same
+# for all or another amount for each
+PRICES = {"no": (0.0, 0.0, 0.0), "one": (0.1, 0.1, 0.1), "each": (0.05, 0.1, 0.15)}
+# The segments of parts 7 and 8 and how often a push sells there
+SHARE, SELLS = np.array([0.4, 0.3, 0.2, 0.1]), 0.05 * np.array([0.7, 1.0, 1.4, 1.4])
+# Part 8: how many purchases the target's template brings for one of the current policy's, and
+# whether all its amounts are larger or only its large ones, by a longer tail. The true difference
+# and the sigma of the amounts as in part 7
+SHAPES = ((0.7, "all"), (0.7, "tail"), (0.4, "all"), (0.4, "tail"), (1.4, "all"))
+SHAPED = tuple((*s, d, t) for s in SHAPES for d in (0.0, 0.1, -0.1) for t in (1.2, 1.6))
 # The users of a cell, the rounds of a user and the logs, by part
 SIZES = {
     1: ((100, 5, 2_000), (200, 5, 2_000), (500, 5, 2_000), (1_000, 5, 2_000), (2_000, 5, 2_000)),
@@ -68,8 +96,10 @@ SIZES = {
     4: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 2_000), (20_000, 5, 400)),
     5: ((200, 5, 2_000), (1_000, 5, 2_000), (5_000, 5, 2_000)),
     6: ((1_000, 5, 2_000), (3_000, 5, 2_000)),
+    7: ((2_000, 10, 1_000), (20_000, 10, 200)),
+    8: ((2_000, 10, 500),),
 }
-RULES = ("before", "D111", "D112", "both", "D114")
+RULES = ("before", "D111", "D112", "both", "D114", "D117")
 # The first number of every seed; another one tries the script
 SEED = 111
 
@@ -152,11 +182,63 @@ def amounts(rng: np.random.Generator, tail: str, size: int) -> est.FloatArray:
     return out.round(2)
 
 
-def drawn(task: Task) -> tuple[est.Logged, bool]:
+def team(effect: float, part: float, cost: est.FloatArray, buys: float | None) -> World:
+    """Four segments and three templates, of which the sender picks 0 in 60% of the pushes and the
+    others in 20% each. The current policy always sends 0, and the target 1 to the second segment
+    or, with a ``part`` of 1, to all. There 1 brings ``buys`` purchases for one of 0 or, with None,
+    as many as give the true difference ``effect`` with amounts that are alike. The rates are the
+    mean revenue in units of the mean amount."""
+    changed = np.arange(4) == 1 if part < 1 else np.ones(4, dtype=np.bool_)
+    now = float(SHARE @ SELLS) - cost[0]
+    gain = effect * now + float(SHARE @ changed) * (cost[1] - cost[0])
+    rate = np.tile(SELLS[:, None], (1, 3))
+    rate[changed, 1] *= 1 + gain / float((SHARE * SELLS) @ changed) if buys is None else buys
+    sender, own = np.tile([0.6, 0.2, 0.2], (4, 1)), np.eye(3)
+    target, current = own[changed.astype(np.int64)], own[np.zeros(4, dtype=np.int64)]
+    return World(SHARE, np.log(sender), sender, rate, target, current)
+
+
+def teams(rng: np.random.Generator, task: Task) -> tuple[est.Logged, est.FloatArray, bool | None]:
+    """The log of a task of parts 7 and 8 without its costs, the costs, and whether the target is
+    better, None where the policies are equal."""
+    part, kind, _, users, rounds, _ = task
+    if part == 7:
+        prices, share, effect, sigma = TEAMS[kind]
+        buys, shape = None, "all"
+    else:
+        buys, shape, effect, sigma = SHAPED[kind]
+        prices, share = "no", 0.3
+    cost = np.array(PRICES[prices]) * float(SHARE @ SELLS)
+    w = team(effect, share, cost, buys)
+    user, x, a, value = factor_rates.draw(rng, w, users, rounds, False)
+    center, deviation = np.full(len(a), 3.0), np.full(len(a), sigma)
+    if buys is not None:
+        # The mean amount of the target's template, for one of the others
+        ratio = (1 + effect * float(SHARE @ SELLS) / float(SHARE[1] * SELLS[1])) / buys
+        sold = (a == 1) & (x == 1)
+        if shape == "all":
+            center[sold] += np.log(ratio)
+        else:
+            deviation[sold] = np.sqrt(sigma**2 + 2 * np.log(ratio))
+    value = value * np.exp(center + deviation * rng.normal(size=len(a))).round(2)
+    weight, current, p = factor_rates.written(rng, w, x, a, "none", 0.0)
+    log = est.Logged(value, weight, None, None, user, current, segment=x, propensity=p)
+    paid: est.FloatArray = cost[a] * np.exp(3.0 + sigma**2 / 2)
+    return log, paid, None if effect == 0 else effect > 0
+
+
+def drawn(task: Task) -> dict[str, tuple[est.Logged, bool | None]]:
     """The log of a task and whether the target is better. A quarter of the logs of parts 2 to 6
-    keep one draw per user."""
+    keep one draw per user. Beside a log whose costs are taken off the reward stands the same with
+    them in ``cost``, "column", and the one without costs, "costless"."""
     part, kind, other, users, rounds, r = task
     rng, kept = np.random.default_rng([SEED, *task]), r % 4 == 3
+    if part >= 7:
+        log, cost, better = teams(rng, task)
+        if not cost.any():
+            return {"log": (log, better)}
+        # Without costs the target is the better or the worse one by its purchases alone
+        return with_costs(log, cost, better, better)
     if part == 1:
         (epsilon, reward), kept = HIDDEN[kind // 2], bool(other)
         w = hidden(rng, epsilon, kind % 2)
@@ -177,13 +259,26 @@ def drawn(task: Task) -> tuple[est.Logged, bool]:
     elif reward == "normal":
         value = value + rng.normal(size=len(a))
     weight, current, p = factor_rates.written(rng, w, x, a, "none", 0.0)
-    if part == 5:
-        amount = np.exp(3.0 + SPREAD**2 / 2)
-        cost = amount * list(COSTS.values())[kind] * rng.uniform(0.5, 1.0, w.rate.shape[1])
-        value = value * np.exp(rng.normal(3.0, SPREAD, len(a))).round(2) - cost[a]
-        # The value of a push, for the policy that is the better one
-        w = replace(w, rate=w.rate * amount - cost)
-    return est.Logged(value, weight, None, None, user, current, segment=x, propensity=p), w.better()
+    log = est.Logged(value, weight, None, None, user, current, segment=x, propensity=p)
+    if part != 5:
+        return {"log": (log, w.better())}
+    amount = np.exp(3.0 + SPREAD**2 / 2)
+    cost = amount * list(COSTS.values())[kind] * rng.uniform(0.5, 1.0, w.rate.shape[1])
+    log = replace(log, reward=value * np.exp(rng.normal(3.0, SPREAD, len(a))).round(2))
+    # The value of a push, for the policy that is the better one
+    net = replace(w, rate=w.rate * amount - cost).better()
+    return with_costs(log, cost[a], net, w.better())
+
+
+def with_costs(
+    log: est.Logged, cost: est.FloatArray, better: bool | None, costless: bool | None
+) -> dict[str, tuple[est.Logged, bool | None]]:
+    """The three forms of a log with costs, each with the policy that is better by its reward."""
+    return {
+        "log": (replace(log, reward=log.reward - cost), better),
+        "column": (replace(log, cost=cost), better),
+        "costless": (log, costless),
+    }
 
 
 def large_ones_missing(log: est.Logged, worse: bool) -> bool:
@@ -202,7 +297,37 @@ def large_ones_missing(log: est.Logged, worse: bool) -> bool:
     return bool(share < 1 - 1e-9 and np.abs(apart * away).sum() ** 2 / squares * share < 20)
 
 
-def judged(log: est.Logged, better: bool, seed: int) -> list[str]:
+def enough_shown(log: est.Logged, worse: bool) -> bool:
+    """D117's rule from the rounds, for a direction that D114's takes: the rewards of the policy
+    that it calls worse count by size as 12 equal ones, and the difference is 1.96 errors when those
+    of both policies vary as the log's do."""
+    assert log.current_weight is not None
+    apart, away = log.weight - log.current_weight, log.reward - log.usual()
+    loser, other = np.maximum(apart if worse else -apart, 0), away != 0
+    user = np.bincount(np.unique(log.cluster, return_inverse=True)[1], weights=apart * away)
+    together = max((user**2).sum() / ((apart * away) ** 2).sum(), 1)
+    square = (away[other] ** 2).mean() * (apart[other] ** 2).sum() * together
+    far = abs((apart * away).sum()) / np.sqrt(square)
+    return bool(far >= 1.96 and est.effective_size(loser * np.abs(away)) / together >= 12)
+
+
+def plain(log: est.Logged) -> str:
+    """The verdict of the plain comparison of part 7."""
+    assert log.current_weight is not None
+    apart = np.bincount(log.cluster, weights=(log.weight - log.current_weight) * log.reward)
+    far = apart.mean() / apart.std(ddof=1) * np.sqrt(len(apart))
+    return "target_better" if far > 1.96 else "target_worse" if far < -1.96 else "cannot_tell"
+
+
+def names(better: bool | None) -> dict[str, str]:
+    """What a direction is where the target is better or not, or with None neither."""
+    if better is None:
+        return dict.fromkeys(("target_better", "target_worse"), "wrong")
+    sides = ("target_better", "target_worse")[:: 1 if better else -1]
+    return dict(zip(sides, ("right", "wrong"), strict=True))
+
+
+def judged(log: est.Logged, better: bool | None, seed: int) -> list[str]:
     """What a log adds to the counts of its cell: the verdict of each of ``RULES``."""
     data = log.clusters()
     assert data.current is not None
@@ -214,18 +339,19 @@ def judged(log: est.Logged, better: bool, seed: int) -> list[str]:
     before = factor_rates._read(sides, warned or sides[0] * sides[1] < 0)
     found = []
     both = min(size / 50, rewarded / 20) < 1
-    right, wrong = ("target_better", "target_worse")[:: 1 if better else -1]
-    said = {right: "right", wrong: "wrong"}
-    large = before in said and large_ones_missing(log, before == "target_worse")
-    for few in (False, size < 50, rewarded < 20, both, both or large):
+    said, worse = names(better), before == "target_worse"
+    large = before in said and large_ones_missing(log, worse)
+    still = large and not enough_shown(log, worse)
+    for few in (False, size < 50, rewarded < 20, both, both or large, both or still):
         found.append("cannot_tell" if few and not warned else before)
-    if found[4] != out["verdict"] or found[4] not in (before, "cannot_tell"):
-        raise ValueError(f"the package says {out['verdict']} and not {found[4]}, before {before}")
+    if found[5] != out["verdict"] or found[5] not in (before, "cannot_tell"):
+        raise ValueError(f"the package says {out['verdict']} and not {found[5]}, before {before}")
     marks = [f"log {rule} {said.get(v, v)}" for rule, v in zip(RULES, found, strict=True)]
     # What D112 takes of what D111 leaves
     marks += ["further"] * (found[1] in said and found[3] not in said)
-    # What D114 takes of what both leave
-    return marks + ["large"] * (found[3] in said and found[4] not in said)
+    # What D114 takes of what both leave, and a direction against the target where it is no worse
+    marks += ["large"] * (found[3] in said and found[4] not in said)
+    return marks + [f"{r} worse" for r, v in zip(RULES, found, strict=True) if v == "target_worse"]
 
 
 def _warnings(out: Any) -> list[str]:
@@ -233,13 +359,23 @@ def _warnings(out: Any) -> list[str]:
 
 
 def run(task: Task) -> tuple[Task, list[str]]:
-    log, better = drawn(task)
+    logs = drawn(task)
     try:
-        return task, judged(log, better, task[-1])
+        marks = judged(*logs["log"], task[-1])
     except ValueError as e:
         if "never chooses a logged action" not in str(e):
             raise
         return task, ["stopped"]
+    for form in ("column", "costless"):
+        if form in logs:
+            log, better = logs[form]
+            verdict = str(est.evaluate(log, seed=task[-1])["verdict"])
+            marks.append(f"{form} {names(better).get(verdict, verdict)}")
+    if task[0] >= 7:
+        log, better = logs["log"]
+        verdict = plain(log)
+        marks.append(f"plain {names(better).get(verdict, verdict)}")
+    return task, marks
 
 
 def tasks(parts: list[int]) -> Iterator[Task]:
@@ -251,6 +387,8 @@ def tasks(parts: list[int]) -> Iterator[Task]:
         4: [(k, family) for k in range(len(TAILS)) for family in (0, 1)],
         5: [(k, family) for k in range(len(COSTS)) for family in (0, 1)],
         6: [(0, 0)],
+        7: [(k, 0) for k in range(len(TEAMS))],
+        8: [(k, 0) for k in range(len(SHAPED))],
     }
     cells = [(p, *k, *size) for p in parts for k in kinds[p] for size in SIZES[p]]
     for *cell, logs in sorted(cells, key=lambda c: -c[3] * c[4]):
@@ -258,7 +396,7 @@ def tasks(parts: list[int]) -> Iterator[Task]:
 
 
 def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
-    """What the criteria of D111 to D115 ask of a cell and whether its counts meet it."""
+    """What the criteria of D111 to D117 ask of a cell and whether its counts meet it."""
     part, kind, other, users, rounds, _ = task
     logs = next(n for u, m, n in SIZES[part] if (u, m) == (users, rounds))
     out, most = [], logs // 40
@@ -272,6 +410,21 @@ def asked(task: Task, count: Counter[str]) -> list[tuple[str, str, bool]]:
         out.append(("D114", f"wrong <= {most}", count["log D114 wrong"] <= most))
     if part == 5:
         out.append(("D115", f"wrong <= {most}", count["log D114 wrong"] <= most))
+        out.append(("D116", f"column wrong <= {most}", count["column wrong"] <= most))
+    if part in (4, 5):
+        out.append(("D117", f"wrong <= {most}", count["log D117 wrong"] <= most))
+        added = count["log D117 wrong"] - count["log D114 wrong"]
+        out.append(("D117", f"more wrong <= {logs // 200}", added <= logs // 200))
+    if count["costless right"] >= 50:
+        least = 0.9 * count["costless right"]
+        out.append(("D116", f"column right >= {least:.1f}", count["column right"] >= least))
+    if part == 7 and TEAMS[kind][0] == "no":
+        given = count["D117 worse"] - count["D114 worse"]
+        if TEAMS[kind][2] == 0 and users == 2_000:
+            out.append(("D117", f"more worse <= {logs // 50}", given <= logs // 50))
+        elif (kind, users) in ((1, 2_000), (8, 20_000)):
+            least = (2 if users == 2_000 else 1.5) * count["log D114 right"]
+            out.append(("D117", f"right >= {least:.1f}", count["log D117 right"] >= least))
     # Beside D112, where both policies are well shown
     if (part == 2 and users >= 1_000) or (part == 4 and (kind, other, users) == (0, 0, 5_000)):
         least = 0.95 * count["log both right"]
@@ -300,6 +453,12 @@ def title(task: Task) -> str:
         name = f"{FAMILIES[other]}, amounts less a cost of up to {list(COSTS)[kind]}"
     elif part == 6:
         name = "one policy hardly shown in two segments, all segments differ"
+    elif part == 7:
+        cost, share, effect, sigma = TEAMS[kind]
+        name = f"teams, {cost} cost, {share:.0%} differ, difference {effect:+.0%}, sigma {sigma}"
+    elif part == 8:
+        buys, shape, effect, sigma = SHAPED[kind]
+        name = f"teams, {buys} purchases for 1, {shape} larger, difference {effect:+.0%}, {sigma}"
     else:
         name = f"{FAMILIES[other]}, rewards {list(WELL if part == 2 else FEW)[kind]}"
     return f"({part}) {name}, {users:,} users x {rounds}"
@@ -314,8 +473,10 @@ def main() -> None:
         for task, marks in pool.map(run, tasks(parts), chunksize=16):
             totals.setdefault((*task[:5], 0), Counter()).update(["logs", *marks])
     print("counts: wrong / right / cannot_tell / unreadable under each rule; further: a direction")
-    print("that D111 leaves and D112 takes; large: one that both leave and D114 takes")
-    results: dict[str, list[bool]] = {"D111": [], "D112": [], "D114": [], "D115": []}
+    print("that D111 leaves and D112 takes; large: one that both leave and D114 takes; worse:")
+    print("target_worse under D114 and D117; where the policies are equal every direction is wrong")
+    decisions = ("D111", "D112", "D114", "D115", "D116", "D117")
+    results: dict[str, list[bool]] = {decision: [] for decision in decisions}
     for cell in sorted(totals):
         count, checks = totals[cell], asked(cell, totals[cell])
         for decision, _, met in checks:
@@ -324,10 +485,13 @@ def main() -> None:
         rules = "; ".join(
             f"{rule} {' / '.join(str(count[f'log {rule} {v}']) for v in SAID)}" for rule in RULES
         )
+        for form in ("column", "costless", "plain"):
+            counts = " / ".join(str(count[f"{form} {v}"]) for v in SAID)
+            rules += f"; {form} {counts}" * any(key.startswith(form) for key in count)
         stopped = f", {count['stopped']} stopped" * (count["stopped"] > 0)
         print(
             f"{title(cell)}, {count['logs']} logs{stopped} | {rules}; further {count['further']}, "
-            f"large {count['large']} | "
+            f"large {count['large']}, worse {count['D114 worse']} and {count['D117 worse']} | "
             f"{said or 'reported'}"
         )
     for decision, met_ in results.items():
