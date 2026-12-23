@@ -66,7 +66,7 @@ def test_the_example_ends_at_a_verdict_with_and_without_a_model(
     assert found == [("with", "target_better"), ("without", "target_better")]
     # The differences that the verdict reads, all above 0
     read = re.findall(
-        r"^  opens a push, (\w+): \+0\.\d{4} \(\+0\.\d{4} to \+0\.\d{4}\)$", out, re.M
+        r"^  difference a push, (\w+): \+0\.\d{4} \(\+0\.\d{4} to \+0\.\d{4}\)$", out, re.M
     )
     assert read == ["IPS", "SNIPS", "DR", "IPS", "SNIPS"]
     # The same log read from a file gives the same output
@@ -104,7 +104,60 @@ def test_the_example_prints_a_difference_without_an_interval(push_log: Log, tmp_
         if push["user"] in got[:3] or push["template"] != target[push["segment"]]
     ]
     out = _run(_file(tmp_path, log))
-    assert len(re.findall(r"^  opens a push, SNIPS: [+-]0\.\d{4} \(no interval\)$", out, re.M)) == 2
+    found = re.findall(r"^  difference a push, SNIPS: [+-]0\.\d{4} \(no interval\)$", out, re.M)
+    assert len(found) == 2
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"opened": ""}, "line 4, opened: missing; write 0 where nothing was opened or bought"),
+        ({"opened": "yes"}, "line 4, opened: expected a number, found 'yes'"),
+        ({"segment": " "}, "line 4, segment: missing; write the group by which the sender picked"),
+        ({"segment": "vip"}, "line 4, segment: 'vip' has no line in TARGET, which has new, casual"),
+        ({"user": ""}, "line 4, user: missing; write the user's id"),
+        ({"probability": ""}, "line 4, probability: missing; write the probability with which"),
+        ({"cost": ""}, "line 4, cost: missing; write 0 where the push cost nothing"),
+    ],
+)
+def test_the_example_names_the_line_and_the_column_of_a_bad_value(
+    push_log: Log, tmp_path: Path, change: dict[str, str], message: str
+) -> None:
+    log = [push | {"cost": "0.01"} for push in push_log[:5]]
+    log[2] |= change
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), _file(tmp_path, log)], capture_output=True, text=True
+    )
+    assert done.returncode == 1 and done.stdout == ""
+    assert done.stderr.startswith(f"push_log.py: {message}")
+
+
+def test_the_example_names_a_column_that_the_log_lacks(push_log: Log, tmp_path: Path) -> None:
+    log = [{("revenue" if k == "opened" else k): v for k, v in p.items()} for p in push_log[:5]]
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), _file(tmp_path, log)], capture_output=True, text=True
+    )
+    assert done.returncode == 1
+    assert "has no column opened. Its columns are time, user, segment, template, " in done.stderr
+    assert "revenue, p_reminder" in done.stderr and "Traceback" not in done.stderr
+
+
+def test_the_example_takes_the_cost_off_the_amounts(
+    example: dict[str, Any], push_log: Log, tmp_path: Path
+) -> None:
+    # An open is worth 2.5, and only the target's templates cost something
+    sent = [push["template"] == example["TARGET"][push["segment"]] for push in push_log]
+    log = [
+        push | {"opened": str(2.5 * int(push["opened"])), "cost": "0.1" if target else "0"}
+        for push, target in zip(push_log, sent, strict=True)
+    ]
+    out = example["evaluate"](example["rounds"](example["read"](_file(tmp_path, log)), True))
+    opens = example["evaluate"](example["rounds"](push_log, True))
+    # A push of the target costs 0.1, and one of the sender the share that got its template
+    paid = 0.1 - 0.1 * sum(sent) / len(sent)
+    for name in ("SNIPS", "DM"):
+        found, plain = (x["estimates"][name]["difference"]["value"] for x in (out, opens))
+        assert found == pytest.approx(2.5 * plain - paid, abs=2e-3)
 
 
 def _warnings(out: str) -> list[str]:
@@ -222,7 +275,7 @@ def test_only_the_probabilities_of_the_targets_templates_are_read(
 def test_a_pair_that_the_log_does_not_have_gets_the_overall_rate(
     example: dict[str, Any], push_log: Log
 ) -> None:
-    rates = example["opening_rates"](push_log)
+    rates = example["mean_gains"](push_log)
     opened = sum(int(push["opened"]) for push in push_log) / len(push_log)
     assert rates["active", "none"] == pytest.approx(opened)
     pair = [

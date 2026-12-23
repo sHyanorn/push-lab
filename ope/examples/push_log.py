@@ -1,9 +1,10 @@
 """From a raw push log to the verdict of ``push-lab-ope``: would a new rule for which template to
-send get more opens per push than the sender that wrote the log?
+send get more opens, or more revenue, per push than the sender that wrote the log?
 
 ``python push_log.py push_log.csv`` reads a log with one row per push: its time, the user, the
 user's segment at that time, the template sent, the probability with which the sender picked that
-template for this push, and whether it was opened. ``python push_log.py`` makes a synthetic one:
+template for this push, and its reward, here whether it was opened. ``python push_log.py`` makes a
+synthetic one:
 
     time,user,segment,template,probability,opened,p_reminder,p_tips,p_streak
     2026-12-01T18:00,u0000,new,tips,0.25,0,0.5,0.25,0.25
@@ -12,9 +13,11 @@ The columns from ``p_reminder`` on are optional: the probability of every templa
 the push, which a sender has at hand when it picks one. With those of the templates in ``TARGET``
 the script writes ``propensity_target``, and a rare template of another segment hides no fault.
 
-For a log of your own, set ``TARGET`` to the rule you want to try. ``segment`` is the group by which
-the sender picked, as it was at the time of the push; if the sender changed during the log, add the
-period to it, as in "new, before 5 December", with a line for each in ``TARGET``.
+For a log of your own, set the names of its columns and ``TARGET``, the rule you want to try. The
+reward can be an amount, 0 where nothing was bought. With a column ``COST``, what the push cost, the
+answer is about the reward less the cost. ``segment`` is the group by which the sender picked, as it
+was at the time of the push; if the sender changed during the log, add the period to it, as in "new,
+before 5 December", with a line for each in ``TARGET``.
 
 A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
 share that the log's probabilities state. The mean weight is the first over the second, about 1 when
@@ -35,6 +38,9 @@ import numpy as np
 
 from push_lab_ope import estimators, logs
 
+# The names of the columns in your log; one named COST is read if the log has it
+USER, SEGMENT, TEMPLATE = "user", "segment", "template"
+PROBABILITY, REWARD, COST = "probability", "opened", "cost"
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
 Log = list[dict[str, str]]
@@ -55,39 +61,89 @@ def synthetic_log(users: int = 2_000, days: int = 5) -> Log:
             log.append(
                 {
                     "time": f"2026-12-{day:02d}T18:00",
-                    "user": f"u{i:04d}",
-                    "segment": segment,
-                    "template": template,
-                    "probability": str(probability[template]),
-                    "opened": str(int(rng.random() < opens)),
+                    USER: f"u{i:04d}",
+                    SEGMENT: segment,
+                    TEMPLATE: template,
+                    PROBABILITY: str(probability[template]),
+                    REWARD: str(int(rng.random() < opens)),
                     **{f"p_{name}": str(p) for name, p in probability.items()},
                 }
             )
     return log
 
 
+def read(path: str) -> Log:
+    """The pushes of a CSV file. A column that the file lacks, or a missing or wrong value, stops it
+    with an error that names the line, the column and what to do."""
+    missing = {
+        USER: "write the user's id",
+        SEGMENT: "write the group by which the sender picked. If it had none for this user, give "
+        'those pushes a name of their own, such as "unknown", with a line in TARGET',
+        TEMPLATE: "write the template sent. A push that was not sent is a template too",
+        PROBABILITY: "write the probability with which the sender picked this template",
+        REWARD: "write 0 where nothing was opened or bought",
+        COST: "write 0 where the push cost nothing",
+    }
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        header = list(reader.fieldnames or [])
+        absent = [name for name in missing if name not in header and name != COST]
+        if absent:
+            raise ValueError(
+                f"{path} has no column {', '.join(absent)}. Its columns are {', '.join(header)}: "
+                "set the names at the top of push_log.py"
+            )
+        log = []
+        for push in reader:
+            for name in filter(header.__contains__, missing):
+                value, where = push[name], f"line {reader.line_num}, {name}"
+                if not (value or "").strip():
+                    raise ValueError(f"{where}: missing; {missing[name]}")
+                if name in (PROBABILITY, REWARD, COST):
+                    try:
+                        float(value)
+                    except ValueError:
+                        raise ValueError(f"{where}: expected a number, found {value!r}") from None
+            if push[SEGMENT] not in TARGET:
+                raise ValueError(
+                    f"line {reader.line_num}, {SEGMENT}: {push[SEGMENT]!r} has no line in TARGET, "
+                    f"which has {', '.join(TARGET)}; add one with the template to send it"
+                )
+            log.append(push)
+    if not log:
+        raise ValueError(f"{path}: expected at least one push, found none")
+    return log
+
+
+def gain(push: dict[str, str]) -> float:
+    """The reward of a push less its cost."""
+    return float(push[REWARD]) - float(push.get(COST, 0))
+
+
 def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
     """A row of push-lab-ope's file for each push."""
-    fold = {user: i % 2 for i, user in enumerate(sorted({push["user"] for push in log}))}
-    rates = [opening_rates([push for push in log if fold[push["user"]] != f]) for f in (0, 1)]
+    fold = {user: i % 2 for i, user in enumerate(sorted({push[USER] for push in log}))}
+    rates = [mean_gains([push for push in log if fold[push[USER]] != f]) for f in (0, 1)]
     out = []
     for push in log:
-        segment, template = push["segment"], push["template"]
+        segment, template = push[SEGMENT], push[TEMPLATE]
         row: dict[str, Any] = {
-            "cluster": push["user"],
+            "cluster": push[USER],
             "segment": segment,
-            "reward": push["opened"],
-            "propensity": push["probability"],
+            "reward": push[REWARD],
+            "propensity": push[PROBABILITY],
             # The target always sends a segment the same template
             "target_prob": int(template == TARGET[segment]),
             # The current policy is the sender that wrote the log
-            "current_prob": push["probability"],
+            "current_prob": push[PROBABILITY],
         }
+        if COST in push:
+            row["cost"] = push[COST]
         if all(f"p_{name}" in push for name in TARGET.values()):
             row["propensity_target"] = push[f"p_{TARGET[segment]}"]
         if model:
-            # Rates from the users of the other fold, so no push is scored by a model that saw it
-            rate = rates[fold[push["user"]]]
+            # Means over the users of the other fold, so no push is scored by a model that saw it
+            rate = rates[fold[push[USER]]]
             row["q_logged"] = rate[segment, template]
             row["q_target"] = rate[segment, TARGET[segment]]
             # It stands for the current policy's own prediction, since that policy wrote the log
@@ -96,13 +152,13 @@ def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
     return out
 
 
-def opening_rates(log: Log) -> dict[tuple[str, str], float]:
-    """The outcome model: the opening rate of each segment and template, with one push at the
-    overall rate added, which is the prediction for a pair the log does not have."""
-    overall = sum(int(push["opened"]) for push in log) / len(log)
+def mean_gains(log: Log) -> dict[tuple[str, str], float]:
+    """The outcome model: the mean reward less cost of each segment and template, with one push at
+    the overall mean added, which is the prediction for a pair the log does not have."""
+    overall = sum(map(gain, log)) / len(log)
     pairs: dict[tuple[str, str], list[float]] = defaultdict(lambda: [overall])
     for push in log:
-        pairs[push["segment"], push["template"]].append(int(push["opened"]))
+        pairs[push[SEGMENT], push[TEMPLATE]].append(gain(push))
     return defaultdict(lambda: overall, {pair: sum(v) / len(v) for pair, v in pairs.items()})
 
 
@@ -110,7 +166,7 @@ def sent(log: Log, segment: str, found: dict[str, Any]) -> str:
     """How often the segment got the template of ``TARGET``, beside what the log states, from
     ``found``, the output's entry for the segment."""
     template, mean, beyond = TARGET[segment], found["mean_weight"], found["warns_beyond"]
-    got = [push["template"] == template for push in log if push["segment"] == segment]
+    got = [push[TEMPLATE] == template for push in log if push[SEGMENT] == segment]
     share = sum(got) / len(got)
     if share:
         stated = share / mean
@@ -140,12 +196,11 @@ def evaluate(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def main() -> None:
-    if len(sys.argv) > 1:
-        with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
-            log = list(csv.DictReader(f))
-    else:
-        log = synthetic_log()
-    outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
+    try:
+        log = read(sys.argv[1]) if len(sys.argv) > 1 else synthetic_log()
+        outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
+    except (OSError, ValueError) as e:
+        sys.exit(f"push_log.py: {e}")
     for segment, x in outputs[True]["segments"].items():
         print(sent(log, segment, x))
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
@@ -155,7 +210,7 @@ def main() -> None:
         # The differences that the verdict reads
         for name in ("IPS", "SNIPS", "DR") if model else ("IPS", "SNIPS"):
             difference = out["estimates"][name]["difference"]
-            print(f"  opens a push, {name}: {_interval(difference, '+.4f')}")
+            print(f"  difference a push, {name}: {_interval(difference, '+.4f')}")
         for key in ("reason", "warning"):
             if key in out:
                 print(f"  {key}: {out[key]}")
