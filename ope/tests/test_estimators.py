@@ -1137,6 +1137,45 @@ def test_above_1_users_with_many_rounds_and_one_draw_widen_the_distance() -> Non
     assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond)
 
 
+def test_above_1_independent_rounds_of_a_user_do_not_widen_the_distance() -> None:
+    # 2,000 users with 1 to 9 rounds, a draw for each at a propensity of 1/2 and the target's column
+    # written a tenth too high. Independent rounds have a correlation of 0, though the sums per user
+    # vary by chance, and the distance is that of the rounds: a weight of 2.2 or 0 has a variance of
+    # about 2.2 - 1 around 1
+    rng = np.random.default_rng(110)
+    user = np.repeat(np.arange(2_000), rng.integers(1, 10, 2_000))
+    weight: est.FloatArray = np.where(rng.random(len(user)) < 0.5, 2.2, 0.0)
+    rare = np.where(np.arange(len(user)) == np.argmin(weight), 0.001, 0.5)
+    zeros = np.zeros(len(user))
+    out: Any = est.evaluate(
+        est.Logged(zeros, weight, None, None, user, propensity=rare), samples=100
+    )
+    assert out["mean_weight"]["value"] > 1
+    beyond = 5 * np.sqrt(1.2 / len(user))
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond, rel=0.05)
+
+
+def test_above_1_the_propensity_of_the_targets_action_gives_the_distance() -> None:
+    # 2,000 users with a stated propensity of 1/4, drawn with 0.35, and 500 with 0.01, none of whom
+    # got the action: the weights that are in the log do not show the variance of the 500, and the
+    # column does
+    known = np.repeat([0.25, 0.01], [2_000, 500])
+    sent = np.random.default_rng(110).random(2_500) < np.repeat([0.35, 0.0], [2_000, 500])
+    logged = est.Logged(
+        np.zeros(2_500),
+        sent / known,
+        None,
+        None,
+        np.arange(2_500),
+        propensity=np.where(sent, known, 1 - known),
+        propensity_target=known,
+    )
+    out: Any = est.evaluate(logged, samples=100)
+    assert out["mean_weight"]["value"] > 1
+    beyond = 5 * np.sqrt(2_000 * 3 + 500 * 99) / 2_500
+    assert out["mean_weight"]["warns_beyond"] == pytest.approx(beyond)
+
+
 def test_the_distance_is_a_finite_number_for_every_propensity() -> None:
     # 1 / 1e-320 is infinite, and Infinity is no JSON
     logged = _users([1] * 60, 1.0, segment=["new"] * 60)
