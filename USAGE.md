@@ -173,9 +173,13 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | The same, 3,000 x 5 | 2.9% | 5.3% |
 | Another model's probabilities, with odds typically 5% to 35% off, 6,000 x 20 | 0.2% to 0.3% | 10% to 41% |
 | `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
+| Right, one team's revenue, joined with order lines: the orders of the worse policy have 5 lines on average and the others 1, 2,000 x 10 | 3% to 82% | 0% |
+| The same, 20,000 x 10 | 0% | 0% |
 | `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
 
 The 19% come from a new policy whose purchases are few and hold some very large amounts, in a log whose other amounts are close to each other: 0.4 purchases for one of the policy you run, 2,000 users. With 20,000 users it is 9% to 13%. The verdict is nearly always `target_worse`, and nothing in the output warns ([D121](docs/DECISIONS.md)). If your new policy is meant to sell fewer and larger, look at its largest purchases before you drop it; no rule for what to do then has been checked.
+
+Joined with order lines, 82% of the logs named the wrong policy where the two differ for 30% of the users and by 10%. In 88% to 97% of the logs of the other two teams, and in all logs with 20,000 users, the repeated rows moved the mean weight away from 1 and the verdict was `unreadable`. [Count the equal rows](#your-own-logs) before you run the command ([D123](docs/DECISIONS.md)).
 
 The last fault of the table keeps the mean weight at 1. `segment` shows it only if it holds what the sender went by, here the period ([D105](docs/DECISIONS.md)). Where `warns_beyond` is 1 or more, a mean weight of 0 can come without a warning. A direction in favour of the policy that fewer pushes show can rest on a few large amounts without a `reason`.
 

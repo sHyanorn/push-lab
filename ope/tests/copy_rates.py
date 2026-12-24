@@ -3,7 +3,7 @@ logs where a join repeated the rounds with a purchase, and whether the check is 
 the package does not have the rule, and ``copies`` and ``warns`` keep it here as it was run.
 
 ``python ope/tests/copy_rates.py`` prints a line for each cell, committed as ``copy_rates.txt``, and
-with numbers of parts behind it, those parts alone. It takes about 25 minutes on 4 cores, most of
+with numbers of parts behind it, those parts alone. It takes about 26 minutes on 4 cores, most of
 them for parts 2 and 3. Every probability is right. The parts:
 
 1. logs of one row per push, ``world``: rewards of ``REWARDS`` in the forms of ``FORMS``
