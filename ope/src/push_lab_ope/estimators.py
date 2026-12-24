@@ -823,10 +823,9 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
         elif reason is None:
             wide = max(weigh, key=lambda i: float(d_high[i] - d_low[i]))
             reason = (
-                "no verdict; the difference can lie on either side of 0. Four times as many users "
-                f"would halve its widest interval. Now that of {names[wide]} goes from "
-                f"{d_low[wide]:.3g} to {d_high[wide]:.3g} and is "
-                f"{d_high[wide] - d_low[wide]:.3g} wide"
+                "no verdict; the difference can lie on either side of 0. Its widest interval, that "
+                f"of {names[wide]}, goes from {d_low[wide]:.3g} to {d_high[wide]:.3g}. Four times "
+                "as many users would halve it"
             )
     segments = _segments(data)
     if segments:

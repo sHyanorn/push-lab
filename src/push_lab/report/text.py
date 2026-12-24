@@ -27,9 +27,9 @@ README_SUMMARY = (
     "- **A bandit that picks the reminder text raises the share of reminders followed by a "
     "completed session from {dl_uniform_pct} to {dl_rd_pct}.** It was scored against random text "
     "on {dl_test_rows} logged Duolingo reminders; a session counts within two hours.\n"
-    "- **A daily push pays only if it annoys users little and they open pushes often enough.** "
-    "Of {grid_parameters} parameters varied one at a time in a simulator, no other changes the "
-    "answer.\n"
+    "- **At our default setting a daily push costs active users. It pays where pushes annoy "
+    "less, or are opened more often.** Of {grid_parameters} parameters varied one at a time in a "
+    "simulator, no other changes the answer.\n"
     "- **Half as many pushes, sent by predicted uplift, beat a daily push in {h3_wins} of "
     "{main_settings} simulated settings** and lose in {h3_losses}."
 )

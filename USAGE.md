@@ -21,7 +21,7 @@ The example is synthetic: 200 users with 5 rounds each. The logging policy picks
 ```json
 {
  "verdict": "cannot_tell",
- "reason": "no verdict; the difference can lie on either side of 0. Four times as many users would halve its widest interval. Now that of IPS goes from -0.057 to 0.078 and is 0.135 wide",
+ "reason": "no verdict; the difference can lie on either side of 0. Its widest interval, that of IPS, goes from -0.057 to 0.078. Four times as many users would halve it",
  "inconclusive": false,
  "estimates": {
   "DM": {"value": 0.3109749790327093, "ci_low": 0.28312530260201485, "ci_high": 0.3384719535302707,

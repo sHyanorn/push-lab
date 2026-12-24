@@ -1015,9 +1015,8 @@ def test_without_a_rule_that_stops_it_the_reason_gives_the_widest_interval() -> 
     low, high = differences[name]["ci_low"], differences[name]["ci_high"]
     assert low < 0 < high and out["verdict"] == "cannot_tell"
     assert out["reason"] == (
-        "no verdict; the difference can lie on either side of 0. Four times as many users would "
-        f"halve its widest interval. Now that of {name} goes from {low:.3g} to {high:.3g} and is "
-        f"{high - low:.3g} wide"
+        "no verdict; the difference can lie on either side of 0. Its widest interval, that of "
+        f"{name}, goes from {low:.3g} to {high:.3g}. Four times as many users would halve it"
     )
     assert "lacks" not in out
 

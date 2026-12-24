@@ -12,17 +12,17 @@ push-lab-ope --example
 ```json
 {
  "verdict": "cannot_tell",
- "reason": "no verdict; the difference can lie on either side of 0. Four times as many users would halve its widest interval. Now that of IPS goes from -0.057 to 0.078 and is 0.135 wide",
+ "reason": "no verdict; the difference can lie on either side of 0. Its widest interval, that of IPS, goes from -0.057 to 0.078. Four times as many users would halve it",
  ...
 ```
 
-The example log holds 5 pushes to each of 200 users. That is too few to say which of two rules is better, and the `reason` says what more users would bring.
+The example log holds 5 pushes to each of 200 users. That is too few to say which of two rules is better, and the `reason` says what more users would bring. IPS is the estimate that weights each push by how much more, or less, often the new rule sends that message.
 
 The repository also holds the lab that the tool came from: experiments on public data and in a simulator. Three findings:
 
 <!-- results:summary -->
 - **A bandit that picks the reminder text raises the share of reminders followed by a completed session from 12.95% to 13.12%.** It was scored against random text on 114,486,159 logged Duolingo reminders; a session counts within two hours.
-- **A daily push pays only if it annoys users little and they open pushes often enough.** Of 13 parameters varied one at a time in a simulator, no other changes the answer.
+- **At our default setting a daily push costs active users. It pays where pushes annoy less, or are opened more often.** Of 13 parameters varied one at a time in a simulator, no other changes the answer.
 - **Half as many pushes, sent by predicted uplift, beat a daily push in 43 of 64 simulated settings** and lose in 19.
 <!-- /results:summary -->
 
@@ -40,7 +40,7 @@ with an outcome model: target_better
   difference a push, IPS: +0.0648 (+0.0488 to +0.0799)
 ```
 
-The log needs the user, the group by which the sender picks, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
+The log needs the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
 
 Use it to choose what to send. To choose how often, run a randomized test (finding 4 below).
 
