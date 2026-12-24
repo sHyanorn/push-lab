@@ -2,48 +2,66 @@
 
 [![CI](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml?query=branch%3Amain)
 
-<!-- results:summary -->
-An offline lab for push notification recommendation on public data. Each result carries an evidence tier: A, randomized real data; B, a validated off-policy estimate; C, simulator runs with a sensitivity sweep, which give no real-world effect sizes.
+`push-lab-ope` reads your push notification log and says whether a new rule for what to send would beat the one you run, before you send anything. It is for teams whose sender picks messages at random and logs the probability of each pick.
 
-- **Tier A: a template bandit beats uniform choice by 0.00174 (0.00126 to 0.00221)** in the share of practice reminders followed within two hours by a completed session, against 0.12950 (0.12924 to 0.12976) under uniform choice, for one notification given the logged histories. Duolingo's logs drew each template at random (114,486,159 notifications over 18 test days).
-- **Tier C: in the simulator, moving one parameter at a time from the reference, only annoyance and the base rate change whether a daily push pays**; at the reference setting it changes the daily active share by −2.3% (−2.4% to −2.2%) in relative terms against no pushes.
-- **Tier C: the registered central claim, that an uplift gate under a volume budget keeps more users active, does not hold as stated.** At half volume the gate beats a daily push by +0.093 (0.052 to 0.136) active days per user on average, but in only 43 of 64 main settings, losing in 19.
-- **No Tier B result:** no off-policy estimator passed the registered check on the full Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing or gating, so these are compared only in the simulator.
-<!-- /results:summary -->
-
-To ask your own push log whether a new policy beats the one you run, start from [`ope/examples/push_log.py`](ope/examples/push_log.py) and [USAGE.md](USAGE.md). An optional column `segment` makes it check the logged probabilities in each segment.
-
-```mermaid
-flowchart LR
-    rank["recall and ranking<br>KuaiRand random exposures"]
-    uplift["uplift models<br>Hillstrom, Criteo"]
-    bandit["template bandit<br>Duolingo notification logs"]
-    ope["off-policy estimators<br>checked on the Open Bandit Dataset"]
-    sim["simulator built from KuaiRand<br>volume, gating, timing, copy;<br>off-policy estimators"]
-    sweep["sensitivity sweep"]
-    matrix["evidence matrix<br>a tier for every claim"]
-    report["report and README blocks"]
-    rank & uplift & bandit & ope -->|"Tier A"| matrix
-    sim --> sweep -->|"Tier C"| matrix
-    matrix --> report
+```bash
+pip install push-lab-ope
+push-lab-ope --example
 ```
 
-[![Report](docs/report.png)](https://shyanorn.github.io/push-lab/)
+```json
+{
+ "verdict": "cannot_tell",
+ "reason": "no verdict; the difference can lie on either side of 0. Four times as many users would halve its widest interval. Now that of IPS goes from -0.057 to 0.078 and is 0.135 wide",
+ ...
+```
 
-## Results
+The example log holds 5 pushes to each of 200 users. That is too few to say which of two rules is better, and the `reason` says what more users would bring.
 
-The numbers below and the [report](https://shyanorn.github.io/push-lab/) are generated from the committed results in [`results/`](results). Brackets give 95% intervals.
+The repository also holds the lab that the tool came from: experiments on public data and in a simulator. Three findings:
+
+<!-- results:summary -->
+- **A bandit that picks the reminder text raises the share of reminders followed by a completed session from 12.95% to 13.12%.** It was scored against random text on 114,486,159 logged Duolingo reminders; a session counts within two hours.
+- **A daily push pays only if it annoys users little and they open pushes often enough.** Of 13 parameters varied one at a time in a simulator, no other changes the answer.
+- **Half as many pushes, sent by predicted uplift, beat a daily push in 43 of 64 simulated settings** and lose in 19.
+<!-- /results:summary -->
+
+The first comes from randomized real data, the other two from a simulator. [The table below](#what-the-lab-found) gives the intervals and the tier of evidence of each finding.
+
+## Ask your own log
+
+1. Download [`push_log.py`](ope/examples/push_log.py). At its top, name the columns of your log and the rule you want to try.
+2. Run `python push_log.py push_log.csv`.
+
+Without a file it runs on a synthetic log of 10,000 pushes. There the new rule wins:
+
+```
+with an outcome model: target_better
+  difference a push, IPS: +0.0648 (+0.0488 to +0.0799)
+```
+
+The log needs the user, the group by which the sender picks, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
+
+Use it to choose what to send. To choose how often, run a randomized test (finding 4 below).
+
+## What the lab found
+
+A bandit for the text helps a little. How often to push depends on how much pushes annoy users, which no log here shows. Brackets give 95% intervals.
 
 <!-- results:findings -->
 | # | Finding | Evidence |
 |---|---|---|
-| 1 | On Duolingo's randomized practice-reminder logs, the offline results of Yancey and Settles replicate for 8 of 8 policies, a template sent within 1.5 days completes 1.4% (0.4% to 2.4%) less often than one not in the logged history, and the project's template bandit (RD) beats uniform choice by 0.00174 (0.00126 to 0.00221) in two-hour completion per notification, while its recency penalty adds nothing detectable, at +0.00029 (−0.00002 to 0.00061). | Tier A, one notification given the logged histories: policies scored on the 114,486,159 notifications of 18 test days; conservative intervals across days |
-| 2 | In the simulator, per-day doubly robust (DR) estimates favor more pushes when sending annoys users: their bias for half the volume changes sign at an annoyance of 0.0058 (0.0014 to 0.0106). In a registered long-horizon study, no estimator recovers both volume differences at the reference on any of three logging designs; SMIS, which carries a state across days, favors one push a day over none on the project's exploration logs, the reverse of the truth, at 6 of the 8 settings, every one in which pushes annoy users. | Tier C: the registered reference run and a sweep of 24 settings on 5 one-at-a-time grids (annoyance 0 to 0.1); the long-horizon study at 8 settings |
-| 3 | In the simulator, moving one parameter at a time from the reference, only annoyance and the base rate change whether a daily push pays; at the reference setting it changes the daily active share by −2.3% (−2.4% to −2.2%) against no pushes. | Tier C: a one-at-a-time grid of 61 settings over 13 parameters, the reference among them |
-| 4 | On randomized real data, the fused fine ranker ranks random exposures worse than the two-tower score it refines (C2), and so do two registered variants of it, one with the tower score normalized per cutoff and one that also drops the smoothed click and long-view rates (C2-V1, C2-V2); the T-learner targets Criteo visits worse than a plain response model (U4); and on the full Men's campaign of the Open Bandit Dataset IPS estimates the BTS click rate at 0.891 (0.815 to 0.966) of its on-policy value and DR at 0.897 (0.824 to 0.975), so no estimator passed. | Tier A: KuaiRand random exposures, Hillstrom, Criteo and the Open Bandit Dataset |
+| 1 | **Which text to send.** A bandit that learns which template works raises completed sessions per reminder by 0.00174 (0.00126 to 0.00221) over random choice. A penalty for repeating a recent template adds nothing measurable: +0.00029 (−0.00002 to 0.00061). | Tier A. Real logs: 114,486,159 Duolingo reminders over 18 days, each with a template drawn at random |
+| 2 | **Whether to push daily.** At our default setting a daily push changes the daily active share by −2.3% (−2.4% to −2.2%) against no pushes. It gains only where pushes annoy users less or are opened more often. | Tier C. Simulator: 61 settings over 13 parameters, one changed at a time |
+| 3 | **Whom to push at half the volume.** Sending by predicted uplift changes active days per user by +0.093 (0.052 to 0.136) on average against a daily push. Sending by predicted response does slightly better still. | Tier C. Simulator: 64 settings, all parameters varied together |
+| 4 | **How often to push cannot be read from a daily log.** When pushes annoy users, the usual estimate favors sending too many, because it misses the visits that a push costs later. At our default setting none of the estimators we tried puts it right, so compare volumes in a randomized test. | Tier C. Simulator: 24 settings, and 8 in a study of estimators that follow users over days |
+| 5 | **Simple models win twice.** A fine ranker orders random exposures worse than the two-tower score it refines, and a T-learner targets visits worse than a plain response model. | Tier A. Real randomized data: KuaiRand and Criteo |
+| 6 | **The estimators fell short of a known click rate on one campaign of three.** There IPS gives 0.891 (0.815 to 0.966) of it and DR 0.897 (0.824 to 0.975), and the data do not show why. On the two others IPS gives 0.948 (0.867 to 1.033) and 1.004 (0.917 to 1.099). | Tier A. Real logs: Open Bandit Dataset; the two others from [ope-checks](https://github.com/sHyanorn/ope-checks) |
 
-The story registered in the [specification](docs/SPEC.md) holds only in part. The [report](https://shyanorn.github.io/push-lab/) gives each finding in full, with its sweep, post hoc analyses and limits, and the outcome of each item of the story.
+Before the runs we wrote down the [story](docs/SPEC.md) we expected: fewer pushes, sent by predicted uplift, keep more users active. It holds only in part. The [report](https://shyanorn.github.io/push-lab/) gives each finding in full, with its charts and limits, and the outcome of each item of the story.
 <!-- /results:findings -->
+
+The tier in the table says what kind of evidence a finding rests on, and what it can support:
 
 <!-- results:evidence -->
 | Tier | Evidence | Can support | Cannot support | Claims |
@@ -55,15 +73,17 @@ The story registered in the [specification](docs/SPEC.md) holds only in part. Th
 The project has no Tier B result: no estimator passed the check on the full Men's campaign of OBD, the only real logs with two policies and known propensities here.
 <!-- /results:evidence -->
 
+[![Report](docs/report.png)](https://shyanorn.github.io/push-lab/)
+
 ## How it works
 
-Ranking is evaluated on KuaiRand random exposures, and uplift models on Hillstrom and Criteo. A simulator built from KuaiRand tables runs delivery policies that differ in volume, gating, timing and copy, each over a sensitivity sweep. Copy templates are generated once, rated, and chosen by a bandit in the simulator. On Duolingo's notification logs the same policy rule is scored on Duolingo's own templates, after a check that the logged choice was uniform and a replication of the paper's offline results. Off-policy estimators are checked against a known policy value on the Open Bandit Dataset, and in the simulator, including estimators that carry a state across days and two more logging designs. The report page and the generated blocks of this README come from `results/*.json` ([D049](docs/DECISIONS.md)).
+Everything that real randomized data can answer is measured there: the text on Duolingo's reminder logs, ranking on KuaiRand, uplift models on Hillstrom and Criteo, and the estimators on the Open Bandit Dataset. No public dataset here randomizes how often or when to push. A simulator built from KuaiRand compares those rules, each over many settings.
 
-Post hoc analyses are labeled. Pre-registrations and results are in [docs/DECISIONS.md](docs/DECISIONS.md); formulas, assumptions and parameter ranges in [docs/METHODS.md](docs/METHODS.md).
+The numbers above and in the report are generated from [`results/`](results). Formulas and assumptions are in [docs/METHODS.md](docs/METHODS.md), and every decision, with what was fixed before each run, in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## Run it
+## Run the lab
 
-Needs Python 3.14 and [uv](https://docs.astral.sh/uv/); everything runs on 4 CPU cores without a GPU.
+You need Python 3.14 and [uv](https://docs.astral.sh/uv/). It runs on 4 CPU cores without a GPU.
 
 ```bash
 uv sync
@@ -74,37 +94,15 @@ uv run python -m push_lab.data.prepare          # Parquet into data/processed
 uv run python -m push_lab.report.build          # report in site/ and the README numbers
 ```
 
-The off-policy estimators also run on your own logs, as the package `push-lab-ope`, which needs Python 3.10 or later and NumPy only. This installs its newest release and runs it on a synthetic example. [USAGE.md](USAGE.md) gives the CSV format:
-
-```bash
-pip install push-lab-ope
-push-lab-ope --example
-```
-
-[docs/PIPELINE.md](docs/PIPELINE.md) lists every step of the pipeline with what it reads and writes. The [demo notebook](notebooks/demo.ipynb) recomputes the main summaries from the committed results.
+[docs/PIPELINE.md](docs/PIPELINE.md) lists every step with what it reads and writes. The [demo notebook](notebooks/demo.ipynb) recomputes the main summaries from the committed results.
 
 ## Limits
 
-- Tier C results come from a simulator. They can show that one policy beats another across a stated share of assumptions; they cannot give real-world effect sizes. Settings are points drawn over the parameter box, not probabilities of the real world.
-- Finding 2 does not show the size or sign of annoyance in a real app, or how parameters interact: the sweeps move one parameter at a time. The long-horizon study has one simulated world and 5,000 users, and reads its primary labels at the reference only.
-- Finding 3 moves one parameter at a time from the reference, so it does not show whether others change the answer together: fatigue's half-life alone moves a daily push's effect from −0.62 to −0.18 active days per user without changing its sign.
-- Crossing intervals cover user sampling with the grid's seeds fixed, not the interpolation or model-fit randomness (D034).
-- Per-setting verdicts rest on one model fit, so counts of settings won or lost are far less certain than their intervals (D034).
-- The simulator does not read the copy, so its results say nothing about which text works.
-- The Duolingo results cover one notification given the logged histories: a deployed policy would change later histories, and the logs show nothing about volume fatigue or long-term effects. With no user id, intervals are conservative across days and approximate within a day. They rest on uniform logged choice, the same kind of comparison as IPS on the uniform logs of OBD.
-- The data of finding 4 are video feed, e-mail, ads and e-commerce recommendations, so finding 4 says nothing about push. The OBD ratio measures the estimators, not the value of any push policy.
-- On the full Men's campaign of OBD, IPS and DR fall below the deployed policy's click rate under the registered intervals; the registered verdict stands, and no estimator is treated as validated (D063). The target is BTS with its fixed prior, which the deployed BTS was not, and the registered intervals resample impressions, which are not independent in these logs. These data do not show where the gap comes from; the [report](https://shyanorn.github.io/push-lab/#real-data) gives the post hoc block intervals and a separate registered study of the All and Women's campaigns (D063, D065).
-- The results reproduce exactly on the machine that produced them, apart from a rare last-bit deviation in the two-tower fit and the few numbers that follow from it ([D062](docs/DECISIONS.md)). On other machines the fitted models and what follows from them differ ([D053](docs/DECISIONS.md)).
+- The simulator shows which rule wins under stated assumptions. It gives no effect sizes for a real app, and it does not read the text of a push.
+- The findings on daily pushes and on estimates from a log vary one parameter at a time. Several that change together can give another answer.
+- The Duolingo result is for one reminder, given what each user got before. A rule in use would change that history.
+- Fitted models, and the numbers that follow from them, differ between machines ([D053](docs/DECISIONS.md)).
 
-## Layout
+The [report](https://shyanorn.github.io/push-lab/#limits) lists the others.
 
-```
-src/push_lab/   data, recall, rank, uplift, sim, policy, creative, ope, report
-ope/            push-lab-ope, the estimators and their command as a package of their own
-results/        aggregated results (JSON)
-data/creative/  generated copy and its manifest
-notebooks/      demo notebook
-docs/           specification, methods, decisions, tasks, pipeline
-```
-
-Code: [MIT](LICENSE). The datasets are not redistributed here and keep their own licenses; see [DATA_SOURCES.md](DATA_SOURCES.md).
+The code is under the [MIT licence](LICENSE). The datasets are not in the repository and keep their own licences: see [DATA_SOURCES.md](DATA_SOURCES.md).

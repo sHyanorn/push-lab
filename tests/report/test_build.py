@@ -146,20 +146,19 @@ def test_readme_blocks_keep_their_form() -> None:
     rows = findings[2 : 2 + len(text.README_FINDINGS)]
     assert [row.split(" | ")[0] for row in rows] == [f"| {n}" for n in range(1, len(rows) + 1)]
     assert all(row.count(" | ") == 2 and row.endswith(" |") for row in rows)
-    assert [row.split(" | ")[2][:6] for row in rows] == ["Tier A", "Tier C", "Tier C", "Tier A"]
+    tiers = [row.split(" | ")[2][:6] for row in rows]
+    assert tiers == ["Tier A", *["Tier C"] * 3, *["Tier A"] * 2]
     values = facts.facts(results)
     assert findings[2 + len(rows) :] == ["", text.README_FINDINGS_NOTE.format(**values)]
-    # Finding 3 reads the one-at-a-time grid, which holds the reference
-    evidence = rows[2].split(" | ")[2]
+    # Finding 2 reads the one-at-a-time grid, which holds the reference
+    evidence = rows[1].split(" | ")[2]
     assert (values["grid_settings"], values["grid_parameters"]) == ("61", "13")
-    assert f"one-at-a-time grid of {values['grid_settings']} settings" in evidence
-    assert "Latin hypercube" not in evidence
-    # The note leaves the central claim to the summary's third bullet
-    note, summary = findings[-1], generated["summary"]
-    assert values["h3_average"] in summary.splitlines()[4]
-    assert values["h3_average"] not in note and "central claim" not in note
+    assert f"{values['grid_settings']} settings over {values['grid_parameters']} para" in evidence
+    assert "one changed at a time" in evidence
+    summary = generated["summary"]
+    assert "from 12.95% to 13.12%" in summary and "43 of 64" in summary
     assert "{" not in summary
-    assert [line[:4] for line in summary.splitlines()[2:]] == ["- **"] * 4
+    assert [line[:4] for line in summary.splitlines()] == ["- **"] * 3
     assert not any("{" in line for line in findings)
 
 

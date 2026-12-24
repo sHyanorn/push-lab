@@ -2,6 +2,23 @@
 
 The README has the short way to run the project. This is every step, in order.
 
+What feeds what, with the evidence tiers of the [report](https://shyanorn.github.io/push-lab/#matrix):
+
+```mermaid
+flowchart LR
+    rank["recall and ranking<br>KuaiRand random exposures"]
+    uplift["uplift models<br>Hillstrom, Criteo"]
+    bandit["template bandit<br>Duolingo notification logs"]
+    ope["off-policy estimators<br>checked on the Open Bandit Dataset"]
+    sim["simulator built from KuaiRand<br>volume, gating, timing, copy;<br>off-policy estimators"]
+    sweep["sensitivity sweep"]
+    matrix["evidence matrix<br>a tier for every claim"]
+    report["report and README blocks"]
+    rank & uplift & bandit & ope -->|"Tier A"| matrix
+    sim --> sweep -->|"Tier C"| matrix
+    matrix --> report
+```
+
 The pipeline in order; each step is `uv run python -m push_lab.<module>`:
 
 | # | Module | Reads | Writes |

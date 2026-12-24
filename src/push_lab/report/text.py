@@ -22,26 +22,16 @@ SUMMARY = (
     "uplift gate under a volume budget keeps more users active does not hold as stated. The lab "
     "has no Tier B result, and the simulator gives no real-world effect sizes."
 )
-# The README's first screen: the main results, one bullet each, with their registered limits
+# The README's first screen: three findings, one bullet each
 README_SUMMARY = (
-    "An offline lab for push notification recommendation on public data. Each result carries an "
-    "evidence tier: A, randomized real data; B, a validated off-policy estimate; C, simulator "
-    "runs with a sensitivity sweep, which give no real-world effect sizes.\n"
-    "\n"
-    "- **Tier A: a template bandit beats uniform choice by {dl3a}** in the share of "
-    "practice reminders followed within two hours by a completed session, against {dl_uniform} "
-    "under uniform choice, for one notification given the logged histories. Duolingo's logs "
-    "drew each template at random ({dl_test_rows} notifications over {dl_test_days} test days).\n"
-    "- **Tier C: in the simulator, moving one parameter at a time from the reference, only "
-    "annoyance and the base rate change whether a daily push pays**; at the reference setting "
-    "it changes the daily active share by {ref_lift_fn} in relative terms against no pushes.\n"
-    "- **Tier C: the registered central claim, that an uplift gate under a volume budget keeps "
-    "more users active, does not hold as stated.** At half volume the gate beats a daily push "
-    "by {h3_average} active days per user on average, but in only {h3_wins} of {main_settings} "
-    "main settings, losing in {h3_losses}.\n"
-    "- **No Tier B result:** no off-policy estimator passed the registered check on the full "
-    "Men's campaign of the Open Bandit Dataset. No dataset here randomizes push volume, timing "
-    "or gating, so these are compared only in the simulator."
+    "- **A bandit that picks the reminder text raises the share of reminders followed by a "
+    "completed session from {dl_uniform_pct} to {dl_rd_pct}.** It was scored against random text "
+    "on {dl_test_rows} logged Duolingo reminders; a session counts within two hours.\n"
+    "- **A daily push pays only if it annoys users little and they open pushes often enough.** "
+    "Of {grid_parameters} parameters varied one at a time in a simulator, no other changes the "
+    "answer.\n"
+    "- **Half as many pushes, sent by predicted uplift, beat a daily push in {h3_wins} of "
+    "{main_settings} simulated settings** and lose in {h3_losses}."
 )
 
 TIERS_HEAD = "Evidence tiers"
@@ -311,55 +301,55 @@ STORY = (
 )
 STORY_HEAD = ("Item", "Outcome")
 
-# README blocks: one line per finding and per story item; the report page keeps the full text
+# README blocks: one row per finding; the report page keeps the full text
 REPORT_URL = "https://shyanorn.github.io/push-lab/"
 README_FINDINGS_HEAD = ("#", "Finding", "Evidence")
-# (finding, evidence) per finding of the report, in its order
 README_FINDINGS = (
     (
-        "On Duolingo's randomized practice-reminder logs, the offline results of Yancey and "
-        "Settles replicate for {dl1_replicated} policies, a template sent within "
-        "{dl_recent_days} days completes {dl_recent} less often than one not in the logged "
-        "history, and the project's template "
-        "bandit (RD) beats uniform choice by {dl3a} in two-hour completion per notification, "
-        "while its recency penalty adds nothing detectable, at {dl3b}.",
-        "Tier A, one notification given the logged histories: policies scored on the "
-        "{dl_test_rows} notifications of {dl_test_days} test days; conservative intervals "
-        "across days",
+        "**Which text to send.** A bandit that learns which template works raises completed "
+        "sessions per reminder by {dl3a} over random choice. A penalty for repeating a recent "
+        "template adds nothing measurable: {dl3b}.",
+        "Tier A. Real logs: {dl_test_rows} Duolingo reminders over {dl_test_days} days, each with "
+        "a template drawn at random",
     ),
     (
-        "In the simulator, per-day doubly robust (DR) estimates favor more pushes when sending "
-        "annoys users: their bias for half the volume changes sign at an annoyance of "
-        "{flip_thalf}. In a registered long-horizon study, no estimator recovers both volume "
-        "differences at the reference on any of three logging designs; SMIS, which carries a "
-        "state across days, favors one push a day over none on the project's exploration logs, "
-        "the reverse of the truth, at {hz_e1_reversed} settings, every one in which pushes annoy "
-        "users.",
-        "Tier C: the registered reference run and a sweep of {ope_settings} settings on "
-        "{ope_grids} one-at-a-time grids (annoyance {ope_range}); the long-horizon study at "
-        "{hz_settings} settings",
+        "**Whether to push daily.** At our default setting a daily push changes the daily "
+        "active share by {ref_lift_fn} against no pushes. It gains only where pushes annoy "
+        "users less or are opened more often.",
+        "Tier C. Simulator: {grid_settings} settings over {grid_parameters} parameters, one "
+        "changed at a time",
     ),
     (
-        "In the simulator, moving one parameter at a time from the reference, only annoyance "
-        "and the base rate change whether a daily push pays; at the reference setting it changes "
-        "the daily active share by {ref_lift_fn} against no pushes.",
-        "Tier C: a one-at-a-time grid of {grid_settings} settings over {grid_parameters} "
-        "parameters, the reference among them",
+        "**Whom to push at half the volume.** Sending by predicted uplift changes active days "
+        "per user by {h3_average} on average against a daily push. Sending by predicted "
+        "response does slightly better still.",
+        "Tier C. Simulator: {main_settings} settings, all parameters varied together",
     ),
     (
-        "On randomized real data, the fused fine ranker ranks random exposures worse than the "
-        "two-tower score it refines (C2), and so do two registered variants of it, one with the "
-        "tower score normalized per cutoff and one that also drops the smoothed click and "
-        "long-view rates (C2-V1, C2-V2); the T-learner targets Criteo visits worse than a plain "
-        "response model (U4); and on the full Men's campaign of the Open Bandit Dataset IPS "
-        "estimates the BTS click rate at {obd_ips} of its on-policy value and DR at {obd_dr}, so "
-        "no estimator passed.",
-        "Tier A: KuaiRand random exposures, Hillstrom, Criteo and the Open Bandit Dataset",
+        "**How often to push cannot be read from a daily log.** When pushes annoy users, the "
+        "usual estimate favors sending too many, because it misses the visits that a push costs "
+        "later. At our default setting none of the estimators we tried puts it right, so compare "
+        "volumes in a randomized test.",
+        "Tier C. Simulator: {ope_settings} settings, and {hz_settings} in a study of estimators "
+        "that follow users over days",
+    ),
+    (
+        "**Simple models win twice.** A fine ranker orders random exposures worse than the "
+        "two-tower score it refines, and a T-learner targets visits worse than a plain response "
+        "model.",
+        "Tier A. Real randomized data: KuaiRand and Criteo",
+    ),
+    (
+        "**The estimators fell short of a known click rate on one campaign of three.** There IPS "
+        "gives {obd_ips} of it and DR {obd_dr}, and the data do not show why. On the two others "
+        "IPS gives {obd_cited_all} and {obd_cited_women}.",
+        "Tier A. Real logs: Open Bandit Dataset; the two others from "
+        "[ope-checks](https://github.com/sHyanorn/ope-checks)",
     ),
 )
 README_FINDINGS_NOTE = (
-    "The story registered in the [specification](docs/SPEC.md) holds only in part. The "
-    "[report](" + REPORT_URL + ") "
-    "gives each finding in full, with its sweep, post hoc analyses and limits, and the outcome "
-    "of each item of the story."
+    "Before the runs we wrote down the [story](docs/SPEC.md) we expected: fewer pushes, sent by "
+    "predicted uplift, keep more users active. It holds only in part. The "
+    "[report](" + REPORT_URL + ") gives each finding in full, with its charts and limits, and "
+    "the outcome of each item of the story."
 )
