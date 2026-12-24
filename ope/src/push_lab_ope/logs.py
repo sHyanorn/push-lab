@@ -11,15 +11,14 @@ mean weight, and a ``verdict``, the answer of USAGE.md's reading rule. With ``se
 rounds, the clusters and the mean weights of each segment. With ``propensity_target`` it judges the
 target's mean weight by the variance of each round's own weight. With ``cost`` every estimate is of
 the reward less the cost, and the output gives the mean cost taken off a push. Logs with fewer than
-two clusters
-give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two policies'
-weights differ, an effective sample size below 50 for either policy, intervals of IPS, SNIPS and DR
-that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a
-mean weight of either policy that lies away from 1 on the log or in a segment, or a
-``propensity_target`` of 0 or too high for the few clusters that logged the target's action add a
-warning, also printed to stderr. Resamples whose weights sum to 0
-leave SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops with an
-error.
+two clusters give no intervals and stop with an error; fewer than 50, fewer than 50 in which the two
+policies' weights differ, an effective sample size below 50 for either policy, intervals of IPS,
+SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite
+sides of 0, a mean weight of either policy that lies away from 1 on the log or in a segment, a
+``propensity_target`` of 0 or too high for the few clusters that logged the target's action, or
+rewards that stand in copies of a row add a warning, also printed to stderr. Resamples whose weights
+sum to 0 leave SNIPS without intervals and add a warning, and a policy whose weights are all 0 stops
+with an error.
 Any warning makes the verdict "unreadable". Too few pushes that tell the two policies apart, or a
 handful of rewards among them, or a few large ones that can turn the result, make it "cannot_tell".
 A line ``reason`` beside it says what the log lacks. The weight of a round is

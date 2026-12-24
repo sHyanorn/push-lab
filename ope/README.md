@@ -26,8 +26,11 @@ The example log holds 5 pushes to each of 200 users. That is too few to say whic
 
 1. Download [`push_log.py`](https://github.com/sHyanorn/push-lab/blob/main/ope/examples/push_log.py). At its top, name the columns of your log and the rule you want to try.
 2. Run `python push_log.py push_log.csv`. Without a file it runs on a synthetic log.
+3. Of the two verdicts it prints, follow the one with an outcome model. It gives a direction only where the other gives the same one and a third estimate agrees. If only the one without gives a direction, log for longer.
 
-The log needs the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount, with the cost of the push in a column of its own. [USAGE.md](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md) explains each column and field, the use from Python and what can still be wrong without a warning.
+The log needs one row per push: the time, the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount, with the cost of the push in a column of its own. If you join it with your orders, write each order's total once. [USAGE.md](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md) explains each column and field, the use from Python and what can still be wrong without a warning.
+
+The script tries rules that send each segment one message. If yours goes by something else, such as a feature of the user, or picks at random with shares of your own, write the file of USAGE.md yourself: `target_prob` is the probability that your rule gives the message sent.
 
 - It estimates both rules with IPS and SNIPS, and with DR if you add the predictions of an outcome model. The 95% intervals resample whole users.
 - Use it to choose what to send. To choose how often, run a randomized test: when pushes annoy users, such estimates [favor sending too many](https://github.com/sHyanorn/push-lab#what-the-lab-found).

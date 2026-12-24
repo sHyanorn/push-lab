@@ -56,7 +56,9 @@ The command prints each number on a line of its own; here each estimate takes th
 push-lab-ope logs.csv
 ```
 
-[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opens or amounts and, if logged, the cost and every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one. The names of your columns go at its top.
+[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opens or amounts and, if logged, the cost and every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one. The names of your columns go at its top. It stops at a push that stands in the log twice, by its user, time and template.
+
+Of its two verdicts, follow the one with the outcome model. It gives a direction only where the one without gives the same and the interval of DR lies on that side too. If only the one without gives a direction, log for longer. The script tries rules that send each segment one template. For any other rule, such as one that goes by a feature of the user or picks at random with given shares, write the file yourself, with `target_prob` as the table below describes it.
 
 The first three lines of the example's file, [`logs.csv`](ope/src/push_lab_ope/example/logs.csv), show the format; the tables below describe each column:
 
@@ -66,7 +68,7 @@ user-000,0.0,0.3333333333333333,0.0,0.0392156862745098,0.09259259259259259,0.0,0
 user-000,0.0,0.3333333333333333,1.0,0.09259259259259259,0.09259259259259259,1.0,0.09259259259259259
 ```
 
-The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have the first four of these columns; `q_logged` and `q_target` come together or not at all, and the last two are optional. The order is free, and other columns are ignored.
+The file is UTF-8 CSV with a header and one row per logged round, in the order of time; blank lines are skipped. A join with a table of order lines repeats a push for each line: write it once, with the order's total. It must have the first four of these columns; `q_logged` and `q_target` come together or not at all, and the last two are optional. The order is free, and other columns are ignored.
 
 | Column | Meaning |
 |---|---|
@@ -114,7 +116,7 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 - `cost_per_push`: with a column `cost`, the mean cost taken off each push. If `reward` was already less the cost, it is now taken off twice, and where the most common reward is below 0 a `note` says so.
 - `verdict`: with the current policy's columns, whether the target beats the current policy ([below](#the-verdict)). `reason`: after `cannot_tell`, to which side it leans, what to do and why. `lacks`: each count of the log that falls short, with the number needed.
 - `note`: a mean weight below 1 within `warns_beyond` that chance does not explain, and how to tell a template that the log lacks from a wrong column: `target_prob` too low or `propensity` too high. The output cannot tell these two apart. A `propensity` too high lowers the mean weight of the current policy too, unless `current_prob` is a copy of it. Another `note` names a cost that is taken off twice. The verdict reads neither ([D119, D122](docs/DECISIONS.md)).
-- `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
+- `warning`: present only with fewer than 50 clusters, an effective size below 50 for either policy, intervals of IPS, SNIPS and DR that do not all overlap for either policy, difference intervals of theirs on opposite sides of 0, a mean weight away from 1 for either policy on the log or in a segment, a `propensity_target` of 0 or too few users with the target's template, with the current policy fewer than 50 clusters in which the two policies' weights differ, rewards that stand in copies of a row, or resamples that leave SNIPS without a value, and then also printed to stderr as one line. In simulations the 95% intervals of IPS, SNIPS and DR covered a policy's value in 93% to 95% of runs with 50 to 1,000 users and in 84% with 20 ([D089](docs/DECISIONS.md)). With a strong user effect they covered it in 93.2% to 95.8% of the runs without a warning, with 60, 100 and 150 users, and the difference intervals of IPS and DR the true difference in 94.4% to 96.2%, with 100 and 150 ([D101](docs/DECISIONS.md)).
 
 ### The verdict
 
@@ -172,6 +174,7 @@ The last fault of the table keeps the mean weight at 1. `segment` shows it only 
 - A mean weight away from 1: look up the probability with which the sender picked each template in the segment named, and check that policy's column. `current_prob` written as 1 in every row gives 3 where the sender picked one of three templates. Below 1, look for a frequency cap, a holdout group, dropped rows or an older model's probabilities. At 0 the sender never sent that template there: change the target there or collect such pushes. Right propensities can warn too: when a few users have most of the pushes, when segments were made from opens within the log, or when users keep one template in one segment and get a new draw for each push in the others.
 - Difference intervals on opposite sides of 0: look for a policy whose probabilities are all too high or too low by the same share, which moves IPS and not SNIPS. If they are right, look for a segment that hardly ever got a policy's templates, where its mean weight is below 1.
 - Intervals that do not all overlap, with a mean weight close to 1: add `segment` and check that `q_logged` and the policy's q column come from the same model.
+- Rounds that are copies of the round before them: write one row per push, with the order's total once. The warning compares the rows of each cluster with the ones next to them, so the file has to be in the order of time. If the rows are pushes of their own, sort it by time and add `segment` ([D123](docs/DECISIONS.md)).
 - A low effective size: check the propensities of the rounds with the largest weights. If they are right, the estimate needs more rounds or a logging policy closer to the target.
 
 ## From Python
