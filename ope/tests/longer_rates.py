@@ -11,10 +11,10 @@ the side of 0 on which the difference intervals of the first log lie. Where a fe
 the direction D118's text says "at least", which is right when a log nine tenths as long as that
 still lacks something.
 
-D122 changed the text: the number is a quarter higher, ``SPARE``, and "at least" stands wherever the
-rewards are not of one size. The last lines, which no check reads, give the logs that still lack
-something at the length that the counts ask for, at nine tenths of the length that ``reason`` gives,
-at that length and at twice that length.
+D122 changed the text: the number is a quarter higher, ``SPARE``, and with other rewards of
+different sizes "about" goes with a word that it can take far more. The last lines, which no check
+reads, give the logs that still lack something at the length that the counts ask for, at nine tenths
+of the length that ``reason`` gives, at that length and at twice that length.
 """
 
 import os
