@@ -509,30 +509,33 @@ def _lacks(
     }[worst].format(f"{min(x, needed - 1):.0f}", needed)
     return (
         f"too little log for a verdict; it leans to {leans}. "
-        f"{_step(times, size < FEW_EFFECTIVE, _alike(data))}. Now {now}"
+        f"{_step(times, size < FEW_EFFECTIVE, large, _alike(data))}. Now {now}"
         f"{_least_shown(data) if worst == 'pushes' else ''}"
         + ". If reward holds the cost of the pushes, take it out and put it into cost"
         * hidden
     ), lacks
 
 
-def _step(times: float, pushes: bool, alike: bool) -> str:
+def _step(times: float, pushes: bool, large: bool, alike: bool) -> str:
     """What to do about a log that lacks something for a direction and would have to be ``times`` as
     long, ``SPARE`` left out, with too few ``pushes`` or not. The number is no finer than a few
-    rewards tell. With rewards that are not ``alike`` it is only the least: their count by size
-    grows slowly, and often the difference shrinks as the log grows (D118, D122)."""
+    rewards tell. Where a few ``large`` rewards stop the direction it is only the least: their count
+    by size grows slowly, and often the difference shrinks as the log grows (D118). Other rewards
+    that are not ``alike`` can come to that in the longer log (D122)."""
     times *= SPARE
     said = f"{times:.1f}" if times < 3 else f"{round(times, -1 if times >= 20 else 0):.0f}"
-    said = "more than 100" if times > 100 else f"{'about' if alike else 'at least'} {said}"
-    more = "" if alike else ", and often far more"
+    said = "more than 100" if times > 100 else f"{'at least' if large else 'about'} {said}"
+    more = "" if alike else "; with rewards of different sizes it can take far more"
+    if large:
+        more = ", and often far more"
     if pushes:
         return (
             f"Send the templates in which the policies differ more often, or log {said} times as "
             f"much{more}"
         )
-    if alike:
-        return f"{said[0].upper()}{said[1:]} times as much log would hold enough"
-    return f"It takes {said} times as much log{more}"
+    if large:
+        return f"It takes {said} times as much log{more}"
+    return f"{said[0].upper()}{said[1:]} times as much log would hold enough{more}"
 
 
 def _least_shown(data: Clusters) -> str:

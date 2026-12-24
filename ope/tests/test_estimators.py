@@ -715,9 +715,9 @@ def _leans(side: int) -> str:
 def _reason(size: int, policy: str, shown: str, side: int, longer: str) -> str:
     return (
         f"{_leans(side)}Send the templates in which the policies differ more often, or log "
-        f"{longer} times as much, and often far more. Now it holds about {size} pushes in which "
-        f"the two policies differ, where 50 are needed. Least shown is the {policy} policy in "
-        f"segment active, by about {shown} pushes"
+        f"{longer} times as much; with rewards of different sizes it can take far more. Now it "
+        f"holds about {size} pushes in which the two policies differ, where 50 are needed. Least "
+        f"shown is the {policy} policy in segment active, by about {shown} pushes"
     )
 
 
@@ -733,10 +733,10 @@ def test_a_policy_that_the_log_hardly_shows_gives_no_direction() -> None:
         differences = [out["estimates"][name]["difference"] for name in ("IPS", "SNIPS")]
         assert all(d["ci_low"] > 0 or d["ci_high"] < 0 for d in differences)
         assert out["verdict"] == "cannot_tell" and "warning" not in out
-        assert out["reason"] == _reason(47, policy, "12 of 600", side, "at least 1.3")
+        assert out["reason"] == _reason(47, policy, "12 of 600", side, "about 1.3")
         # The reason stands right after the verdict
         assert list(out)[:2] == ["verdict", "reason"]
-    # With rewards of one size the number is no lower bound
+    # With rewards of one size the reason adds nothing to the number
     ones = est.evaluate(replace(logged, reward=logged.reward.round()), samples=200)
     assert "or log about 1.3 times as much. Now it holds" in str(ones["reason"])
     # Without segments the reason names none
@@ -750,9 +750,7 @@ def test_the_reason_names_the_segment_that_shows_a_policy_least() -> None:
     b = ((active >= 0) & (active < 298)) | (active >= 598)
     logged = replace(logged, segment=np.where(b, "b", np.where(active < 0, "new", "a")))
     out: Any = est.evaluate(logged, samples=200)
-    assert out["reason"] == _reason(47, "target", "2 of 300", 1, "at least 1.3").replace(
-        "active", "b"
-    )
+    assert out["reason"] == _reason(47, "target", "2 of 300", 1, "about 1.3").replace("active", "b")
 
 
 def test_an_action_that_was_never_logged_gives_no_direction() -> None:
@@ -791,12 +789,12 @@ def _rewarded(rounds: int, value: est.FloatArray, other: float) -> est.Logged:
 def test_a_handful_of_rewards_gives_no_direction() -> None:
     ones, amounts = np.ones(400), np.random.default_rng(0).uniform(20, 30, 400)
     about = "About 1.3 times as much log would hold enough"
-    least = "It takes at least 1.3 times as much log, and often far more"
+    sizes = f"{about}; with rewards of different sizes it can take far more"
     # Rewards of 0 and 1, amounts that are mostly 0, and rewards that are nearly always 1, whose IPS
     # leaves the question open
     for value, other, verdict, step in (
         (ones, 0.0, "target_better", about),
-        (amounts, 0.0, "target_better", least),
+        (amounts, 0.0, "target_better", sizes),
         (0 * ones, 1.0, "cannot_tell", about),
     ):
         out: Any = est.evaluate(_rewarded(20, value, other))
@@ -893,6 +891,24 @@ def test_the_reason_names_the_count_furthest_from_enough_and_lacks_gives_all() -
         "rewards_by_size": {"count": pytest.approx(equal), "needed": 20},
     }
     assert list(out)[:3] == ["verdict", "reason", "lacks"]
+
+
+@pytest.mark.parametrize(
+    ("large", "alike", "pushes", "step"),
+    [
+        (True, False, True, "log at least 5 times as much, and often far more"),
+        (True, False, False, "It takes at least 5 times as much log, and often far more"),
+        (False, False, True, "log about 5 times as much; with rewards of different sizes it can"),
+        (False, True, True, "log about 5 times as much"),
+    ],
+)
+def test_the_length_is_the_least_where_large_rewards_stop_the_direction(
+    large: bool, alike: bool, pushes: bool, step: str
+) -> None:
+    # Four times what the counts ask for, and a quarter more
+    said = est._step(4, pushes, large, alike)
+    assert step in said and ("Send the templates" in said) is pushes
+    assert ("far more" in said) is not alike
 
 
 def test_a_reward_that_holds_costs_is_told_to_put_them_into_cost() -> None:

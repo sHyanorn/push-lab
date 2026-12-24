@@ -134,7 +134,7 @@ Logs with fewer than two clusters stop the command with an error. With fewer tha
 
 Without `lacks` an interval simply holds 0, and four times as many users halve its width.
 
-"About 5 times as much log" is a quarter more than the counts ask for. At that length 18% of the simulated logs still fell short, and 41% without the quarter. With rewards of different sizes, as amounts, it says "at least": where `rewards_by_size` fell short, 81% still did at that length, since often the difference shrinks as the log grows ([D118, D122](docs/DECISIONS.md)). Enough of each count is no promise of a direction: the intervals can still hold 0. Fix how long you log, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
+"About 5 times as much log" is a quarter more than the counts ask for. At that length 18% of the simulated logs still fell short, and 41% without the quarter. Where `rewards_by_size` falls short it says "at least": 81% of those logs still fell short at that length, since often the difference shrinks as the log grows. With other rewards of different sizes, as amounts, it adds that it can take far more: 17% still fell short, but a longer log can come to lack `rewards_by_size` ([D118, D122](docs/DECISIONS.md)). Enough of each count is no promise of a direction: the intervals can still hold 0. Fix how long you log, and read the verdict once, at the end. Reading it again and again and stopping at the first direction gives a wrong one more often.
 
 A run with a reward of 1 for every purchase answers whether more people buy. It says nothing about revenue: a policy that sells more and smaller can win there and lose money.
 
