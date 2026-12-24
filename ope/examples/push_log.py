@@ -51,8 +51,8 @@ from push_lab_ope import estimators, logs
 # The names of the columns in your log; one named COST is read if the log has it
 USER, SEGMENT, TEMPLATE = "user", "segment", "template"
 PROBABILITY, REWARD, COST = "probability", "opened", "cost"
-# When the push was sent, and the optional columns with the probability of every template, {} in
-# place of the template's name
+# When the push was sent, or "" if the log has no time, and the optional columns with the
+# probability of every template, {} in place of the template's name
 TIME, CHANCE = "time", "p_{}"
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
@@ -99,16 +99,18 @@ def read(path: str) -> Log:
         PROBABILITY: "write the probability with which the sender picked this template",
         REWARD: "write 0 where nothing was opened or bought",
         COST: "write 0 where the push cost nothing",
-        TIME: "write when the push was sent",
     }
+    if TIME:
+        missing[TIME] = "write when the push was sent"
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         header = list(reader.fieldnames or [])
-        absent = [name for name in missing if name not in header and name not in (COST, TIME)]
+        absent = [name for name in missing if name not in header and name != COST]
         if absent:
+            timeless = '. If the log has no time, set TIME = "" there' * (TIME in absent)
             raise ValueError(
                 f"{path} has no column {', '.join(absent)}. Its columns are {', '.join(header)}: "
-                "set the names at the top of push_log.py"
+                f"set the names at the top of push_log.py{timeless}"
             )
         log = []
         # The line of each push
@@ -152,7 +154,7 @@ def written_twice(log: Log) -> tuple[list[tuple[int, int]], float]:
     places: dict[tuple[str, ...], int] = {}
     again = []
     rewards, twice = [0, 0], [0, 0]
-    for i, push in enumerate(log if TIME in log[0] else []):
+    for i, push in enumerate(log if TIME else []):
         if float(push[REWARD]) == 0:
             continue
         side = int(push[TEMPLATE] == TARGET[push[SEGMENT]])
@@ -174,10 +176,10 @@ def remarks(log: Log) -> list[str]:
             f"{len(again):,} rewards stand in a line with the {USER}, {TIME} and {TEMPLATE} of "
             "another reward: if two such lines are one push, keep one of them"
         )
-    if TIME not in log[0]:
+    if not TIME:
         said.append(
-            f"no column {TIME}: a push written twice goes unseen, as after a join with a table of "
-            "order lines. Name the column in TIME at the top of push_log.py"
+            "without a time a push written twice goes unseen, as after a join with a table of "
+            "order lines"
         )
     lacking = [name for name in map(CHANCE.format, TARGET.values()) if name not in log[0]]
     # The columns that hold the probability of the push wherever their template was sent, by the

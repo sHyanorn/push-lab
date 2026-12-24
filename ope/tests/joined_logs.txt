@@ -1,0 +1,38 @@
+(1) 24 logs of D123's user: true difference -0.1325 a push on average, a purchase in 0.60% of the pushes
+(1) before the join: target_worse 24; with a warning or a note 0; IPS -0.1266, mean weight 1.001; rewards in equal rows 0.0% to 0.0%; 1 to 11 rows with the user, time and template of another; push_log.py stops at 0
+(1) after the join: target_better 21, cannot_tell 3; with a warning or a note 0; IPS +0.1674, mean weight 1.009; rewards in equal rows 23.2% to 33.4%; 159 to 292 rows with the user, time and template of another; push_log.py stops at 24
+(2) chosen on, orders of 5 lines, times to the minute, before the join: stops at 0 of 60, share 0.00% to 0.00%
+(2) chosen on, orders of 5 lines, times to the minute, after the join: stops at 60 of 60, share 73.33% to 83.81%
+(2) chosen on, orders of 5 lines, times to the day, before the join: stops at 0 of 60, share 0.00% to 1.89%
+(2) chosen on, orders of 5 lines, times to the day, after the join: stops at 60 of 60, share 73.33% to 83.81%
+(2) chosen on, orders of 1.5 lines, times to the minute, before the join: stops at 0 of 60, share 0.00% to 0.00%
+(2) chosen on, orders of 1.5 lines, times to the minute, after the join: stops at 59 of 60, share 0.00% to 50.00%
+(2) chosen on, orders of 1.5 lines, times to the day, before the join: stops at 0 of 60, share 0.00% to 1.89%
+(2) chosen on, orders of 1.5 lines, times to the day, after the join: stops at 59 of 60, share 0.75% to 50.00%
+(2) chosen on, 1.5 clicks an open, times to the minute, before the join: stops at 0 of 60, share 0.00% to 0.02%
+(2) chosen on, 1.5 clicks an open, times to the minute, after the join: stops at 60 of 60, share 32.39% to 37.24%
+(2) chosen on, 1.5 clicks an open, times to the day, before the join: stops at 0 of 60, share 1.17% to 2.94%
+(2) chosen on, 1.5 clicks an open, times to the day, after the join: stops at 60 of 60, share 33.58% to 38.74%
+(2) chosen on, 1.5 clicks an open, news alone, times to the minute, before the join: stops at 0 of 60, share 0.00% to 0.02%
+(2) chosen on, 1.5 clicks an open, news alone, times to the minute, after the join: stops at 60 of 60, share 30.33% to 36.18%
+(2) chosen on, 1.5 clicks an open, news alone, times to the day, before the join: stops at 0 of 60, share 1.17% to 2.94%
+(2) chosen on, 1.5 clicks an open, news alone, times to the day, after the join: stops at 60 of 60, share 30.92% to 36.74%
+(2) others, orders of 5 lines, times to the minute, before the join: stops at 0 of 40, share 0.00% to 0.00%
+(2) others, orders of 5 lines, times to the minute, after the join: stops at 40 of 40, share 74.47% to 86.21%
+(2) others, orders of 5 lines, times to the day, before the join: stops at 0 of 40, share 0.00% to 0.81%
+(2) others, orders of 5 lines, times to the day, after the join: stops at 40 of 40, share 74.47% to 86.21%
+(2) others, orders of 1.5 lines, times to the minute, before the join: stops at 0 of 40, share 0.00% to 0.00%
+(2) others, orders of 1.5 lines, times to the minute, after the join: stops at 40 of 40, share 16.67% to 40.91%
+(2) others, orders of 1.5 lines, times to the day, before the join: stops at 0 of 40, share 0.00% to 0.81%
+(2) others, orders of 1.5 lines, times to the day, after the join: stops at 40 of 40, share 16.67% to 40.91%
+(2) others, 1.5 clicks an open, times to the minute, before the join: stops at 0 of 40, share 0.00% to 0.06%
+(2) others, 1.5 clicks an open, times to the minute, after the join: stops at 40 of 40, share 32.82% to 35.95%
+(2) others, 1.5 clicks an open, times to the day, before the join: stops at 0 of 40, share 0.93% to 2.88%
+(2) others, 1.5 clicks an open, times to the day, after the join: stops at 40 of 40, share 33.70% to 36.39%
+(2) others, 1.5 clicks an open, news alone, times to the minute, before the join: stops at 0 of 40, share 0.00% to 0.06%
+(2) others, 1.5 clicks an open, news alone, times to the minute, after the join: stops at 40 of 40, share 29.17% to 35.39%
+(2) others, 1.5 clicks an open, news alone, times to the day, before the join: stops at 0 of 40, share 0.93% to 2.88%
+(2) others, 1.5 clicks an open, news alone, times to the day, after the join: stops at 40 of 40, share 30.25% to 35.83%
+(3) 300 users: the two verdicts are the same in 38 of 40; cannot_tell with, target_better without: 2
+(3) 600 users: the two verdicts are the same in 40 of 40
+(3) 1,200 users: the two verdicts are the same in 40 of 40

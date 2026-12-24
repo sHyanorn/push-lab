@@ -56,7 +56,7 @@ The command prints each number on a line of its own; here each estimate takes th
 push-lab-ope logs.csv
 ```
 
-[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opens or amounts and, if logged, the cost and every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one. The names of your columns go at its top. It stops where rewards stand twice in the log, by the user, time and template of their push.
+[`push_log.py`](ope/examples/push_log.py) goes from a raw push log (time, user, segment, template, probability, opens or amounts and, if logged, the cost and every template's probability) to `verdict`: it writes the columns below, with an outcome model cross-fitted by user, and runs again without one. The names of your columns go at its top, and `TIME = ""` for a log without a time. It stops where rewards stand twice in the log, by the user, time and template of their push.
 
 Of its two verdicts, follow the one with the outcome model. It gives a direction only where the one without gives the same and the interval of DR lies on that side too. If only the one without gives a direction, log for longer. The script tries rules that send each segment one template. For any other rule, such as one that goes by a feature of the user or picks at random with given shares, write the file yourself, with `target_prob` as the table below describes it.
 
@@ -70,7 +70,7 @@ user-000,0.0,0.3333333333333333,1.0,0.09259259259259259,0.09259259259259259,1.0,
 
 The file is UTF-8 CSV with a header and one row per logged round; blank lines are skipped. It must have the first four of these columns; `q_logged` and `q_target` come together or not at all, and the last two are optional. The order is free, and other columns are ignored.
 
-Write one row per push, with the total of its order once. A join of the pushes with a table of order lines writes a push once for each line, and the command does not see that. In 24 simulated logs of a new rule that loses money it turned `target_worse` into `target_better` in 21 ([D123](docs/DECISIONS.md)). Count the rewards in equal rows before you run the command, here with pandas:
+Write one row per push, with the total of its order once. A join of the pushes with a table of order lines writes a push once for each line, and the command does not see that. In 24 simulated logs of a new rule that loses money it turned `target_worse` into `target_better` in 21 ([D123](docs/DECISIONS.md), [`joined_logs.txt`](ope/tests/joined_logs.txt)). Count the rewards in equal rows before you run the command, here with pandas:
 
 ```python
 import pandas as pd
