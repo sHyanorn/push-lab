@@ -763,8 +763,9 @@ def evaluate(logged: Logged | Clusters, samples: int = SAMPLES, seed: int = 0) -
     Beside each mean weight stands ``warns_beyond``, the distance from 1 beyond which it warns, None
     with fewer than ``FEW_CLUSTERS`` clusters; at 1 or more not even an action that was never logged
     warns. With ``propensity_target`` a round in which the logging policy could not pick the
-    target's action adds a warning too, and so do too few clusters that logged it. ``samples`` below
-    ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
+    target's action adds a warning too, and so do too few clusters that logged it. Rounds with a
+    reward that are copies of the round before them, as a join makes them, add one too. ``samples``
+    below ``MIN_SAMPLES`` or ``seed`` below 0 stops it with an error."""
     if samples < MIN_SAMPLES:
         raise ValueError(f"samples: expected at least {MIN_SAMPLES}, found {samples}")
     data = logged if isinstance(logged, Clusters) else logged.clusters()
