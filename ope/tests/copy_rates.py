@@ -15,6 +15,8 @@ them for parts 2 and 3. Every probability is right. The parts:
 5. what a join does to the verdict, added after the check: the ordinary teams of part 7 of
    ``direction_rates``, in which the orders of the worse policy have 5 lines on average and the
    others 1
+6. what the false alarms of part 2 have in common, added after the check: the logs of part 5 of
+   ``direction_rates`` once more
 """
 
 import os
@@ -266,6 +268,8 @@ def run(task: Task) -> tuple[Task, str]:
     rng = np.random.default_rng([SEED, *task])
     if part == 5:
         return task, " ".join(joined_team(rng, task))
+    if part == 6:
+        return task, alarm(rng, task)
     if part != 3:
         # The rule reads no resample
         return task, "warned" if warns(copies(written(rng, task))) else "silent"
@@ -283,6 +287,20 @@ def run(task: Task) -> tuple[Task, str]:
     if verdict not in ("target_better", "target_worse") or verdict == before:
         return task, "other"
     return task, "warned" if warns(copies(after)) else "silent"
+
+
+def alarm(rng: np.random.Generator, task: Task) -> str:
+    """Whether the rule warns on a log of part 6, whether its users keep one template and whether
+    some rounds with an amount above 0 equal the round of the cluster before them."""
+    log = written(rng, (2, *task[1:]))
+    if not warns(copies(log)):
+        return "silent"
+    order = np.argsort(log.cluster, kind="stable")
+    columns = [getattr(log, field.name) for field in fields(log)]
+    same = [np.diff(x[order]) == 0 for x in columns if x is not None]
+    above = (np.logical_and.reduce(same) & (log.reward[order][1:] > 0)).any()
+    # A quarter of the logs keep one draw per user, as ``direction_rates.drawn`` has it
+    return f"{'kept' if task[-1] % 4 == 3 else 'free'} {'above' if above else 'none above'}"
 
 
 def joined_team(rng: np.random.Generator, task: Task) -> list[str]:
@@ -315,6 +333,10 @@ def tasks(parts: list[int]) -> Iterator[Task]:
         for form in range(len(SILENT)):
             for kind in range(len(REWARDS)):
                 yield from ((4, kind, form, 0, r) for r in range(OTHER))
+    if 6 in parts:
+        for size, (_, _, logs) in enumerate(direction_rates.SIZES[5]):
+            for form in AMOUNTS[5]:
+                yield from ((6, 5, form, size, r) for r in range(logs))
     if 5 in parts:
         for kind in range(len(TEAMS)):
             for size, (_, _, logs) in enumerate(direction_rates.SIZES[7]):
@@ -344,16 +366,26 @@ AMOUNTS: dict[int, list[int]] = {
 def main() -> None:
     # One thread to a worker, read by the numpy that each worker imports
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    parts = [int(part) for part in sys.argv[1:]] or [1, 2, 3, 4, 5]
+    parts = [int(part) for part in sys.argv[1:]] or [1, 2, 3, 4, 5, 6]
     totals: dict[tuple[int, int, int, int], Counter[str]] = defaultdict(Counter)
     with ProcessPoolExecutor(WORKERS) as pool:
         for task, mark in pool.map(run, tasks(parts), chunksize=16):
             # A line for each part of ``direction_rates``
-            cell = (task[0], task[1], 0, 0) if task[0] == 2 else task[:4]
+            cell = (task[0], task[1], 0, 0) if task[0] in (2, 6) else task[:4]
             totals[cell][mark] += 1
     checks, seen = [], Counter[str]()
     for (part, kind, form, size), count in sorted(totals.items()):
         logs, warned = count.total(), count["warned"]
+        if part == 6:
+            alarms = logs - count["silent"]
+            kept = count["kept above"] + count["kept none above"]
+            above = count["kept above"] + count["free above"]
+            print(
+                f"(6) the logs of part {kind} of direction_rates: {alarms} of {logs:,} warned, "
+                f"{kept} of them with one template for each user, {above} with equal amounts above "
+                "0 in a row"
+            )
+            continue
         if part == 1:
             met = warned <= 1
             name = f"no copies, {REWARDS[kind]}, {FORMS[form]}"

@@ -198,15 +198,35 @@ def test_pushes_that_look_alike_by_chance_do_not_stop_the_script(
     )
 
 
-NO_TIME = (
-    "no column time: a push written twice goes unseen, as after a join with a table of order "
-    "lines. Name the column in TIME at the top of push_log.py\n"
-)
+def test_a_time_under_another_name_stops_the_script(push_log: Log, tmp_path: Path) -> None:
+    path = _file(tmp_path, [{"sent_at": p["time"], **_without_time(p)} for p in _joined(push_log)])
+    done = subprocess.run([sys.executable, str(SCRIPT), path], capture_output=True, text=True)
+    assert done.returncode == 1 and done.stdout == ""
+    assert done.stderr.startswith(
+        f"push_log.py: {path} has no column time. Its columns are sent_at, "
+    )
+    assert done.stderr.endswith(
+        ': set the names at the top of push_log.py. If the log has no time, set TIME = "" there\n'
+    )
 
 
-def test_a_log_without_a_time_says_so(push_log: Log, tmp_path: Path) -> None:
-    log = [{k: v for k, v in push.items() if k != "time"} for push in push_log]
-    assert _run(_file(tmp_path, log)) == NO_TIME + _run()
+def test_a_log_without_a_time_says_what_goes_unseen(push_log: Log, tmp_path: Path) -> None:
+    script = tmp_path / "push_log.py"
+    script.write_text(
+        SCRIPT.read_text("utf-8").replace('CHANCE = "time",', 'CHANCE = "",'), "utf-8"
+    )
+    # A first column without a name, as pandas writes its index, is no time
+    log = [{"": str(i), **_without_time(push)} for i, push in enumerate(push_log)]
+    command = [sys.executable, str(script), _file(tmp_path, log)]
+    done = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert done.stdout == (
+        "without a time a push written twice goes unseen, as after a join with a table of order "
+        "lines\n" + _run()
+    )
+
+
+def _without_time(push: dict[str, str]) -> dict[str, str]:
+    return {name: value for name, value in push.items() if name != "time"}
 
 
 def test_probabilities_under_other_names_are_named(push_log: Log, tmp_path: Path) -> None:
