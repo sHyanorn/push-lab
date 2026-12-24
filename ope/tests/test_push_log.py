@@ -152,6 +152,78 @@ def test_the_example_names_a_column_that_the_log_lacks(push_log: Log, tmp_path: 
     assert "revenue, p_reminder" in done.stderr and "Traceback" not in done.stderr
 
 
+def _joined(log: Log) -> Log:
+    """``log`` with amounts in place of opens, joined with a table of order lines: an order of the
+    template of ``TARGET`` has three lines, each with the order's total."""
+    prices = ("9.99", "19.99", "24.5")
+    out = []
+    for i, push in enumerate(log):
+        push = push | {"opened": prices[i % 3] if push["opened"] == "1" else "0"}
+        target = {"new": "tips", "casual": "streak", "active": "streak"}[push["segment"]]
+        out += [push] * (3 if push["opened"] != "0" and push["template"] == target else 1)
+    return out
+
+
+def test_a_push_written_twice_stops_the_script(push_log: Log, tmp_path: Path) -> None:
+    log = _joined(push_log)
+    first = next(i for i, push in enumerate(log) if push == log[i + 1])
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), _file(tmp_path, log)], capture_output=True, text=True
+    )
+    assert done.returncode == 1 and done.stdout == ""
+    # The header is line 1
+    assert done.stderr.startswith(
+        f"push_log.py: lines {first + 2} and {first + 3} have the same user, time and template: "
+        f"one push written twice. In all {len(log) - len(push_log):,} lines repeat a push, "
+    )
+    assert "Write one row per push, with the order's total once. " in done.stderr
+
+
+def _without_time(log: Log) -> Log:
+    return [{k: v for k, v in push.items() if k != "time"} for push in log]
+
+
+NO_TIME = (
+    "no column time: a push written twice can go unseen. Name the column in TIME at the top of "
+    "push_log.py\n"
+)
+
+
+def test_a_log_without_a_time_says_so_and_still_shows_a_join(push_log: Log, tmp_path: Path) -> None:
+    # Pushes in the order of a user's own, several of which can be alike
+    out = _run(_file(tmp_path, _without_time(push_log)))
+    assert out == NO_TIME + _run()
+    out = _run(_file(tmp_path, _without_time(_joined(push_log))))
+    assert out.startswith(NO_TIME) and out.count("an outcome model: unreadable\n") == 2
+    assert all(" rounds with a reward are copies of the round before " in x for x in _warnings(out))
+
+
+def test_probabilities_under_other_names_are_named(push_log: Log, tmp_path: Path) -> None:
+    # A probability that is wrong once widens the lines of the segments unless the columns are read,
+    # and leaves that of the reminder without a match
+    rare = _rare(push_log)
+    expected = _run(_file(tmp_path, rare))
+    log = [{k.replace("p_", "prob_"): v for k, v in push.items()} for push in rare]
+    path = _file(tmp_path, log)
+    said, _, rest = _run(path).partition("\n")
+    form = 'CHANCE = "prob_{}"'
+    assert said == (
+        "prob_streak, prob_tips: probabilities of a template that are not read; "
+        f"set {form} at the top of push_log.py"
+    )
+    # Done as the line says, they are read
+    text = SCRIPT.read_text("utf-8")
+    script = tmp_path / "push_log.py"
+    script.write_text(
+        text.replace('TIME, CHANCE = "time", "p_{}"', f'TIME = "time"\n{form}'), "utf-8"
+    )
+    done = subprocess.run([sys.executable, str(script), path], capture_output=True, text=True)
+    assert done.stdout == expected != rest
+    # A column that only has a template in its name is none
+    log = [push | {"tips_seen": "1"} for push in _without_chances(rare)]
+    assert _run(_file(tmp_path, log)) == rest
+
+
 def test_the_example_takes_the_cost_off_the_amounts(
     example: dict[str, Any], push_log: Log, tmp_path: Path
 ) -> None:
@@ -278,8 +350,12 @@ def test_only_the_probabilities_of_the_targets_templates_are_read(
 
     # The target sends no reminder, which half of the pushes got
     assert without("p_reminder") == _run()
-    # Without a column for a template of the target the others are of no use
-    assert without("p_streak") == _run(_file(tmp_path, _without_chances(push_log)))
+    # Without a column for a template of the target the others are of no use, and a line says so
+    said, _, rest = without("p_streak").partition("\n")
+    assert said == (
+        "p_reminder, p_tips: probabilities of a template that are not read; the log lacks p_streak"
+    )
+    assert rest == _run(_file(tmp_path, _without_chances(push_log)))
 
 
 def test_a_pair_that_the_log_does_not_have_gets_the_overall_rate(

@@ -13,11 +13,17 @@ The columns from ``p_reminder`` on are optional: the probability of every templa
 the push, which a sender has at hand when it picks one. With those of the templates in ``TARGET``
 the script writes ``propensity_target``, and a rare template of another segment hides no fault.
 
-For a log of your own, set the names of its columns and ``TARGET``, the rule you want to try. The
-reward can be an amount, 0 where nothing was bought. With a column ``COST``, what the push cost, the
-answer is about the reward less the cost. ``segment`` is the group by which the sender picked, as it
-was at the time of the push; if the sender changed during the log, add the period to it, as in "new,
-before 5 December", with a line for each in ``TARGET``.
+For a log of your own, set the names of its columns and ``TARGET``, the rule you want to try. If
+your rule goes by something else, such as a feature of the user, or picks at random with shares of
+your own, write the file of USAGE.md yourself: ``target_prob`` is the probability that your rule
+gives the template sent.
+
+Write one row per push. The same user, time and template twice is one push written twice, as after a
+join with a table of order lines, and stops the script. The reward can be an amount, 0 where nothing
+was bought. With a column ``COST``, what the push cost, the answer is about the reward less the
+cost. ``segment`` is the group by which the sender picked, as it was at the time of the push; if the
+sender changed during the log, add the period to it, as in "new, before 5 December", with a line for
+each in ``TARGET``.
 
 A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
 share that the log's probabilities state. The mean weight is the first over the second, about 1 when
@@ -25,6 +31,10 @@ the probabilities are right. Further from 1 than the distance in the line, the v
 "unreadable" and a warning names the segment. A segment with few pushes, or without the optional
 columns a low probability anywhere in the log, widens that distance; at 1 or more a template that
 was never sent can go without a warning, and only the line says so.
+
+Of the two verdicts, follow the one with an outcome model. It gives a direction only where the other
+gives the same one and a third estimate, DR, agrees. If only the one without gives a direction, log
+for longer.
 """
 
 import csv
@@ -41,6 +51,9 @@ from push_lab_ope import estimators, logs
 # The names of the columns in your log; one named COST is read if the log has it
 USER, SEGMENT, TEMPLATE = "user", "segment", "template"
 PROBABILITY, REWARD, COST = "probability", "opened", "cost"
+# When the push was sent, and the optional columns with the probability of every template, {} in
+# place of the template's name
+TIME, CHANCE = "time", "p_{}"
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
 Log = list[dict[str, str]]
@@ -60,21 +73,21 @@ def synthetic_log(users: int = 2_000, days: int = 5) -> Log:
             opens = rate[segment] + 0.06 * (template == TARGET[segment])
             log.append(
                 {
-                    "time": f"2026-12-{day:02d}T18:00",
+                    TIME: f"2026-12-{day:02d}T18:00",
                     USER: f"u{i:04d}",
                     SEGMENT: segment,
                     TEMPLATE: template,
                     PROBABILITY: str(probability[template]),
                     REWARD: str(int(rng.random() < opens)),
-                    **{f"p_{name}": str(p) for name, p in probability.items()},
+                    **{CHANCE.format(name): str(p) for name, p in probability.items()},
                 }
             )
     return log
 
 
 def read(path: str) -> Log:
-    """The pushes of a CSV file. A column that the file lacks, or a missing or wrong value, stops it
-    with an error that names the line, the column and what to do."""
+    """The pushes of a CSV file. A column that the file lacks, a missing or wrong value, or a push
+    written twice stops it with an error that names the line, the column and what to do."""
     missing = {
         USER: "write the user's id",
         SEGMENT: "write the group by which the sender picked. If it had none for this user, give "
@@ -83,17 +96,21 @@ def read(path: str) -> Log:
         PROBABILITY: "write the probability with which the sender picked this template",
         REWARD: "write 0 where nothing was opened or bought",
         COST: "write 0 where the push cost nothing",
+        TIME: "write when the push was sent",
     }
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         header = list(reader.fieldnames or [])
-        absent = [name for name in missing if name not in header and name != COST]
+        absent = [name for name in missing if name not in header and name not in (COST, TIME)]
         if absent:
             raise ValueError(
                 f"{path} has no column {', '.join(absent)}. Its columns are {', '.join(header)}: "
                 "set the names at the top of push_log.py"
             )
         log = []
+        # The line where each push stands first, and the pairs of lines with the same push
+        lines: dict[tuple[str, ...], int] = {}
+        again: list[tuple[int, int]] = []
         for push in reader:
             for name in filter(header.__contains__, missing):
                 value, where = push[name], f"line {reader.line_num}, {name}"
@@ -110,9 +127,55 @@ def read(path: str) -> Log:
                     f"which has {', '.join(TARGET)}; add one with the template to send it"
                 )
             log.append(push)
+            if TIME in header:
+                first = lines.setdefault((push[USER], push[TIME], push[TEMPLATE]), reader.line_num)
+                again += [(first, reader.line_num)] * (first != reader.line_num)
     if not log:
         raise ValueError(f"{path}: expected at least one push, found none")
+    if again:
+        raise ValueError(
+            f"lines {again[0][0]} and {again[0][1]} have the same {USER}, {TIME} and {TEMPLATE}: "
+            f"one push written twice. In all {len(again):,} lines repeat a push, as after a join "
+            "with a table of order lines, and each counts its reward once more. Write one row per "
+            "push, with the order's total once. If they are two pushes, make their times differ"
+        )
     return log
+
+
+def unread(log: Log) -> list[str]:
+    """What the script says of the time and the probabilities of every template where it does not
+    find them under their names."""
+    said = []
+    if TIME not in log[0]:
+        said.append(
+            f"no column {TIME}: a push written twice can go unseen. Name the column in TIME at the "
+            "top of push_log.py"
+        )
+    lacking = [name for name in map(CHANCE.format, TARGET.values()) if name not in log[0]]
+    # The columns that hold the probability of the push wherever their template was sent, by the
+    # form of their names
+    forms: dict[str, list[str]] = defaultdict(list)
+    for template in sorted({push[TEMPLATE] for push in log}) if lacking else []:
+        for name in log[0]:
+            if not (name.startswith(template) or name.endswith(template)):
+                continue
+            if all(
+                _alike(push[name], push[PROBABILITY]) for push in log if push[TEMPLATE] == template
+            ):
+                forms["{}".join(name.rsplit(template, 1))].append(name)
+    for form, names in forms.items():
+        todo = f'set CHANCE = "{form}" at the top of push_log.py'
+        if form == CHANCE:
+            todo = f"the log lacks {', '.join(dict.fromkeys(lacking))}"
+        said.append(f"{', '.join(names)}: probabilities of a template that are not read; {todo}")
+    return said
+
+
+def _alike(value: str, probability: str) -> bool:
+    try:
+        return abs(float(value) - float(probability)) < 0.001
+    except ValueError:
+        return False
 
 
 def gain(push: dict[str, str]) -> float:
@@ -139,8 +202,8 @@ def rounds(log: Log, model: bool) -> list[dict[str, Any]]:
         }
         if COST in push:
             row["cost"] = push[COST]
-        if all(f"p_{name}" in push for name in TARGET.values()):
-            row["propensity_target"] = push[f"p_{TARGET[segment]}"]
+        if all(CHANCE.format(name) in push for name in TARGET.values()):
+            row["propensity_target"] = push[CHANCE.format(TARGET[segment])]
         if model:
             # Means over the users of the other fold, so no push is scored by a model that saw it
             rate = rates[fold[push[USER]]]
@@ -201,6 +264,8 @@ def main() -> None:
         outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
     except (OSError, ValueError) as e:
         sys.exit(f"push_log.py: {e}")
+    for line in unread(log):
+        print(line)
     for segment, x in outputs[True]["segments"].items():
         print(sent(log, segment, x))
     for policy, key in (("target", "mean_weight"), ("current policy", "current_mean_weight")):
