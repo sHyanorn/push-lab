@@ -1,0 +1,161 @@
+(1) no copies, cents, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, cents, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, list, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, own, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, template, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, sale, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, time, 1,000 logs | 1 warned | warned <= 1: met
+(1) no copies, opens, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, opens, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, counts, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, small, 1,000 logs | 2 warned | warned <= 1: NOT MET
+(1) no copies, habit, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, habit, credit, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, time, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, user, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, kept, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, day, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, small, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, moves, 1,000 logs | 0 warned | warned <= 1: met
+(1) no copies, costs, credit, 1,000 logs | 0 warned | warned <= 1: met
+(2) the logs of part 3 of direction_rates, 10,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 4 of direction_rates, 76,800 logs | 0 warned | warned = 0: met
+(2) the logs of part 5 of direction_rates, 24,000 logs | 1905 warned | warned = 0: NOT MET
+(2) the logs of part 7 of direction_rates, 12,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 8 of direction_rates, 15,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 9 of direction_rates, 12,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 10 of direction_rates, 16,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 11 of direction_rates, 48,000 logs | 0 warned | warned = 0: met
+(2) the logs of part 12 of direction_rates, 1,200 logs | 0 warned | warned = 0: met
+(3) joined, more, 1.5 lines, 20,000 users x 1, 100 logs | 19 warned | 20 with a new direction, warned >= 80%: met
+(3) joined, more, 1.5 lines, 6,000 users x 3, 100 logs | 18 warned | 21 with a new direction, warned >= 80%: met
+(3) joined, more, 1.5 lines, 3,000 users x 10, 100 logs | 23 warned | 25 with a new direction, warned >= 80%: met
+(3) joined, more, 2.0 lines, 20,000 users x 1, 100 logs | 31 warned | 32 with a new direction, warned >= 80%: met
+(3) joined, more, 2.0 lines, 6,000 users x 3, 100 logs | 33 warned | 34 with a new direction, warned >= 80%: met
+(3) joined, more, 2.0 lines, 3,000 users x 10, 100 logs | 33 warned | 33 with a new direction, warned >= 80%: met
+(3) joined, more, 5.0 lines, 20,000 users x 1, 100 logs | 37 warned | 37 with a new direction, warned >= 80%: met
+(3) joined, more, 5.0 lines, 6,000 users x 3, 100 logs | 35 warned | 35 with a new direction, warned >= 80%: met
+(3) joined, more, 5.0 lines, 3,000 users x 10, 100 logs | 33 warned | 33 with a new direction, warned >= 80%: met
+(3) joined, fewer, 1.5 lines, 20,000 users x 1, 100 logs | 19 warned | 19 with a new direction
+(3) joined, fewer, 1.5 lines, 6,000 users x 3, 100 logs | 12 warned | 17 with a new direction
+(3) joined, fewer, 1.5 lines, 3,000 users x 10, 100 logs | 18 warned | 20 with a new direction, warned >= 80%: met
+(3) joined, fewer, 2.0 lines, 20,000 users x 1, 100 logs | 39 warned | 39 with a new direction, warned >= 80%: met
+(3) joined, fewer, 2.0 lines, 6,000 users x 3, 100 logs | 33 warned | 37 with a new direction, warned >= 80%: met
+(3) joined, fewer, 2.0 lines, 3,000 users x 10, 100 logs | 31 warned | 35 with a new direction, warned >= 80%: met
+(3) joined, fewer, 5.0 lines, 20,000 users x 1, 100 logs | 52 warned | 52 with a new direction, warned >= 80%: met
+(3) joined, fewer, 5.0 lines, 6,000 users x 3, 100 logs | 32 warned | 32 with a new direction, warned >= 80%: met
+(3) joined, fewer, 5.0 lines, 3,000 users x 10, 100 logs | 33 warned | 34 with a new direction, warned >= 80%: met
+(3) joined, all, 1.5 lines, 20,000 users x 1, 100 logs | 1 warned | 1 with a new direction
+(3) joined, all, 1.5 lines, 6,000 users x 3, 100 logs | 1 warned | 1 with a new direction
+(3) joined, all, 1.5 lines, 3,000 users x 10, 100 logs | 2 warned | 2 with a new direction
+(3) joined, all, 2.0 lines, 20,000 users x 1, 100 logs | 1 warned | 1 with a new direction
+(3) joined, all, 2.0 lines, 6,000 users x 3, 100 logs | 3 warned | 3 with a new direction
+(3) joined, all, 2.0 lines, 3,000 users x 10, 100 logs | 1 warned | 1 with a new direction
+(3) joined, all, 5.0 lines, 20,000 users x 1, 100 logs | 3 warned | 3 with a new direction
+(3) joined, all, 5.0 lines, 6,000 users x 3, 100 logs | 4 warned | 4 with a new direction
+(3) joined, all, 5.0 lines, 3,000 users x 10, 100 logs | 1 warned | 1 with a new direction
+(4) no copies, cents, no segment, 500 logs | 0 warned | reported
+(4) no copies, cents, moves, no segment, 500 logs | 0 warned | reported
+(4) no copies, cents, by template, 500 logs | 0 warned | reported
+(4) no copies, cents, by reward, 500 logs | 0 warned | reported
+(4) joined, 3 lines, cents, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, cents, time, 500 logs | 497 warned | reported
+(4) no copies, list, no segment, 500 logs | 0 warned | reported
+(4) no copies, list, moves, no segment, 500 logs | 0 warned | reported
+(4) no copies, list, by template, 500 logs | 0 warned | reported
+(4) no copies, list, by reward, 500 logs | 4 warned | reported
+(4) joined, 3 lines, list, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, list, time, 500 logs | 499 warned | reported
+(4) no copies, own, no segment, 500 logs | 0 warned | reported
+(4) no copies, own, moves, no segment, 500 logs | 10 warned | reported
+(4) no copies, own, by template, 500 logs | 0 warned | reported
+(4) no copies, own, by reward, 500 logs | 5 warned | reported
+(4) joined, 3 lines, own, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, own, time, 500 logs | 493 warned | reported
+(4) no copies, template, no segment, 500 logs | 0 warned | reported
+(4) no copies, template, moves, no segment, 500 logs | 6 warned | reported
+(4) no copies, template, by template, 500 logs | 1 warned | reported
+(4) no copies, template, by reward, 500 logs | 81 warned | reported
+(4) joined, 3 lines, template, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, template, time, 500 logs | 497 warned | reported
+(4) no copies, sale, no segment, 500 logs | 0 warned | reported
+(4) no copies, sale, moves, no segment, 500 logs | 11 warned | reported
+(4) no copies, sale, by template, 500 logs | 13 warned | reported
+(4) no copies, sale, by reward, 500 logs | 6 warned | reported
+(4) joined, 3 lines, sale, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, sale, time, 500 logs | 499 warned | reported
+(4) no copies, opens, no segment, 500 logs | 0 warned | reported
+(4) no copies, opens, moves, no segment, 500 logs | 62 warned | reported
+(4) no copies, opens, by template, 500 logs | 180 warned | reported
+(4) no copies, opens, by reward, 500 logs | 17 warned | reported
+(4) joined, 3 lines, opens, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, opens, time, 500 logs | 499 warned | reported
+(4) no copies, counts, no segment, 500 logs | 0 warned | reported
+(4) no copies, counts, moves, no segment, 500 logs | 20 warned | reported
+(4) no copies, counts, by template, 500 logs | 33 warned | reported
+(4) no copies, counts, by reward, 500 logs | 27 warned | reported
+(4) joined, 3 lines, counts, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, counts, time, 500 logs | 499 warned | reported
+(4) no copies, habit, no segment, 500 logs | 0 warned | reported
+(4) no copies, habit, moves, no segment, 500 logs | 1 warned | reported
+(4) no copies, habit, by template, 500 logs | 0 warned | reported
+(4) no copies, habit, by reward, 500 logs | 0 warned | reported
+(4) joined, 3 lines, habit, kept, 500 logs | 2 warned | reported
+(4) joined, 3 lines, habit, time, 500 logs | 500 warned | reported
+(4) no copies, costs, no segment, 500 logs | 0 warned | reported
+(4) no copies, costs, moves, no segment, 500 logs | 6 warned | reported
+(4) no copies, costs, by template, 500 logs | 30 warned | reported
+(4) no copies, costs, by reward, 500 logs | 28 warned | reported
+(4) joined, 3 lines, costs, kept, 500 logs | 0 warned | reported
+(4) joined, 3 lines, costs, time, 500 logs | 487 warned | reported
+(5) teams, 30% differ, difference +20%, 2,000 users x 10 | one row per push: 0 / 552 / 448 / 0; joined: 50 / 0 / 70 / 880 | wrong / right / cannot_tell / unreadable, reported
+(5) teams, 30% differ, difference +20%, 20,000 users x 10 | one row per push: 0 / 200 / 0 / 0; joined: 0 / 0 / 0 / 200 | wrong / right / cannot_tell / unreadable, reported
+(5) teams, 30% differ, difference -10%, 2,000 users x 10 | one row per push: 0 / 80 / 920 / 0; joined: 821 / 0 / 148 / 31 | wrong / right / cannot_tell / unreadable, reported
+(5) teams, 30% differ, difference -10%, 20,000 users x 10 | one row per push: 0 / 186 / 14 / 0; joined: 0 / 0 / 0 / 200 | wrong / right / cannot_tell / unreadable, reported
+(5) teams, 100% differ, difference -20%, 2,000 users x 10 | one row per push: 0 / 292 / 708 / 0; joined: 34 / 0 / 0 / 966 | wrong / right / cannot_tell / unreadable, reported
+(5) teams, 100% differ, difference -20%, 20,000 users x 10 | one row per push: 0 / 192 / 8 / 0; joined: 0 / 0 / 0 / 200 | wrong / right / cannot_tell / unreadable, reported
+(3) all joined logs with a new direction: 548 of 572 warned | warned >= 95%: met
+D123's check: 87 of 89 met
