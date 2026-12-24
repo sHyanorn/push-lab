@@ -177,7 +177,26 @@ def test_orders_written_once_for_each_line_stop_the_script(push_log: Log, tmp_pa
         "and both have a reward: one push written twice. In all "
         f"{len(log) - len(push_log):,} rewards count once more that way, "
     )
-    assert "Write one row per push, with the order's total once. " in done.stderr
+    assert "the order's total once, or the sum where each line has an amount of its" in done.stderr
+
+
+def test_an_id_of_the_push_tells_two_pushes_of_one_day_apart(push_log: Log, tmp_path: Path) -> None:
+    # The five pushes of a user on one day, with a date for a time
+    log = [push | {"time": "2026-12-01", "push": str(i)} for i, push in enumerate(push_log)]
+    path = _file(tmp_path, log)
+    done = subprocess.run([sys.executable, str(SCRIPT), path], capture_output=True, text=True)
+    assert done.returncode == 1 and "name a column with an id of the push in TIME. " in done.stderr
+    # Done as the message says, the same log goes through
+    script = tmp_path / "push_log.py"
+    script.write_text(
+        SCRIPT.read_text("utf-8").replace('CHANCE = "time",', 'CHANCE = "push",'), "utf-8"
+    )
+    command = [sys.executable, str(script), path]
+    assert subprocess.run(command, capture_output=True, text=True, check=True).stdout == _run()
+    # A join after the ids were given still stops it
+    command[-1] = _file(tmp_path, _joined(log))
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 1 and " have the same user, push and template, " in done.stderr
 
 
 def test_pushes_that_look_alike_by_chance_do_not_stop_the_script(
@@ -206,7 +225,8 @@ def test_a_time_under_another_name_stops_the_script(push_log: Log, tmp_path: Pat
         f"push_log.py: {path} has no column time. Its columns are sent_at, "
     )
     assert done.stderr.endswith(
-        ': set the names at the top of push_log.py. If the log has no time, set TIME = "" there\n'
+        ": set the names at the top of push_log.py. If the log has no time and no id of the push, "
+        'set TIME = "" there\n'
     )
 
 

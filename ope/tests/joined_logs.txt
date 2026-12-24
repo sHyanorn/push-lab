@@ -36,3 +36,9 @@
 (3) 300 users: the two verdicts are the same in 38 of 40; cannot_tell with, target_better without: 2
 (3) 600 users: the two verdicts are the same in 40 of 40
 (3) 1,200 users: the two verdicts are the same in 40 of 40
+(4) before the join: push_log.py stops at 0 of 24 by ids of the push log and at 0 by ids given to the rows of the file
+(4) after the join: push_log.py stops at 24 of 24 by ids of the push log and at 0 by ids given to the rows of the file
+(5) a rule with a true difference of +0.1410 a push on average, lines with amounts of their own
+(5) all lines added up: target_better 24
+(5) the first line alone: target_worse 24
+(6) 4 pushes a day, 8.0% to 9.7% opened, no join: push_log.py stops at 24 of 24 by the date and at 0 by an id of the push

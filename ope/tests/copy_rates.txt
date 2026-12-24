@@ -157,6 +157,6 @@
 (5) teams, 30% differ, difference -10%, 20,000 users x 10 | one row per push: 0 / 186 / 14 / 0; joined: 0 / 0 / 0 / 200 | wrong / right / cannot_tell / unreadable, reported
 (5) teams, 100% differ, difference -20%, 2,000 users x 10 | one row per push: 0 / 292 / 708 / 0; joined: 34 / 0 / 0 / 966 | wrong / right / cannot_tell / unreadable, reported
 (5) teams, 100% differ, difference -20%, 20,000 users x 10 | one row per push: 0 / 192 / 8 / 0; joined: 0 / 0 / 0 / 200 | wrong / right / cannot_tell / unreadable, reported
-(3) all joined logs with a new direction: 548 of 572 warned | warned >= 95%: met
 (6) the logs of part 5 of direction_rates: 1905 of 24,000 warned, 1903 of them with one template for each user, 0 with equal amounts above 0 in a row
+(3) all joined logs with a new direction: 548 of 572 warned | warned >= 95%: met
 D123's check: 87 of 89 met
