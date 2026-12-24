@@ -145,6 +145,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
     weights: est.FloatArray | None = None
     lowest, usual = 1.0, None
     paid: float | None = None
+    copies = np.zeros((3, 4))
     for names, labels, values in chunks(path, ids):
         col = dict(zip(names, values.T, strict=True))
         propensity = col["propensity"]
@@ -181,6 +182,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
             w[:, 2] = largest
         weights = w
         lowest = min(lowest, logged.lowest())
+        copies += logged.copies()
         if logged.cost is not None:
             paid = (paid or 0.0) + float(logged.cost.sum())
     if totals is None or weights is None or usual is None:
@@ -195,7 +197,7 @@ def _sums(path: Path, chunks: Callable[[Path, Labels], Chunks]) -> est.Clusters:
         rows = np.lexsort((cluster, segment))
         segments = est.split(sorted(ids[SEGMENT]), segment[rows], parts.T[rows])
     known = None if known is None else known.T[order]
-    return est.Clusters.of(totals.T[order], weights, usual, lowest, segments, known, paid)
+    return est.Clusters.of(totals.T[order], weights, usual, lowest, segments, known, paid, copies)
 
 
 def _order(ids: _Ids[str]) -> est.IntArray:

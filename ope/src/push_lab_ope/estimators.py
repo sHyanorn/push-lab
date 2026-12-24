@@ -43,6 +43,12 @@ ROUNDING = 0.001
 # The most logs with right propensities, as a share, that may warn that the target's action reached
 # too few clusters (D108)
 RARELY = 0.001
+# The fewest copies of rounds with a reward that carry a warning, the least share that they are of
+# the rounds with a reward that one policy sends more often than the other, and how many standard
+# errors they lie beyond chance (D123)
+COPIES = 10
+COPIED = 0.25
+BEYOND = 4
 # How far ``propensity_target`` may lie from the propensity of the same action, as a share of it
 SAME = 1e-6
 # The lowest probability whose inverse is used as it is, so that sums of inverses are finite
@@ -213,6 +219,66 @@ class Logged:
         with np.errstate(over="ignore", invalid="ignore"):
             return np.array([[w.sum(), ((w / scale(w.max())) ** 2).sum(), w.max()] for w in rows])
 
+    def copies(self) -> FloatArray:
+        """What tells rewards that a join wrote several times (METHODS 14.1, D123), a row for the
+        rounds that the target sends less often than the current policy, as often and more often,
+        or without a current policy than the logging policy: the rounds with a reward, about how
+        many of them are copies, by how many they lie more often than chance has it next to a round
+        of the same cluster and segment that is alike in all but the reward, and the variance of
+        that. All 0 for rewards of two values, as opens are."""
+        out = np.zeros((3, 4))
+        sizes, size = np.unique(self.reward, return_inverse=True)
+        if len(sizes) < 3:
+            return out
+        order = np.argsort(self.cluster, kind="stable")
+        near = np.diff(self.cluster[order]) == 0
+        # The number of each round's kind, the rounds alike in all but the reward
+        kind = np.zeros(len(order), dtype=np.int64)
+        for field in fields(self):
+            column = getattr(self, field.name)
+            if column is None or field.name in ("cluster", "reward"):
+                continue
+            _, label = np.unique(column[order], return_inverse=True)
+            if field.name == "segment":
+                near &= np.diff(label) == 0
+            _, kind = np.unique(kind * len(order) + label, return_inverse=True)
+        size = size[order]
+        alike = near & (np.diff(kind) == 0)
+        same = alike & (np.diff(size) == 0)
+        # The most common reward of each kind, or that of the log where a kind has none twice, with
+        # copies counted once: costs in the reward give each template one of its own
+        once = np.append(True, ~same)
+        pairs, count = np.unique((kind * len(sizes) + size)[once], return_counts=True)
+        best = np.lexsort((pairs, -count))
+        kinds, first = np.unique(pairs[best] // len(sizes), return_index=True)
+        usual = np.where(
+            count[best][first] > 1,
+            pairs[best][first] % len(sizes),
+            np.bincount(size[once]).argmax(),
+        )
+        paid = size != usual[kind]
+
+        def neighbors(pair: npt.NDArray[np.bool_], rounds: npt.NDArray[np.bool_]) -> FloatArray:
+            """Per kind the neighbors of its ``rounds`` in the pairs that ``pair`` marks."""
+            of = np.append(False, pair).astype(np.float64) + np.append(pair, False)
+            return np.bincount(kind[rounds], of[rounds], len(kinds))
+
+        # The share of the neighbors of the rounds without a reward that are alike. The logging
+        # policy draws each action anew, so it holds for the rounds with a reward too
+        all_, found = neighbors(near, ~paid), neighbors(alike, ~paid)
+        share = np.divide(found, all_, out=np.zeros(len(kinds)), where=all_ > 0)
+        chance = neighbors(near, paid) * share
+        beyond = (neighbors(alike, paid) - chance) / 2
+        copied = np.divide(beyond, 1 - share, out=np.zeros(len(kinds)), where=share < 1)
+        exact = np.bincount(kind[1:][same & paid[1:]], minlength=len(kinds))
+        copied = np.clip(copied, 0, exact)
+        rounds = np.bincount(kind[paid], minlength=len(kinds))
+        base = 1.0 if self.current_weight is None else self.current_weight
+        side = np.zeros(len(kinds), dtype=np.int64)
+        side[kind] = np.sign(self.weight - base)[order] + 1
+        np.add.at(out, side, np.array([rounds, copied, beyond, chance * (1 - share) / 2]).T)
+        return out
+
     def lowest(self) -> float:
         """The lowest propensity or, without propensities, one over the largest weight of either
         policy, which is no lower."""
@@ -237,7 +303,16 @@ class Logged:
         totals = add(None, k, idx, self.terms(), False).T
         usual = self.usual()
         paid = None if self.cost is None else float(self.cost.sum())
-        return Clusters.of(totals, self.weights(usual), usual, self.lowest(), segments, known, paid)
+        return Clusters.of(
+            totals,
+            self.weights(usual),
+            usual,
+            self.lowest(),
+            segments,
+            known,
+            paid,
+            self.copies(),
+        )
 
     def sums(self) -> FloatArray:
         """Per cluster [count, sum w r, sum w, sum q_target, sum w (r - q_logged)]."""
@@ -296,7 +371,7 @@ class Clusters:
     both, is the smallest of the cluster's rounds. ``apart`` holds the rows of ``Logged.weights`` on
     the distance of the two policies' weights and on the rewards, ``usual`` the most common reward
     and, for a log with costs, ``cost`` the last of ``Logged.terms`` and ``paid`` the sum of all
-    costs."""
+    costs. ``copies`` is ``Logged.copies``."""
 
     sums: FloatArray
     weight_sum: float
@@ -311,6 +386,7 @@ class Clusters:
     usual: float = 0.0
     cost: FloatArray | None = None
     paid: float | None = None
+    copies: FloatArray | None = None
 
     @classmethod
     def of(
@@ -322,12 +398,12 @@ class Clusters:
         segments: dict[str, FloatArray] | None,
         known: FloatArray | None,
         paid: float | None,
+        copies: FloatArray,
     ) -> Clusters:
         """From ``Logged.terms`` summed per cluster, ``Logged.weights`` for the reward ``usual``,
-        ``Logged.lowest``, the sums per segment, ``Logged.known`` summed per cluster and the sum of
-        the costs. A sum per
-        cluster too large for the estimates to be finite numbers stops it with an error that names
-        the column."""
+        ``Logged.lowest``, the sums per segment, ``Logged.known`` summed per cluster, the sum of
+        the costs and ``Logged.copies``. A sum per cluster too large for the estimates to be finite
+        numbers stops it with an error that names the column."""
         # A resample adds up at most len(totals) sums of a column; a quarter of the largest
         # float leaves room for the estimates, their differences and their intervals
         limit = sys.float_info.max / (4 * len(totals))
@@ -351,7 +427,13 @@ class Clusters:
                 "number, times the weights too"
             )
         target = replace(
-            policy(0), lowest=lowest, segments=segments, known=known, usual=usual, paid=paid
+            policy(0),
+            lowest=lowest,
+            segments=segments,
+            known=known,
+            usual=usual,
+            paid=paid,
+            copies=copies,
         )
         if totals.shape[1] == 5:
             return target
@@ -872,6 +954,7 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
             f"the most common reward is {data.usual:g}, so reward was most likely already less the "
             "cost, which is now taken off twice: add the cost back to reward"
         )
+    warnings += _copied(data)
     if undefined:
         which = "" if current is None else " of the target or the current policy"
         warnings.append(
@@ -888,6 +971,23 @@ def _summarize(data: Clusters, boot: FloatArray, current: FloatArray | None) -> 
     elif notes:
         out["note"] = "; ".join(notes)
     return out
+
+
+def _copied(data: Clusters) -> list[str]:
+    """A warning on rewards that a join wrote several times. Only those of rounds that one policy
+    sends more often move the difference, so either side can bring it (D123)."""
+    if data.copies is None:
+        return []
+    rounds, copied, beyond, variance = data.copies.T
+    many = (copied >= COPIES) & (copied > COPIED * rounds) & (beyond > BEYOND * np.sqrt(variance))
+    if not many.any():
+        return []
+    return [
+        f"about {copied.sum():,.0f} of the {rounds.sum():,.0f} rounds with a reward are copies of "
+        "the round before them, as after a join with a table of order lines, so their rewards "
+        "count several times. Write one row per push, with the order's total once. If they are no "
+        "copies, sort the file by time, add segment and run again"
+    ]
 
 
 def _left_out(data: Clusters, policy: str) -> list[str]:
