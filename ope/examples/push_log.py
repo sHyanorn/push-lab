@@ -18,12 +18,16 @@ your rule goes by something else, such as a feature of the user, or picks at ran
 your own, write the file of USAGE.md yourself: ``target_prob`` is the probability that your rule
 gives the template sent.
 
-Write one row per push. Rewards that count twice, in rows with the same user, time and template as
-after a join with a table of order lines, stop the script. The reward can be an amount, 0 where
-nothing was bought. With a column ``COST``, what the push cost, the answer is about the reward less
-the cost. ``segment`` is the group by which the sender picked, as it was at the time of the push; if
-the sender changed during the log, add the period to it, as in "new, before 5 December", with a line
-for each in ``TARGET``.
+Write one row per push. A join with a table of order lines writes a push once for each line of its
+order: write the order's total once, or the sum where each line has an amount of its own. Rewards
+that stand twice for the same user, time and template stop the script. ``TIME`` can also name an id
+of the push, which tells two pushes at one time apart. Give the ids in the push log, before the
+join, since ids given after it hide the copies.
+
+The reward can be an amount, 0 where nothing was bought. With a column ``COST``, what the push cost,
+the answer is about the reward less the cost. ``segment`` is the group by which the sender picked,
+as it was at the time of the push; if the sender changed during the log, add the period to it, as in
+"new, before 5 December", with a line for each in ``TARGET``.
 
 A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
 share that the log's probabilities state. The mean weight is the first over the second, about 1 when
@@ -51,13 +55,14 @@ from push_lab_ope import estimators, logs
 # The names of the columns in your log; one named COST is read if the log has it
 USER, SEGMENT, TEMPLATE = "user", "segment", "template"
 PROBABILITY, REWARD, COST = "probability", "opened", "cost"
-# When the push was sent, or "" if the log has no time, and the optional columns with the
-# probability of every template, {} in place of the template's name
+# When the push was sent, or better an id of the push, given before any join with orders, and ""
+# if the log has neither. Then the optional columns with the probability of every template, {} in
+# place of the template's name
 TIME, CHANCE = "time", "p_{}"
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
 # Rewards that count twice stop the script above this share of the rewards. Two pushes to a user in
-# one minute, or on one day where the time is a date, can look like one
+# one minute, or on one day where the time is a date, can look like one without an id of the push
 TWICE = 0.05
 Log = list[dict[str, str]]
 
@@ -101,13 +106,15 @@ def read(path: str) -> Log:
         COST: "write 0 where the push cost nothing",
     }
     if TIME:
-        missing[TIME] = "write when the push was sent"
+        missing[TIME] = "write when the push was sent, or its id"
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         header = list(reader.fieldnames or [])
         absent = [name for name in missing if name not in header and name != COST]
         if absent:
-            timeless = '. If the log has no time, set TIME = "" there' * (TIME in absent)
+            timeless = '. If the log has no time and no id of the push, set TIME = "" there' * (
+                TIME in absent
+            )
             raise ValueError(
                 f"{path} has no column {', '.join(absent)}. Its columns are {', '.join(header)}: "
                 f"set the names at the top of push_log.py{timeless}"
@@ -140,8 +147,10 @@ def read(path: str) -> Log:
         raise ValueError(
             f"lines {first} and {second} have the same {USER}, {TIME} and {TEMPLATE}, and both "
             f"have a reward: one push written twice. In all {len(again):,} rewards count once more "
-            "that way, as after a join with a table of order lines. Write one row per push, with "
-            "the order's total once. If they are two pushes, make their times differ"
+            "that way, as after a join with a table of order lines. Write one row per push: the "
+            "order's total once, or the sum where each line has an amount of its own. If they are "
+            "two pushes, name a column with an id of the push in TIME. Give the ids in the push "
+            "log, before the join: ids given after it hide the copies"
         )
     return log
 

@@ -40,7 +40,7 @@ with an outcome model: target_better
   difference a push, IPS: +0.0648 (+0.0488 to +0.0799)
 ```
 
-The log needs the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
+The log needs one row per push, with the total of its order once: the time, the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
 
 Use it to choose what to send. To choose how often, run a randomized test (finding 4 below).
 
