@@ -1,9 +1,10 @@
-"""The runs of D123: how often the warning on copied rewards comes in logs without copies, how often
-where a join repeated the rounds with a purchase, and whether the check is met.
+"""The runs of D123: how often a rule for copied rewards warns in logs without copies, how often in
+logs where a join repeated the rounds with a purchase, and whether the check is met. It is not, so
+the package does not have the rule, and ``copies`` and ``warns`` keep it here as it was run.
 
 ``python ope/tests/copy_rates.py`` prints a line for each cell, committed as ``copy_rates.txt``, and
 with numbers of parts behind it, those parts alone. It takes about 25 minutes on 4 cores, most of
-them for part 2. Every probability is right. The parts:
+them for parts 2 and 3. Every probability is right. The parts:
 
 1. logs of one row per push, ``world``: rewards of ``REWARDS`` in the forms of ``FORMS``
 2. the logs of ``direction_rates`` whose rewards are amounts, with the seeds of its own runs
@@ -11,6 +12,9 @@ them for part 2. Every probability is right. The parts:
    has lines, 1 and a Poisson number, 1.5, 2 or 5 on average. Read are the logs whose verdict
    without the warning is a direction that the same log had not before the join
 4. logs without copies that the rule can take for joined ones, and joined ones that it cannot see
+5. what a join does to the verdict, added after the check: the ordinary teams of part 7 of
+   ``direction_rates``, in which the orders of the worse policy have 5 lines on average and the
+   others 1
 """
 
 import os
@@ -18,10 +22,11 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 import direction_rates
 from push_lab_ope import estimators as est
@@ -50,6 +55,12 @@ SILENT = (
     ("time", True),
 )
 RIGHT, JOINED, OTHER = 1_000, 100, 500
+# Part 5: the cells of ``direction_rates.TEAMS``
+TEAMS = (0, 1, 2)
+# The rule: the fewest copies that warn, the least share that they are of the rounds with a reward
+# that one policy sends more often than the other, and how many standard errors they lie beyond
+# chance
+COPIES, COPIED, BEYOND = 10, 0.25, 4
 # The first number of every seed; another one tries the script
 SEED = 123
 
@@ -158,6 +169,74 @@ def joined(rng: np.random.Generator, rows: Rows, side: str, lines: float) -> Row
     return out.take(np.lexsort((rng.random(len(out.day)), out.day)))
 
 
+def copies(log: est.Logged) -> est.FloatArray:
+    """What tells rewards that a join wrote several times (METHODS 14.1, D123), a row for the
+    rounds that the target sends less often than the current policy, as often and more often,
+    or without a current policy than the logging policy: the rounds with a reward, about how
+    many of them are copies, by how many they lie more often than chance has it next to a round
+    of the same cluster and segment that is alike in all but the reward, and the variance of
+    that. All 0 for rewards of two values, as opens are."""
+    out = np.zeros((3, 4))
+    sizes, size = np.unique(log.reward, return_inverse=True)
+    if len(sizes) < 3:
+        return out
+    order = np.argsort(log.cluster, kind="stable")
+    near = np.diff(log.cluster[order]) == 0
+    # The number of each round's kind, the rounds alike in all but the reward
+    kind = np.zeros(len(order), dtype=np.int64)
+    for field in fields(log):
+        column = getattr(log, field.name)
+        if column is None or field.name in ("cluster", "reward"):
+            continue
+        _, label = np.unique(column[order], return_inverse=True)
+        if field.name == "segment":
+            near &= np.diff(label) == 0
+        _, kind = np.unique(kind * len(order) + label, return_inverse=True)
+    size = size[order]
+    alike = near & (np.diff(kind) == 0)
+    same = alike & (np.diff(size) == 0)
+    # The most common reward of each kind, or that of the log where a kind has none twice, with
+    # copies counted once: costs in the reward give each template one of its own
+    once = np.append(True, ~same)
+    pairs, count = np.unique((kind * len(sizes) + size)[once], return_counts=True)
+    best = np.lexsort((pairs, -count))
+    kinds, first = np.unique(pairs[best] // len(sizes), return_index=True)
+    usual = np.where(
+        count[best][first] > 1,
+        pairs[best][first] % len(sizes),
+        np.bincount(size[once]).argmax(),
+    )
+    paid = size != usual[kind]
+
+    def neighbors(pair: npt.NDArray[np.bool_], rounds: npt.NDArray[np.bool_]) -> est.FloatArray:
+        """Per kind the neighbors of its ``rounds`` in the pairs that ``pair`` marks."""
+        of = np.append(False, pair).astype(np.float64) + np.append(pair, False)
+        return np.bincount(kind[rounds], of[rounds], len(kinds))
+
+    # The share of the neighbors of the rounds without a reward that are alike. The logging
+    # policy draws each action anew, so it holds for the rounds with a reward too
+    all_, found = neighbors(near, ~paid), neighbors(alike, ~paid)
+    share = np.divide(found, all_, out=np.zeros(len(kinds)), where=all_ > 0)
+    chance = neighbors(near, paid) * share
+    beyond = (neighbors(alike, paid) - chance) / 2
+    copied = np.divide(beyond, 1 - share, out=np.zeros(len(kinds)), where=share < 1)
+    exact = np.bincount(kind[1:][same & paid[1:]], minlength=len(kinds))
+    copied = np.clip(copied, 0, exact)
+    rounds = np.bincount(kind[paid], minlength=len(kinds))
+    base = 1.0 if log.current_weight is None else log.current_weight
+    side = np.zeros(len(kinds), dtype=np.int64)
+    side[kind] = np.sign(log.weight - base)[order] + 1
+    np.add.at(out, side, np.array([rounds, copied, beyond, chance * (1 - share) / 2]).T)
+    return out
+
+
+def warns(found: est.FloatArray) -> bool:
+    """Whether ``copies`` bring the warning, on either side."""
+    rounds, copied, beyond, variance = found.T
+    many = (copied >= COPIES) & (copied > COPIED * rounds)
+    return bool((many & (beyond > BEYOND * np.sqrt(variance))).any())
+
+
 def written(rng: np.random.Generator, task: Task) -> est.Logged:
     """The log of a task of parts 1, 2 and 4."""
     part, kind, form, size, _ = task
@@ -185,25 +264,41 @@ def written(rng: np.random.Generator, task: Task) -> est.Logged:
 def run(task: Task) -> tuple[Task, str]:
     part, kind, form, size, r = task
     rng = np.random.default_rng([SEED, *task])
+    if part == 5:
+        return task, " ".join(joined_team(rng, task))
     if part != 3:
-        # The warning rests on ``copies`` alone and on no resample
-        data = replace(est.Clusters(np.zeros((1, 5)), 0, 0, 0), copies=written(rng, task).copies())
-        return task, "warned" if est._copied(data) else "silent"
+        # The rule reads no resample
+        return task, "warned" if warns(copies(written(rng, task))) else "silent"
     users, pushes = SIZES[size]
     reward = ("cents", "list")[r % 2]
     rows = world(rng, reward, users, np.full(users, pushes), "time", 0.06)
     after = joined(rng, rows, SIDES[kind], LINES[form]).log()
     try:
         before = est.evaluate(rows.log(), 200, r)["verdict"]
-        clusters = after.clusters()
-        verdict = est.evaluate(replace(clusters, copies=None), 200, r)["verdict"]
+        verdict = est.evaluate(after, 200, r)["verdict"]
     except ValueError as e:
         if "never chooses a logged action" not in str(e):
             raise
         return task, "stopped"
     if verdict not in ("target_better", "target_worse") or verdict == before:
         return task, "other"
-    return task, "warned" if est._copied(clusters) else "silent"
+    return task, "warned" if warns(copies(after)) else "silent"
+
+
+def joined_team(rng: np.random.Generator, task: Task) -> list[str]:
+    """What the verdict on a log of part 5 is before the join and after it."""
+    _, kind, _, size, r = task
+    users, rounds, _ = direction_rates.SIZES[7][size]
+    log, _, better = direction_rates.teams(rng, (7, TEAMS[kind], 0, users, rounds, r))
+    assert log.current_weight is not None
+    apart = log.weight - log.current_weight
+    on = (log.reward > 0) & ((apart < 0) if better else (apart > 0))
+    rows = np.repeat(np.arange(len(on)), np.where(on, 1 + rng.poisson(4, len(on)), 1))
+    columns: dict[str, Any] = {f.name: getattr(log, f.name) for f in fields(log)}
+    after = replace(log, **{k: x[rows] for k, x in columns.items() if x is not None})
+    said = direction_rates.names(better)
+    verdicts = [str(est.evaluate(x, seed=r)["verdict"]) for x in (log, after)]
+    return [said.get(verdict, verdict) for verdict in verdicts]
 
 
 def tasks(parts: list[int]) -> Iterator[Task]:
@@ -220,6 +315,10 @@ def tasks(parts: list[int]) -> Iterator[Task]:
         for form in range(len(SILENT)):
             for kind in range(len(REWARDS)):
                 yield from ((4, kind, form, 0, r) for r in range(OTHER))
+    if 5 in parts:
+        for kind in range(len(TEAMS)):
+            for size, (_, _, logs) in enumerate(direction_rates.SIZES[7]):
+                yield from ((5, kind, 0, size, r) for r in range(logs))
     if 2 in parts:
         # Rewards that are 0 or 1, or all differ, cannot bring the warning
         for part, kinds in AMOUNTS.items():
@@ -245,7 +344,7 @@ AMOUNTS: dict[int, list[int]] = {
 def main() -> None:
     # One thread to a worker, read by the numpy that each worker imports
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    parts = [int(part) for part in sys.argv[1:]] or [1, 2, 3, 4]
+    parts = [int(part) for part in sys.argv[1:]] or [1, 2, 3, 4, 5]
     totals: dict[tuple[int, int, int, int], Counter[str]] = defaultdict(Counter)
     with ProcessPoolExecutor(WORKERS) as pool:
         for task, mark in pool.map(run, tasks(parts), chunksize=16):
@@ -263,6 +362,20 @@ def main() -> None:
             met = warned == 0
             name = f"the logs of part {kind} of direction_rates"
             said = f"warned = 0: {'met' if met else 'NOT MET'}"
+        elif part == 5:
+            users, pushes, _ = direction_rates.SIZES[7][size]
+            _, share, effect, _ = direction_rates.TEAMS[TEAMS[kind]]
+            name = (
+                f"teams, {share:.0%} differ, difference {effect:+.0%}, {users:,} users x {pushes}"
+            )
+            for at, when in enumerate(("one row per push", "joined")):
+                marks = Counter[str]()
+                for mark, n in count.items():
+                    marks[mark.split()[at]] += n
+                counts = " / ".join(str(marks[v]) for v in direction_rates.SAID)
+                name += f"{'; ' if at else ' | '}{when}: {counts}"
+            print(f"(5) {name} | wrong / right / cannot_tell / unreadable, reported")
+            continue
         elif part == 3:
             users, pushes = SIZES[size]
             name = f"joined, {SIDES[kind]}, {LINES[form]} lines, {users:,} users x {pushes}"

@@ -164,38 +164,49 @@ def _joined(log: Log) -> Log:
     return out
 
 
-def test_a_push_written_twice_stops_the_script(push_log: Log, tmp_path: Path) -> None:
+def test_orders_written_once_for_each_line_stop_the_script(push_log: Log, tmp_path: Path) -> None:
     log = _joined(push_log)
-    first = next(i for i, push in enumerate(log) if push == log[i + 1])
+    first = next(i for i, push in enumerate(log) if push == log[i + 1] and push["opened"] != "0")
     done = subprocess.run(
         [sys.executable, str(SCRIPT), _file(tmp_path, log)], capture_output=True, text=True
     )
     assert done.returncode == 1 and done.stdout == ""
     # The header is line 1
     assert done.stderr.startswith(
-        f"push_log.py: lines {first + 2} and {first + 3} have the same user, time and template: "
-        f"one push written twice. In all {len(log) - len(push_log):,} lines repeat a push, "
+        f"push_log.py: lines {first + 2} and {first + 3} have the same user, time and template, "
+        "and both have a reward: one push written twice. In all "
+        f"{len(log) - len(push_log):,} rewards count once more that way, "
     )
     assert "Write one row per push, with the order's total once. " in done.stderr
 
 
-def _without_time(log: Log) -> Log:
-    return [{k: v for k, v in push.items() if k != "time"} for push in log]
+def test_pushes_that_look_alike_by_chance_do_not_stop_the_script(
+    push_log: Log, tmp_path: Path
+) -> None:
+    # A second push within the minute: one in fifty of those without an open, and none with one
+    log = []
+    for i, push in enumerate(push_log):
+        log += [push] * (2 if push["opened"] == "0" and i % 50 == 0 else 1)
+    assert len(log) > len(push_log) + 100
+    assert _run(_file(tmp_path, log)).startswith("active users got streak in ")
+    # With an open in both the script says so, and goes on where they are few
+    opened = [push for push in push_log if push["opened"] == "1"]
+    out = _run(_file(tmp_path, log + opened[:5]))
+    assert out.startswith(
+        "5 rewards stand in a line with the user, time and template of another reward: if two such "
+        "lines are one push, keep one of them\nactive users got streak in "
+    )
 
 
 NO_TIME = (
-    "no column time: a push written twice can go unseen. Name the column in TIME at the top of "
-    "push_log.py\n"
+    "no column time: a push written twice goes unseen, as after a join with a table of order "
+    "lines. Name the column in TIME at the top of push_log.py\n"
 )
 
 
-def test_a_log_without_a_time_says_so_and_still_shows_a_join(push_log: Log, tmp_path: Path) -> None:
-    # Pushes in the order of a user's own, several of which can be alike
-    out = _run(_file(tmp_path, _without_time(push_log)))
-    assert out == NO_TIME + _run()
-    out = _run(_file(tmp_path, _without_time(_joined(push_log))))
-    assert out.startswith(NO_TIME) and out.count("an outcome model: unreadable\n") == 2
-    assert all(" rounds with a reward are copies of the round before " in x for x in _warnings(out))
+def test_a_log_without_a_time_says_so(push_log: Log, tmp_path: Path) -> None:
+    log = [{k: v for k, v in push.items() if k != "time"} for push in push_log]
+    assert _run(_file(tmp_path, log)) == NO_TIME + _run()
 
 
 def test_probabilities_under_other_names_are_named(push_log: Log, tmp_path: Path) -> None:

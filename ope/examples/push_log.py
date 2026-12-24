@@ -18,12 +18,12 @@ your rule goes by something else, such as a feature of the user, or picks at ran
 your own, write the file of USAGE.md yourself: ``target_prob`` is the probability that your rule
 gives the template sent.
 
-Write one row per push. The same user, time and template twice is one push written twice, as after a
-join with a table of order lines, and stops the script. The reward can be an amount, 0 where nothing
-was bought. With a column ``COST``, what the push cost, the answer is about the reward less the
-cost. ``segment`` is the group by which the sender picked, as it was at the time of the push; if the
-sender changed during the log, add the period to it, as in "new, before 5 December", with a line for
-each in ``TARGET``.
+Write one row per push. Rewards that count twice, in rows with the same user, time and template as
+after a join with a table of order lines, stop the script. The reward can be an amount, 0 where
+nothing was bought. With a column ``COST``, what the push cost, the answer is about the reward less
+the cost. ``segment`` is the group by which the sender picked, as it was at the time of the push; if
+the sender changed during the log, add the period to it, as in "new, before 5 December", with a line
+for each in ``TARGET``.
 
 A line for each segment gives the share of its pushes that sent the template of ``TARGET`` and the
 share that the log's probabilities state. The mean weight is the first over the second, about 1 when
@@ -56,6 +56,9 @@ PROBABILITY, REWARD, COST = "probability", "opened", "cost"
 TIME, CHANCE = "time", "p_{}"
 # The target policy: the template it sends each segment
 TARGET = {"new": "tips", "casual": "streak", "active": "streak"}
+# Rewards that count twice stop the script above this share of the rewards. Two pushes to a user in
+# one minute, or on one day where the time is a date, can look like one
+TWICE = 0.05
 Log = list[dict[str, str]]
 
 
@@ -86,8 +89,8 @@ def synthetic_log(users: int = 2_000, days: int = 5) -> Log:
 
 
 def read(path: str) -> Log:
-    """The pushes of a CSV file. A column that the file lacks, a missing or wrong value, or a push
-    written twice stops it with an error that names the line, the column and what to do."""
+    """The pushes of a CSV file. A column that the file lacks, a missing or wrong value, or pushes
+    written twice stop it with an error that names the line, the column and what to do."""
     missing = {
         USER: "write the user's id",
         SEGMENT: "write the group by which the sender picked. If it had none for this user, give "
@@ -108,9 +111,8 @@ def read(path: str) -> Log:
                 "set the names at the top of push_log.py"
             )
         log = []
-        # The line where each push stands first, and the pairs of lines with the same push
-        lines: dict[tuple[str, ...], int] = {}
-        again: list[tuple[int, int]] = []
+        # The line of each push
+        lines = []
         for push in reader:
             for name in filter(header.__contains__, missing):
                 value, where = push[name], f"line {reader.line_num}, {name}"
@@ -127,29 +129,55 @@ def read(path: str) -> Log:
                     f"which has {', '.join(TARGET)}; add one with the template to send it"
                 )
             log.append(push)
-            if TIME in header:
-                first = lines.setdefault((push[USER], push[TIME], push[TEMPLATE]), reader.line_num)
-                again += [(first, reader.line_num)] * (first != reader.line_num)
+            lines.append(reader.line_num)
     if not log:
         raise ValueError(f"{path}: expected at least one push, found none")
-    if again:
+    again, share = written_twice(log)
+    if share > TWICE:
+        first, second = (lines[i] for i in again[0])
         raise ValueError(
-            f"lines {again[0][0]} and {again[0][1]} have the same {USER}, {TIME} and {TEMPLATE}: "
-            f"one push written twice. In all {len(again):,} lines repeat a push, as after a join "
-            "with a table of order lines, and each counts its reward once more. Write one row per "
-            "push, with the order's total once. If they are two pushes, make their times differ"
+            f"lines {first} and {second} have the same {USER}, {TIME} and {TEMPLATE}, and both "
+            f"have a reward: one push written twice. In all {len(again):,} rewards count once more "
+            "that way, as after a join with a table of order lines. Write one row per push, with "
+            "the order's total once. If they are two pushes, make their times differ"
         )
     return log
 
 
-def unread(log: Log) -> list[str]:
-    """What the script says of the time and the probabilities of every template where it does not
-    find them under their names."""
+def written_twice(log: Log) -> tuple[list[tuple[int, int]], float]:
+    """The pushes with a reward that repeat the user, time and template of one with a reward, each
+    behind that one, by their places in the log, and their share of the rewards. It is the larger
+    share of the pushes with the template of ``TARGET`` and of the others, since rewards that count
+    twice on one side alone can turn the verdict round."""
+    places: dict[tuple[str, ...], int] = {}
+    again = []
+    rewards, twice = [0, 0], [0, 0]
+    for i, push in enumerate(log if TIME in log[0] else []):
+        if float(push[REWARD]) == 0:
+            continue
+        side = int(push[TEMPLATE] == TARGET[push[SEGMENT]])
+        rewards[side] += 1
+        first = places.setdefault((push[USER], push[TIME], push[TEMPLATE]), i)
+        if first != i:
+            again.append((first, i))
+            twice[side] += 1
+    return again, max(n / max(of, 1) for n, of in zip(twice, rewards, strict=True))
+
+
+def remarks(log: Log) -> list[str]:
+    """What the script says of a log before its result: a time or probabilities of every template
+    that it does not find under their names, and a few rewards that may count twice."""
     said = []
+    again, _ = written_twice(log)
+    if again:
+        said.append(
+            f"{len(again):,} rewards stand in a line with the {USER}, {TIME} and {TEMPLATE} of "
+            "another reward: if two such lines are one push, keep one of them"
+        )
     if TIME not in log[0]:
         said.append(
-            f"no column {TIME}: a push written twice can go unseen. Name the column in TIME at the "
-            "top of push_log.py"
+            f"no column {TIME}: a push written twice goes unseen, as after a join with a table of "
+            "order lines. Name the column in TIME at the top of push_log.py"
         )
     lacking = [name for name in map(CHANCE.format, TARGET.values()) if name not in log[0]]
     # The columns that hold the probability of the push wherever their template was sent, by the
@@ -264,7 +292,7 @@ def main() -> None:
         outputs = {model: evaluate(rounds(log, model)) for model in (True, False)}
     except (OSError, ValueError) as e:
         sys.exit(f"push_log.py: {e}")
-    for line in unread(log):
+    for line in remarks(log):
         print(line)
     for segment, x in outputs[True]["segments"].items():
         print(sent(log, segment, x))

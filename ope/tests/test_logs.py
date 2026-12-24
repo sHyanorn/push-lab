@@ -6,7 +6,6 @@ from dataclasses import fields, replace
 from importlib import resources
 from importlib.metadata import entry_points, version
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pytest
@@ -257,31 +256,6 @@ def test_the_costs_are_read_by_chunk_and_row_by_row(
     assert found.paid == pytest.approx(cost.sum())
     monkeypatch.setattr(logs, "_chunks", logs._rounds)
     _assert_same(logs.read_logs(path), found)
-
-
-def test_copies_are_counted_in_every_part_of_a_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(logs, "ROWS", 100)
-    rows, logged = _rounds(300, current=True)
-    # Two rewards of each part stand three times, one behind the other
-    reward = np.where(np.arange(300) % 50 < 3, 5.0 + np.arange(300) // 50 % 2, 0.0)
-    of = np.where(reward > 0, np.arange(300) // 50 * 50, np.arange(300))
-    rows = [[rows[i][0], repr(r), *rows[i][2:]] for i, r in zip(of, reward.tolist(), strict=True)]
-    path = _write(tmp_path / "logs.csv", [*HEADER, *logs.CURRENT], rows)
-    found = logs.read_logs(path).copies
-    assert found is not None
-    columns: dict[str, Any] = {f.name: getattr(logged, f.name) for f in fields(logged)}
-    columns = {k: x[of] for k, x in columns.items() if x is not None} | {"reward": reward}
-    parts = [
-        est.Logged(**{k: x[i : i + 100] for k, x in columns.items()}).copies()
-        for i in (0, 100, 200)
-    ]
-    np.testing.assert_allclose(found, sum(parts), rtol=1e-12)
-    # Four of the six rewards of each part are copies
-    assert found[:, 0].sum() == 18 and 9 < found[:, 1].sum() <= 12
-    monkeypatch.setattr(logs, "_chunks", logs._rounds)
-    np.testing.assert_array_equal(logs.read_logs(path).copies, found)
 
 
 def test_blanks_around_a_label_are_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
