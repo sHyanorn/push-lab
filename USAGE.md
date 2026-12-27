@@ -155,7 +155,7 @@ A run with a reward of 1 for every purchase answers whether more people buy. It 
 
 If `reward` already holds the costs, nearly every push has a reward of its own and the purchases no longer count. Put the cost into `cost` ([D115, D116](docs/DECISIONS.md)).
 
-What is still wrong without a warning, in simulated logs without an outcome model. But for one team's revenue and the last row the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
+What is still wrong without a warning, in simulated logs without an outcome model. But for one team's revenue, the row in which the sender picks the new policy's template with 1% to 10%, and the last row, the policies are drawn at random; for one pair close in value the share can be far higher. In all other logs the verdict is `cannot_tell` or `unreadable`.
 
 | Logs, users x pushes of each | Wrong direction | Right one |
 |---|---|---|
@@ -170,9 +170,10 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | The same, one that sells fewer and larger and earns up to 21% more or less, with amounts close to each other | 2.5% | 15% |
 | The same, a new policy that sells alike and earns the same, 2,000 and 20,000 x 10 | 0.8% to 6.5% | |
 | The same, a new policy that sells fewer and larger and earns the same, 2,000 and 20,000 x 10 | 0% to 19% | |
-| Right, one policy's templates hardly sent in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
-| Right, one policy's templates hardly sent in two segments and the policies different in all, 1,000 x 5 | 1.4% | 2.4% |
+| Right, one policy's templates sent with 0.1% to 0.3% in some segments and the policies alike in the others, 100 to 2,000 x 5 | at most 0.2% | at most 0.3% |
+| Right, one policy's templates sent with 0.1% to 0.3% in two segments, the policies different in all and in what they earn, 1,000 x 5 | 1.4% | 2.4% |
 | The same, 3,000 x 5 | 2.9% | 5.3% |
+| Right, the new policy's template sent with 1% to 10% to 5% or 15% of the users and with 50% to the others, both policies earn the same, opens in 2% to 10% of pushes, 2,000 and 10,000 x 4 | 0% to 29% | |
 | Another model's probabilities, with odds typically 5% to 35% off, 6,000 x 20 | 0.2% to 0.3% | 10% to 41% |
 | `target_prob` 5% too low, which hides a gain, 6,000 x 20 | 0.3% | 13% |
 | Right, one team's revenue, joined with order lines: the orders of the worse policy have 5 lines on average and the others 1, 2,000 x 10 | 3% to 82% | 0% |
@@ -180,6 +181,8 @@ What is still wrong without a warning, in simulated logs without an outcome mode
 | `propensity` as each template's share of the whole log, after a change of the sender, 2,000 x 5 | 98% | 0% |
 
 The 19% come from a new policy whose purchases are few and hold some very large amounts, in a log whose other amounts are close to each other: 0.4 purchases for one of the policy you run, 2,000 users. With 20,000 users it is 9% to 13%. The verdict is nearly always `target_worse`, and nothing in the output warns ([D121](docs/DECISIONS.md)). If your new policy is meant to sell fewer and larger, look at its largest purchases before you drop it; no rule for what to do then has been checked.
+
+The 29% come from a new policy whose template the sender picked with 1% for 15% of the users, in logs of 10,000 users with opens in 2% of the pushes. The few opens it would have there are mostly missing from the log, so it looks worse than it is, and nothing in the output warns. In the row where the policies are alike in the other segments, nearly every log lacks `pushes` or `rewards` or is `unreadable`; here the other users fill these counts. Before you act on `target_worse`, count the rewarded pushes with the new policy's template in the segments where the sender hardly ever picked it. With none, give the verdict no weight. `target_worse` came, wrongly, in 24.1% of the simulated logs with none and in 1.6% of those with one or more, at most 4.9% in one kind of log ([D126](docs/DECISIONS.md), [`rare_rates.txt`](ope/tests/rare_rates.txt)).
 
 Joined with order lines, 82% of the logs named the wrong policy where the two differ for 30% of the users and by 10%. In 88% to 97% of the logs of the other two teams, and in all logs with 20,000 users, the repeated rows moved the mean weight away from 1 and the verdict was `unreadable`. [Count the equal rows](#your-own-logs) before you run the command ([D123](docs/DECISIONS.md)).
 
