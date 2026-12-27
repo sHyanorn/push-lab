@@ -1626,5 +1626,6 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - Date: 2026-12-27. Nothing here was registered
 - The fault: with every probability right and both policies earning the same, the verdict can be `target_worse` without a warning where the sender picks the target's template with a low probability for part of the users, since its few rewards there are mostly missing from the log and the resamples know only the rewards in it
 - How it was found: two programs written apart from each other drew such logs and agreed, and `python ope/tests/rare_rates.py`, seeds that start with 20261228, gives the rates in `rare_rates.txt` (simulated, Tier C): up to 288 of 1,000 logs of a cell, 24.1% of the logs without a rewarded push of that template in that part of the users, and 1.6% of the others, at most 4.9% in a cell
+- With the reward of every push times -1 a log gets the mirrored verdict (`test_rewards_below_0_mirror_the_verdict`), so where an opt-out counts as -1 it is `target_better` that comes wrongly, as often
 - 0.5.0 goes out with the fault named in USAGE, in the README of the package and in the release notes, with this count as a check by hand; 0.4.0 has it too
 - A rule against it is worked out in ope-checks first

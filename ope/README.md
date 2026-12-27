@@ -22,7 +22,7 @@ The example log holds 5 pushes to each of 200 users. That is too few to say whic
 | `cannot_tell` | the log leaves it open, and `reason` says what it lacks |
 | `unreadable` | the numbers cannot be trusted, for example because the logged probabilities look wrong, and `warning` says why |
 
-`target_worse` can be wrong without a warning where your sender hardly ever picked the new rule's message for part of the users: count the opens or purchases of that message there, and with none give the verdict no weight ([why](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md#the-verdict)).
+`target_worse` can be wrong without a warning where your sender hardly ever picked the new rule's message for part of the users: count the opens or purchases of that message there, and with none give the verdict no weight. With rewards below 0, such as -1 for an opt-out, that holds for `target_better` ([why](https://github.com/sHyanorn/push-lab/blob/main/USAGE.md#the-verdict)).
 
 ## Your own log
 

@@ -8,6 +8,7 @@ import pytest
 
 import direction_rates
 import mean_weight_rates
+import rare_rates
 from push_lab_ope import estimators as est
 
 ACTIONS = 3
@@ -1848,6 +1849,23 @@ def test_the_distance_is_finite_for_every_propensity_of_the_targets_action() -> 
     known = np.repeat([1.0, 1e-320], 60)
     out: Any = est.evaluate(replace(logged, propensity_target=known), samples=100)
     assert 1 < out["mean_weight"]["warns_beyond"] < np.inf
+
+
+def test_rewards_below_0_mirror_the_verdict() -> None:
+    """A log of D126 with -1 in place of 1, as for opt-outs, calls the new policy better where
+    it called it worse."""
+    mirrored = {
+        "target_worse": "target_better",
+        "target_better": "target_worse",
+        "cannot_tell": "cannot_tell",
+    }
+    verdicts = set()
+    for r in range(12):
+        logged, _ = rare_rates.drawn((0.02, 0.15, 0.02, 2_000), [3, r])
+        verdict = est.evaluate(logged)["verdict"]
+        assert est.evaluate(replace(logged, reward=-logged.reward))["verdict"] == mirrored[verdict]
+        verdicts.add(verdict)
+    assert "target_worse" in verdicts
 
 
 def test_fewer_than_50_clusters_carry_a_warning() -> None:
