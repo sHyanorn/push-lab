@@ -1862,7 +1862,7 @@ def test_rewards_below_0_mirror_the_verdict() -> None:
     verdicts = set()
     for r in range(12):
         logged, _ = rare_rates.drawn((0.02, 0.15, 0.02, 2_000), [3, r])
-        verdict = est.evaluate(logged)["verdict"]
+        verdict = str(est.evaluate(logged)["verdict"])
         assert est.evaluate(replace(logged, reward=-logged.reward))["verdict"] == mirrored[verdict]
         verdicts.add(verdict)
     assert "target_worse" in verdicts
