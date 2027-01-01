@@ -2,23 +2,9 @@
 
 [![CI](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sHyanorn/push-lab/actions/workflows/ci.yml?query=branch%3Amain)
 
-`push-lab-ope` reads your push notification log and says whether a new rule for what to send would beat the one you run, before you send anything. It is for teams whose sender picks messages at random and logs the probability of each pick.
+This is a lab on push notifications: which text to send, whom to push and how often, studied on public data and in a simulator.
 
-```bash
-pip install push-lab-ope
-push-lab-ope --example
-```
-
-```json
-{
- "verdict": "cannot_tell",
- "reason": "no verdict; the difference can lie on either side of 0. Its widest interval, that of IPS, goes from -0.057 to 0.078. Four times as many users would halve it",
- ...
-```
-
-The example log holds 5 pushes to each of 200 users. That is too few to say which of two rules is better, and the `reason` says what more users would bring. IPS is the estimate that weights each push by how much more, or less, often the new rule sends that message.
-
-The repository also holds the lab that the tool came from: experiments on public data and in a simulator. Three findings:
+**To ask whether a new rule would beat yours on your own log, use [ope-checks](https://github.com/sHyanorn/ope-checks)** ([how](#ask-your-own-log)). It takes over from `push-lab-ope`, the package in [`ope/`](ope). The lab found:
 
 <!-- results:summary -->
 - **A bandit that picks the reminder text raises the share of reminders followed by a completed session from 12.95% to 13.12%.** It was scored against random text on 114,486,159 logged Duolingo reminders; a session counts within two hours.
@@ -27,22 +13,6 @@ The repository also holds the lab that the tool came from: experiments on public
 <!-- /results:summary -->
 
 The first comes from randomized real data, the other two from a simulator. [The table below](#what-the-lab-found) gives the intervals and the tier of evidence of each finding.
-
-## Ask your own log
-
-1. Download [`push_log.py`](ope/examples/push_log.py). At its top, name the columns of your log and the rule you want to try.
-2. Run `python push_log.py push_log.csv`.
-
-Without a file it runs on a synthetic log of 10,000 pushes. There the new rule wins:
-
-```
-with an outcome model: target_better
-  difference a push, IPS: +0.0648 (+0.0488 to +0.0799)
-```
-
-The log needs one row per push, with the total of its order once: the time, the user, the segment that sets the probabilities of the messages, the message sent, the probability of that pick, and what came of it: an open or an amount. [USAGE.md](USAGE.md) explains each column, each verdict and the use from Python. The package needs Python 3.10 or later and NumPy.
-
-Use it to choose what to send. To choose how often, run a randomized test (finding 4 below).
 
 ## What the lab found
 
@@ -74,6 +44,36 @@ The project has no Tier B result: no estimator passed the check on the full Men'
 <!-- /results:evidence -->
 
 [![Report](docs/report.png)](https://shyanorn.github.io/push-lab/)
+
+## Ask your own log
+
+ope-checks reads the log of a sender that picks messages at random and logs the probability of each pick. It says whether a new rule would do better, before you send anything. Name your columns, and in `rule` the message for each segment:
+
+```bash
+pip install "ope-checks>=0.7.0" pandas
+```
+
+```python
+import pandas as pd
+from ope_checks import Log, compare_policies
+
+df = pd.read_csv("push_log.csv", parse_dates=["time"])
+rule = {"new": "tips", "casual": "streak", "active": "streak"}
+log = Log(
+    reward=df.opened,
+    time=df.time,
+    propensity=df.probability,
+    action=df.template,
+    target=(df.template == df.segment.map(rule)).astype(float),
+    impression=df.user,
+)
+result = compare_policies(log, minutes="impressions", segment=df.segment)
+print(result.verdict, result.reason, sep="\n")
+```
+
+Write one row per push, with the total of its order once. `segment` is the group that sets the probabilities of the messages, `probability` is that of this pick, and `opened` is an open or an amount. Holding a push back is a template too, with a row of its own.
+
+The [README of ope-checks](https://github.com/sHyanorn/ope-checks#readme) explains each verdict and what can be wrong. For files of `push-lab-ope`, see [its page](ope/README.md). Use either to choose what to send. To choose how often, run a randomized test (finding 4 above).
 
 ## How it works
 

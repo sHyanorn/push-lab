@@ -1629,3 +1629,11 @@ Entries are in the order they were made. Some entries up to D048 were corrected 
 - With the reward of every push times -1 a log gets the mirrored verdict (`test_rewards_below_0_mirror_the_verdict`), so where an opt-out counts as -1 it is `target_better` that comes wrongly, as often
 - 0.5.0 goes out with the fault named in USAGE, in the README of the package and in the release notes, with this count as a check by hand; 0.4.0 has it too
 - A rule against it is worked out in ope-checks first
+
+## D127 One package: push-lab-ope sends new users to ope-checks
+- Date: 2027-01-01. Nothing here was registered
+- Decision: ope-checks 0.7.0 takes over the question of `push-lab-ope` with `compare_policies`, so that a user needs one package. 0.5.1 is the last version of `push-lab-ope`. It changes the pages and the version, and no line of code. The lab stays as research
+- No warning at import or in the command: who runs 0.5.0 in a job must not get a new line from a patch version. PyPI shows the README, and a new user reads that first
+- Who should stay: who has NumPy 1, which ope-checks does not take, and who needs `propensity_target`, which ope-checks leaves out ([its D022](https://github.com/sHyanorn/ope-checks/blob/main/docs/DECISIONS.md))
+- An outcome model is no reason to stay for the verdict. A direction needs IPS, SNIPS and DR on one side of 0, and without a model IPS and SNIPS alone, with the same intervals (D124). So a model never adds a direction. In part 1 of [`factor_rates.txt`](../ope/tests/factor_rates.txt), the lines "rewards all" judged on the whole log by the rule of the package, DR withheld 3 wrong and 14 right directions on 4,800 logs without a fault, and 50 wrong and 484 right ones on 67,200 with one (simulated, Tier C)
+- A log without times is no reason to stay either. `time` takes a number of the push, given before any join. Given after it, the numbers hide the rows that the join wrote several times, as in D124
