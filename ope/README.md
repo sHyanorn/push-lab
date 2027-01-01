@@ -33,7 +33,7 @@ print(result.verdict, result.reason, sep="\n")
 ## What is wrong in push-lab-ope
 
 - **A message that your sender hardly ever picked.** Where that is the new rule's message for part of the users, `target_worse` can be wrong without a warning: it was in up to 29% of the [simulated logs of one kind](https://github.com/sHyanorn/push-lab/blob/main/ope/tests/rare_rates.txt). Count the opens or purchases of that message there, and with none give the verdict no weight. With rewards below 0, such as -1 for an opt-out, the same holds for `target_better`. `compare_policies` looks for this and mostly says `cannot_tell`.
-- **A push written once for each line of its order.** This turned the verdict round in 21 of [24 simulated logs](https://github.com/sHyanorn/push-lab/blob/main/ope/tests/joined_logs.txt), and the command does not see it. `compare_policies` finds such rows by the user and the time.
+- **A push written once for each line of its order.** This turned the verdict round in 21 of [24 simulated logs](https://github.com/sHyanorn/push-lab/blob/main/ope/tests/joined_logs.txt), and the command does not see it. `compare_policies` says `unreadable` where times are to the minute or finer, or are numbers given before the join. It can miss such rows where times are dates, where the numbers were given after the join, and where each line has an amount of its own. So count the rows before and after each join ([more](https://github.com/sHyanorn/ope-checks/blob/main/docs/from-push-lab-ope.md)).
 
 ## Who should stay
 
